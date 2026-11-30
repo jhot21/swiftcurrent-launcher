@@ -107,8 +107,10 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             setApps(guarded("loading apps", emptyList()) { deps.catalog.apps() })
         }
         _ready.value = true
+        deps.packagesChanged()
         guarded("following app changes", Unit) {
             deps.catalog.changes.collect {
+                deps.packagesChanged()
                 setApps(guarded("reloading apps", installedApps.value) { withContext(io) { deps.catalog.apps() } })
             }
         }

@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.shell
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.core.LauncherData
 import org.junit.Assert.assertEquals
@@ -37,6 +38,17 @@ class ShellDataTest {
         model.update { it.copy(hiddenApps = it.hiddenApps + "pkg/.Main") }
 
         assertEquals(loadsBefore, deps.fakeStore.loads)
+    }
+
+    @Test
+    fun installed_apps_changing_drops_what_was_learned_about_them() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.catalog.changesFlow = flowOf(Unit)
+
+        ShellData(deps, Dispatchers.Unconfined).run()
+
+        // Once on starting, for changes made while nothing followed them, and once for the change itself.
+        assertEquals(2, deps.packagesChangedCalls.get())
     }
 
     @Test

@@ -186,6 +186,8 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
     override val catalog = FakeCatalog(apps)
+    val packagesChangedCalls = java.util.concurrent.atomic.AtomicInteger()
+    override fun packagesChanged() { packagesChangedCalls.incrementAndGet() }
     override val shortcuts = FakeShortcuts()
     override val creators = FakeCreators()
     val userStarts = CopyOnWriteArrayList<Intent>()

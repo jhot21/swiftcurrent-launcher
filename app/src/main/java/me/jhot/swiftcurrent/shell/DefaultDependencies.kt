@@ -45,6 +45,7 @@ import me.jhot.swiftcurrent.lock.LockService
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.sources.AndroidConnectedAppResolver
 import me.jhot.swiftcurrent.search.sources.AppLauncher
+import me.jhot.swiftcurrent.search.sources.CachingConnectedAppResolver
 import me.jhot.swiftcurrent.search.sources.ContactReader
 import me.jhot.swiftcurrent.search.sources.ContentResolverContactReader
 import me.jhot.swiftcurrent.shortcuts.CreatorDiscovery
@@ -91,7 +92,10 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     )
     override val creators: CreatorDiscovery = PackageManagerCreatorDiscovery(app.packageManager, app.packageName, app.getString(R.string.shortcut_web_link), app.getString(R.string.shortcut_chat_link))
     override val userShortcuts: UserShortcuts = UserShortcuts.create(app)
-    override val contacts: ContactReader = ContentResolverContactReader(app, AndroidConnectedAppResolver(app))
+    private val connectedApps = CachingConnectedAppResolver(AndroidConnectedAppResolver(app))
+    override val contacts: ContactReader = ContentResolverContactReader(app, connectedApps)
+
+    override fun packagesChanged() = connectedApps.clear()
     override val calendar: CalendarRepository = ContentResolverCalendarRepository(app)
     override val lock: LockController = AccessibilityLockController()
     override val setupEnv: SetupEnv = AndroidSetupEnv(app)

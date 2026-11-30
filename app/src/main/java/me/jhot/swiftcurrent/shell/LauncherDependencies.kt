@@ -60,6 +60,9 @@ interface LauncherDependencies {
     /** Pulls the notification shade down; true when the call went through. Best effort: the system offers no public call. */
     fun expandNotifications(): Boolean = false
     fun contactsGranted(): Boolean
+
+    /** Installed apps changed, or may have while nothing was following: drop what was learned about them. */
+    fun packagesChanged() {}
     fun calendarGranted(): Boolean
 
     /** The zone the agenda groups days in; read per refresh so a travel zone change applies. */
