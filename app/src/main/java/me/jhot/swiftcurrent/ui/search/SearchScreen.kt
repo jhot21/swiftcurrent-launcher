@@ -319,7 +319,9 @@ fun SearchScreen(
                             singleLine = true,
                             textStyle = AppType.body.copy(color = Tokens.text),
                             cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
+                            // word would open a different top result.
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                             // The keyboard's Search key opens the top result, the one marked with the enter hint.
                             keyboardActions = KeyboardActions(onSearch = {
                                 // The results on hand answer the query on screen, or they are the last query's: then wait for the right ones.

@@ -1,5 +1,9 @@
 package me.jhot.swiftcurrent.ui.search
 
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +50,7 @@ import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,6 +140,21 @@ class SearchScreenTest {
                 },
             )
         }
+    }
+
+    @Test
+    fun the_keyboard_is_asked_not_to_correct_what_is_typed() {
+        show()
+        compose.waitForIdle()
+        val info = EditorInfo()
+        compose.runOnUiThread {
+            fun find(view: View): View? = if (view.onCheckIsTextEditor()) view else
+                (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
+            assertNotNull(find(compose.activity.window.decorView)?.onCreateInputConnection(info))
+        }
+        // Correcting a name into another word as the Search key is pressed would open the wrong result.
+        assertEquals(0, info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        assertEquals(EditorInfo.IME_ACTION_SEARCH, info.imeOptions and EditorInfo.IME_MASK_ACTION)
     }
 
     private fun type(text: String) {
