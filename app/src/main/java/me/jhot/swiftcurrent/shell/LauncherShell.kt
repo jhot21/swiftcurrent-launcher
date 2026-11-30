@@ -76,16 +76,13 @@ import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.lock.ScrubTapHandler
 import me.jhot.swiftcurrent.lock.SetupOrigin
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
-import me.jhot.swiftcurrent.search.CappedLog
 import me.jhot.swiftcurrent.search.ContactHiding
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.RankingOptions
 import me.jhot.swiftcurrent.search.SearchEngine
-import me.jhot.swiftcurrent.search.SearchObserver
 import me.jhot.swiftcurrent.search.SearchSource
-import me.jhot.swiftcurrent.search.SearchSpikeRecorder
 import me.jhot.swiftcurrent.search.sources.AppSource
 import me.jhot.swiftcurrent.search.sources.ContactActionFactory
 import me.jhot.swiftcurrent.search.sources.ContactIntentSpec
@@ -207,8 +204,6 @@ internal fun searchSources(
         ),
     )
 }
-
-private val spikeWriter by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
 /** Debug builds only. The query's length and never its text, which can be a contact's name. */
 private fun logSourceTiming(name: String, ms: Long, count: Int?, query: String) {
@@ -811,22 +806,12 @@ private fun SearchHost(
     val recentIds = remember(deps) { if (settings.learnFromPicks) deps.usage.recents() else emptyList() }
     val recentOwnerIds = remember(deps) { if (settings.learnFromPicks) deps.usage.recentOwners() else emptyMap() }
     val context = LocalContext.current
-    // Debug builds only: the timings that choose the top-row lock window (swiftcurrent #77).
-    val spike = remember(model) {
-        if (!BuildConfig.DEBUG) return@remember null
-        val log = CappedLog(java.io.File(context.filesDir, "search-timing.log"))
-        SearchSpikeRecorder(android.os.SystemClock::elapsedRealtime, model::coldSources) { line ->
-            // Off the thread search runs on; a line lost to a full disk does not matter.
-            spikeWriter.execute { runCatching { log.append(line) } }
-        }
-    }
     val engine = remember(sources, options, recentIds) {
         SearchEngine(
             sources, options = { options }, recents = { recentIds }, recentOwners = { recentOwnerIds }, defaultApps = { systemDefaultApps(context) },
             hidden = { model.data.value.settings.hiddenContactActions.mapTo(HashSet()) { ContactHiding.key(it.contact, it.action) } },
             compute = Dispatchers.Default,
             onSourceTiming = ::logSourceTiming,
-            observer = spike ?: SearchObserver.None,
         )
     }
     // The banner follows the shortcut index. Until its first read it is not shown, which is the common case.
@@ -845,7 +830,6 @@ private fun SearchHost(
         onRetryIndex = { scope.launch { model.retry(it) } },
         engine = engine,
         access = access,
-        onChosen = { spike?.picked(it.id, it.kind) },
         onClose = onClose,
         contactsDenied = contactsDenied,
         refresh = ::reload,

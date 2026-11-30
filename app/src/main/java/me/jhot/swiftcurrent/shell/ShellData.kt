@@ -20,7 +20,6 @@ import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Renames
-import me.jhot.swiftcurrent.search.IndexState
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.LazyIndex
 import me.jhot.swiftcurrent.search.SearchIndex
@@ -125,14 +124,6 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             if (contactIndex.peek() == null) launch { contactIndex.prefetch() }
             if (eventIndex.peek() == null) launch { eventIndex.prefetch() }
         }
-    }
-
-    /** The search sources whose index would have to be read before they could answer. */
-    fun coldSources(): Set<String> = buildSet {
-        fun IndexState<*>.cold() = (this as? IndexState.Ready)?.stale != false
-        if (shortcutIndex.state.value.cold()) add("Shortcuts")
-        if (contactIndex.state.value.cold()) add("Contacts")
-        if (eventIndex.state.value.cold()) add("Events")
     }
 
     suspend fun rebuildSearchIndexes() {

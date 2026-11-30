@@ -429,30 +429,6 @@ class SearchEngineTest {
         assertEquals(10L, first)
     }
 
-    @Test
-    fun the_observer_hears_of_late_answers_including_ones_the_lock_holds_back() = runTest {
-        val heard = mutableListOf<String>()
-        val observer = object : SearchObserver {
-            override fun queryStarted(queryLength: Int) { heard += "start $queryLength" }
-            override fun shown(ids: List<String>) { heard += "shown ${ids.size}" }
-            override fun lateAnswer(source: String, wouldTakeTop: Boolean, changedTop: Boolean) { heard += "late $source $wouldTakeTop $changedTop" }
-        }
-        SearchEngine(
-            listOf(
-                Rows("a", 0, listOf(result("Old maps"))),
-                Rows("inside", 150, listOf(result("Maps two"))),
-                Rows("after", 500, listOf(result("Maps"))),
-                Rows("below", 600, listOf(result("Some maps"))),
-            ),
-            clock = { testScheduler.currentTime },
-            observer = observer,
-        ).results("map").toList()
-        assertEquals(
-            listOf("start 3", "shown 1", "late inside true true", "shown 2", "late after true false", "shown 3", "late below false false", "shown 4"),
-            heard,
-        )
-    }
-
     private fun events(vararg inDateOrder: String) = inDateOrder.mapIndexed { i, title ->
         result(title, Kind.Event).copy(startMillis = i.toLong())
     }
