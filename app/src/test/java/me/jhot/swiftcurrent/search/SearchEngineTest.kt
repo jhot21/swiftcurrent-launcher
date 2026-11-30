@@ -453,6 +453,27 @@ class SearchEngineTest {
         )
     }
 
+    private fun events(vararg inDateOrder: String) = inDateOrder.mapIndexed { i, title ->
+        result(title, Kind.Event).copy(startMillis = i.toLong())
+    }
+
+    @Test
+    fun no_more_than_five_events_are_listed_and_other_rows_are_untouched() = runTest {
+        val rows = events("Map 1", "Map 2", "Map 3", "Map 4", "Map 5", "Map 6", "Map 7") +
+            (1..6).map { result("Maps $it") }
+        val shown = SearchEngine(listOf(Rows("a", 0, rows))).results("map").toList().last()
+        assertEquals(listOf("Map 1", "Map 2", "Map 3", "Map 4", "Map 5"), shown.filter { it.kind == Kind.Event }.map { it.label })
+        assertEquals(6, shown.count { it.kind == Kind.App })
+    }
+
+    @Test
+    fun an_event_picked_before_is_one_of_the_five_although_it_is_sixth_by_date() = runTest {
+        val rows = events("Map 1", "Map 2", "Map 3", "Map 4", "Map 5", "Map 6")
+        val learned = RankingOptions(learned = LearnedScore { id, _ -> if (id.endsWith("Map 6")) 1.0 else 0.0 })
+        val shown = SearchEngine(listOf(Rows("a", 0, rows)), options = { learned }).results("map").toList().last()
+        assertEquals(listOf("Map 6", "Map 1", "Map 2", "Map 3", "Map 4"), shown.map { it.label })
+    }
+
     private fun ids(list: List<SearchResult>) = list.map { it.id }
 
     @Test

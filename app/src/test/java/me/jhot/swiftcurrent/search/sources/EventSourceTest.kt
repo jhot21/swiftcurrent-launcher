@@ -117,11 +117,13 @@ class EventSourceTest {
         assertTrue(find(" ").isEmpty())
     }
 
+    // The five that are listed are chosen after ranking, by the engine, so a picked event is not lost here.
     @Test
-    fun returns_at_most_five_soonest_first() {
+    fun returns_every_match_up_to_a_safety_cap_soonest_first() {
         repo.rows = (1L..8L).map { occ(it, "Dentist", startH = 100 - it) }
-        val ids = find("dentist").map { it.id }
-        assertEquals(listOf("event:8", "event:7", "event:6", "event:5", "event:4"), ids)
+        assertEquals((8L downTo 1L).map { "event:$it" }, find("dentist").map { it.id })
+        repo.rows = (1L..60L).map { occ(it, "Dentist", startH = it) }
+        assertEquals((1L..50L).map { "event:$it" }, find("dentist").map { it.id })
     }
 
     @Test
@@ -137,12 +139,12 @@ class EventSourceTest {
     }
 
     @Test
-    fun the_five_shown_are_the_soonest_word_start_matches_whatever_the_word_order() {
-        // Title-first and name-first wordings are equals, so five late "Dentist ..." events must not push out sooner "... Dentist" ones.
+    fun word_start_matches_are_ordered_by_date_whatever_the_word_order() {
+        // Title-first and name-first wordings are equals, so late "Dentist ..." events do not go above sooner "... Dentist" ones.
         repo.rows = (1L..5L).map { occ(it, "Dentist Alex", startH = 200 + it) } +
             (6L..8L).map { occ(it, "Jordan Dentist", startH = it) }
         assertEquals(
-            listOf("event:6", "event:7", "event:8", "event:1", "event:2"),
+            listOf("event:6", "event:7", "event:8", "event:1", "event:2", "event:3", "event:4", "event:5"),
             find("dentist").map { it.id },
         )
     }

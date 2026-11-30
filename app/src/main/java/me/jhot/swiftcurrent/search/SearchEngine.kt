@@ -131,7 +131,7 @@ open class SearchEngine(
             val unlocked = ordered.firstOrNull { it.sourceName !in neverOnTop }
             val keep = ordered.firstOrNull { locked && it.id == topId } ?: unlocked
             if (keep != null && keep !== ordered.first()) ordered = listOf(keep) + ordered.filter { it !== keep }
-            val list = ContactHiding.apply(ContactFolding.foldIntoTop(ordered, defaults), hidden())
+            val list = ContactHiding.apply(ContactFolding.foldIntoTop(fewEvents(ordered), defaults), hidden())
             if (late != null && firstShownAt != null) {
                 val (source, found) = late
                 val wouldTakeTop = unlocked != null && unlocked.id != topId && found.orEmpty().any { it.id == unlocked.id }
@@ -203,6 +203,12 @@ open class SearchEngine(
             .map { it.copy(secondary = emptyList(), ownerId = it.ownerId ?: owners[it.id]) }.toList()
     }
 
+    /** The first [EVENTS_SHOWN] events as ranked, so a calendar cannot fill the list; other rows are untouched. */
+    private fun fewEvents(ranked: List<SearchResult>): List<SearchResult> {
+        var events = 0
+        return ranked.filter { it.kind != Kind.Event || ++events <= EVENTS_SHOWN }
+    }
+
     private fun msSince(startedNanos: Long) = (System.nanoTime() - startedNanos) / 1_000_000
 
     private suspend fun answerOrNull(ask: suspend () -> List<SearchResult>): List<SearchResult>? =
@@ -220,5 +226,6 @@ open class SearchEngine(
 
     private companion object {
         const val RECENTS_SHOWN = 8
+        const val EVENTS_SHOWN = 5
     }
 }

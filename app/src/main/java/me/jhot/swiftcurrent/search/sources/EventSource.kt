@@ -26,7 +26,11 @@ interface EventActions {
     fun launch(spec: LocationIntentSpec): LaunchOutcome
 }
 
-private const val MAX_EVENTS = 5
+/**
+ * Only bounds the work of a one-letter query over a full calendar. How many events are listed is decided by the
+ * engine after ranking, where the owner's picks count.
+ */
+private const val SAFETY_CAP = 50
 
 /**
  * Searches the ongoing and upcoming events of the calendars search covers, out of [snapshot]: the process reads a
@@ -56,9 +60,9 @@ class EventSource(
         if (q.isEmpty()) return emptyList()
         return current()
             .mapNotNull { c -> Ranking.matchQualityFolded(q, c.row.foldedLabel)?.let { c to Ranking.eventTier(it) } }
-            // Soonest first within a tier, the same order Ranking gives, so the five kept are the five it would put first.
+            // Soonest first within a tier, the same order Ranking gives.
             .sortedWith(compareBy({ it.second }, { it.first.start }))
-            .take(MAX_EVENTS)
+            .take(SAFETY_CAP)
             .map { it.first.row }
     }
 
