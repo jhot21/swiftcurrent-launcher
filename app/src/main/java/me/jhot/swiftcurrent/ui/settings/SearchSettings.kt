@@ -9,15 +9,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.HiddenContactAction
+import me.jhot.swiftcurrent.search.IndexStatus
+import me.jhot.swiftcurrent.search.SearchIndex
+import me.jhot.swiftcurrent.search.SearchIndexStatus
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.SettingsPage
 import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Toggle
+import java.text.NumberFormat
 
 /**
  * Search: first, a prompt to make this app the default home app when that is missing, since shortcuts
@@ -42,6 +47,10 @@ fun SearchSettings(
     calendarGranted: Boolean = true,
     onCalendars: () -> Unit = {},
     onGrantCalendar: () -> Unit = {},
+    /** How each search index stands; empty (not yet known) leaves the section out. */
+    indexes: List<SearchIndexStatus> = emptyList(),
+    nowMs: Long = 0,
+    onRebuild: () -> Unit = {},
 ) {
     var confirming by remember { mutableStateOf(false) }
     val shortcuts = stringResource(R.string.settings_search_shortcuts)
@@ -66,6 +75,9 @@ fun SearchSettings(
     val learnToggle = stringResource(R.string.settings_search_learn_toggle)
     val clear = stringResource(R.string.settings_search_clear)
     val clearDesc = stringResource(R.string.settings_search_clear_desc)
+    val indexSection = stringResource(R.string.settings_index_section)
+    val indexRows = indexes.map { indexTitle(it.index) to indexLine(it, nowMs) }
+    val rebuild = stringResource(R.string.settings_index_rebuild)
     Box(Modifier.fillMaxSize().testTag("settings-search")) {
         SettingsPage(title = stringResource(R.string.settings_search)) {
             // Only while setup is missing: once shortcuts work there is nothing to act on.
@@ -93,6 +105,11 @@ fun SearchSettings(
                 trailing = { Toggle(learnFromPicks, learnToggle, "toggle-learn-from-picks", onLearnFromPicks) },
             )
             row(icon = {}, title = clear, description = clearDesc, onClick = { confirming = true })
+            if (indexRows.isNotEmpty()) {
+                section(indexSection)
+                indexRows.forEach { (title, line) -> row(icon = {}, title = title, description = line) }
+                row(icon = {}, title = rebuild, onClick = onRebuild, modifierTag = "rebuild-search-index")
+            }
         }
         if (confirming) {
             SheetScaffold(title = stringResource(R.string.settings_search_clear_confirm_title), onDismiss = { confirming = false }) {
@@ -101,6 +118,47 @@ fun SearchSettings(
                 SheetCard(icon = {}, title = stringResource(R.string.settings_search_clear_confirm_no), onClick = { confirming = false })
             }
         }
+    }
+}
+
+@Composable
+private fun indexTitle(index: SearchIndex) = stringResource(
+    when (index) {
+        SearchIndex.Apps -> R.string.settings_index_apps
+        SearchIndex.Shortcuts -> R.string.settings_index_shortcuts
+        SearchIndex.Contacts -> R.string.settings_index_contacts
+        SearchIndex.Events -> R.string.settings_index_events
+    },
+)
+
+/** "1,204 contacts · Out of date", or the state alone when there is no count to give. */
+@Composable
+private fun indexLine(row: SearchIndexStatus, nowMs: Long): String = when (val status = row.status) {
+    IndexStatus.Loading -> stringResource(R.string.settings_index_loading)
+    is IndexStatus.Failed -> stringResource(R.string.settings_index_failed)
+    IndexStatus.NoAccess -> stringResource(R.string.settings_index_no_access)
+    is IndexStatus.Ready -> {
+        val plural = when (row.index) {
+            SearchIndex.Apps -> R.plurals.settings_index_app_count
+            SearchIndex.Shortcuts -> R.plurals.settings_index_shortcut_count
+            SearchIndex.Contacts -> R.plurals.settings_index_contact_count
+            SearchIndex.Events -> R.plurals.settings_index_event_count
+        }
+        val count = pluralStringResource(plural, status.count, NumberFormat.getIntegerInstance().format(status.count))
+        stringResource(R.string.settings_index_count_and_state, count, freshness(status, nowMs))
+    }
+}
+
+@Composable
+private fun freshness(status: IndexStatus.Ready, nowMs: Long): String {
+    val builtAt = status.builtAtMs
+    if (status.stale) return stringResource(R.string.settings_index_stale)
+    if (builtAt == null) return stringResource(R.string.settings_index_up_to_date)
+    val minutes = ((nowMs - builtAt) / 60_000).toInt()
+    return when {
+        minutes < 1 -> stringResource(R.string.settings_index_updated_now)
+        minutes < 60 -> stringResource(R.string.settings_index_updated_minutes, minutes)
+        else -> stringResource(R.string.settings_index_updated_hours, minutes / 60)
     }
 }
 

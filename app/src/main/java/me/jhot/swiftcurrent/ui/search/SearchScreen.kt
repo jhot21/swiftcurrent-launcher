@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.search
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,6 +79,7 @@ import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.SearchEngine
+import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.ui.design.AppText
@@ -120,6 +122,10 @@ fun SearchScreen(
     onPicked: (SearchResult, Action, String) -> Unit = { _, _, _ -> },
     // The owner confirmed hiding one way to reach a contact: the contact's result and the action; the list is asked again once it returns. Null: nothing can be hidden.
     onHideAction: (suspend (SearchResult, Action) -> Unit)? = null,
+    // Indexes still loading, and those that failed with nothing to fall back on: their results are missing.
+    loadingIndexes: List<SearchIndex> = emptyList(),
+    failedIndexes: List<SearchIndex> = emptyList(),
+    onRetryIndex: (SearchIndex) -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     // What the list shows, as plain values. Each answer from the engine is a fresh set of objects, equal
@@ -351,6 +357,11 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.Top,
             ) {
                 items(rows, key = { it.id }) { row -> ResultRow(row, onPrimary, onAction, onHold.takeIf { holdNow != null }, onMenu.takeIf { menuNow != null }) }
+                // Below the results, so nothing above it moves when it goes.
+                if (query.isNotBlank()) {
+                    if (loadingIndexes.isNotEmpty()) item(key = "index-loading") { LoadingNote(loadingIndexes) }
+                    items(failedIndexes, key = { "index-failed-$it" }) { index -> FailedNote(index) { onRetryIndex(index) } }
+                }
             }
         }
 
@@ -370,6 +381,38 @@ fun SearchScreen(
             }
         }
     }
+}
+
+@StringRes
+private fun nameOf(index: SearchIndex) = when (index) {
+    SearchIndex.Apps -> R.string.search_index_apps
+    SearchIndex.Shortcuts -> R.string.search_index_shortcuts
+    SearchIndex.Contacts -> R.string.search_index_contacts
+    SearchIndex.Events -> R.string.search_index_events
+}
+
+@Composable
+private fun LoadingNote(indexes: List<SearchIndex>) {
+    val names = indexes.map { stringResource(nameOf(it)) }
+    val list = if (names.size == 1) names.single() else {
+        stringResource(R.string.search_list_last, names.dropLast(1).joinToString(stringResource(R.string.search_list_separator)), names.last())
+    }
+    AppText(
+        stringResource(R.string.search_loading, list), style = AppType.caption, color = Tokens.dimText,
+        modifier = Modifier.padding(start = 20.dp, top = 12.dp).testTag("search-loading"),
+    )
+}
+
+@Composable
+private fun FailedNote(index: SearchIndex, onRetry: () -> Unit) {
+    val name = stringResource(nameOf(index))
+    AppText(
+        stringResource(R.string.search_load_failed, name), style = AppType.caption, color = Tokens.dimText,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = stringResource(R.string.search_retry_action, name), onClick = onRetry)
+            .padding(start = 20.dp, top = 12.dp, bottom = 12.dp),
+    )
 }
 
 /** The engine's latest answer, kept to run results from, and which query it answered. */

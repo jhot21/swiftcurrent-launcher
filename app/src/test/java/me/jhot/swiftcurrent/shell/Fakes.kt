@@ -219,10 +219,14 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     val contactResolves = java.util.concurrent.atomic.AtomicInteger()
     val contactNameReads = java.util.concurrent.atomic.AtomicInteger()
 
+    /** Holds the contact name read until opened, for a test that looks at a load in progress. */
+    @Volatile var contactNamesGate: java.util.concurrent.CountDownLatch? = null
+
     @Volatile var contactChanges: Flow<Unit> = emptyFlow()
     override val contacts = object : ContactReader {
         override fun names(): List<me.jhot.swiftcurrent.search.sources.ContactName> {
             contactNameReads.incrementAndGet()
+            contactNamesGate?.await()
             return contactRows.distinctBy { it.contactId }.map { me.jhot.swiftcurrent.search.sources.ContactName(it.contactId, it.name) }
         }
         override val changes: Flow<Unit> get() = contactChanges

@@ -5,6 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -36,6 +41,7 @@ import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.SearchEngine
+import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
@@ -113,12 +119,16 @@ class SearchScreenTest {
         dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
         showCursor: Boolean = true,
         onHideAction: (suspend (SearchResult, Action) -> Unit)? = null,
+        loading: List<SearchIndex> = emptyList(),
+        failed: List<SearchIndex> = emptyList(),
+        onRetry: (SearchIndex) -> Unit = {},
     ) = compose.setContent {
         androidx.compose.runtime.CompositionLocalProvider(LocalRowRenders provides { rowBodies++ }) {
             SearchScreen(
                 engine, access, onClose = { closed++ },
                 contactsDenied = contactsDenied, refresh = refresh, dispatcher = dispatcher,
                 onOpenSettings = onOpenSettings, onSettings = onSettings, showCursor = showCursor, onHideAction = onHideAction,
+                loadingIndexes = loading, failedIndexes = failed, onRetryIndex = onRetry,
                 onPicked = { r, a, q ->
                     picked += "${r.id}|$q|closed=$closed"
                     pickedActions += "${a.label}|${a.recentId}"
@@ -846,6 +856,48 @@ class SearchScreenTest {
         show(engineOf(event(1, "Dinner with Sam", location = address, recurring = true), event(2, "Our dinner at Grandma's", prefix = "Family"), event(3, "Team dinner", prefix = "Work")), showCursor = false)
         type("dinner")
         compose.onRoot().captureRoboImage("src/test/snapshots/search_results_events.png")
+    }
+
+    @Test
+    fun an_index_still_loading_is_said_below_the_results_once_something_is_typed() {
+        show(loading = listOf(SearchIndex.Contacts))
+        compose.onAllNodesWithText("Loading contacts\u2026").assertCountEquals(0)
+        type("bed")
+        compose.onNodeWithText("Loading contacts\u2026").assertIsDisplayed()
+        assertTrue(top("search-loading") > top("result-shortcut:Bedtime"))
+    }
+
+    @Test
+    fun several_loading_indexes_are_named_in_one_line() {
+        show(loading = listOf(SearchIndex.Contacts, SearchIndex.Events))
+        type("bed")
+        compose.onNodeWithText("Loading contacts and events\u2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun three_loading_indexes_use_commas_and_and() {
+        show(loading = listOf(SearchIndex.Shortcuts, SearchIndex.Contacts, SearchIndex.Events))
+        type("bed")
+        compose.onNodeWithText("Loading shortcuts, contacts and events\u2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_failed_index_offers_a_retry() {
+        val retried = mutableListOf<SearchIndex>()
+        show(failed = listOf(SearchIndex.Contacts, SearchIndex.Events), onRetry = { retried += it })
+        type("bed")
+        compose.onNodeWithText("Couldn\u2019t load events. Tap to retry").assertIsDisplayed()
+        compose.onNodeWithText("Couldn\u2019t load contacts. Tap to retry")
+            .assert(SemanticsMatcher("retry label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Retry loading contacts" })
+            .performClick()
+        assertEquals(listOf(SearchIndex.Contacts), retried)
+    }
+
+    @Test
+    fun search_results_while_loading() {
+        show(engineOf(app, shortcut("Bedtime")), showCursor = false, loading = listOf(SearchIndex.Contacts))
+        type("bed")
+        compose.onRoot().captureRoboImage("src/test/snapshots/search_results_loading.png")
     }
 
     @Test

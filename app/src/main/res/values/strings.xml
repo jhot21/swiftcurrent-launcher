@@ -10,6 +10,47 @@
     <string name="search_shortcuts_banner">Shortcuts need Swiftcurrent to be your default home app.</string>
     <string name="search_contacts_prompt">Allow contacts to search them.</string>
     <string name="search_contacts_grant">Grant</string>
+    <string name="search_loading">Loading %1$s\u2026</string>
+    <string name="search_load_failed">Couldn\u2019t load %1$s. Tap to retry</string>
+    <string name="search_retry_action">Retry loading %1$s</string>
+    <!-- Index names as they read inside a sentence. -->
+    <string name="search_index_apps">apps</string>
+    <string name="search_index_shortcuts">shortcuts</string>
+    <string name="search_index_contacts">contacts</string>
+    <string name="search_index_events">events</string>
+    <string name="search_list_separator">", "</string>
+    <string name="search_list_last">%1$s and %2$s</string>
+    <string name="settings_index_section">Search index</string>
+    <string name="settings_index_apps">Apps</string>
+    <string name="settings_index_shortcuts">Shortcuts</string>
+    <string name="settings_index_contacts">Contacts</string>
+    <string name="settings_index_events">Events</string>
+    <plurals name="settings_index_app_count">
+        <item quantity="one">%1$s app</item>
+        <item quantity="other">%1$s apps</item>
+    </plurals>
+    <plurals name="settings_index_shortcut_count">
+        <item quantity="one">%1$s shortcut</item>
+        <item quantity="other">%1$s shortcuts</item>
+    </plurals>
+    <plurals name="settings_index_contact_count">
+        <item quantity="one">%1$s contact</item>
+        <item quantity="other">%1$s contacts</item>
+    </plurals>
+    <plurals name="settings_index_event_count">
+        <item quantity="one">%1$s event</item>
+        <item quantity="other">%1$s events</item>
+    </plurals>
+    <string name="settings_index_count_and_state">%1$s \u00b7 %2$s</string>
+    <string name="settings_index_up_to_date">Up to date</string>
+    <string name="settings_index_updated_now">Updated just now</string>
+    <string name="settings_index_updated_minutes">Updated %1$d min ago</string>
+    <string name="settings_index_updated_hours">Updated %1$d h ago</string>
+    <string name="settings_index_stale">Out of date</string>
+    <string name="settings_index_loading">Loading\u2026</string>
+    <string name="settings_index_failed">Couldn\u2019t load</string>
+    <string name="settings_index_no_access">No permission</string>
+    <string name="settings_index_rebuild">Rebuild search index</string>
     <string name="search_launch_failed">Couldn\u2019t start that</string>
     <string name="settings_title">Settings</string>
     <string name="launch_unavailable">That app is no longer available</string>

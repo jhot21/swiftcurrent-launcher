@@ -7,6 +7,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import me.jhot.swiftcurrent.search.IndexStatus
+import me.jhot.swiftcurrent.search.SearchIndex
+import me.jhot.swiftcurrent.search.SearchIndexStatus
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +55,26 @@ class SettingsScreenshotTest {
         page = 1
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/snapshots/settings_advanced.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi", sdk = [34])
+    fun search_page_with_its_index_section() {
+        compose.setContent {
+            SearchSettings(
+                shortcutsWork = true, onShortcuts = {}, onOpenHomeSettings = {},
+                appsFirst = true, contactsFirst = false, learnFromPicks = true,
+                onAppsFirst = {}, onContactsFirst = {}, onLearnFromPicks = {}, onClearHistory = {},
+                indexes = listOf(
+                    SearchIndexStatus(SearchIndex.Apps, IndexStatus.Ready(182, null, stale = false)),
+                    SearchIndexStatus(SearchIndex.Shortcuts, IndexStatus.Ready(64, 7 * 60_000L, stale = false)),
+                    SearchIndexStatus(SearchIndex.Contacts, IndexStatus.Ready(1204, 60_000L, stale = true)),
+                    SearchIndexStatus(SearchIndex.Events, IndexStatus.NoAccess),
+                ),
+                nowMs = 10 * 60_000L,
+            )
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/settings_search_index.png")
     }
 
     @Test

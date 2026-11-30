@@ -5,10 +5,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -18,7 +20,11 @@ import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Renames
+import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.LazyIndex
+import me.jhot.swiftcurrent.search.SearchIndex
+import me.jhot.swiftcurrent.search.SearchIndexStatus
+import me.jhot.swiftcurrent.search.indexStatus
 import me.jhot.swiftcurrent.search.sources.ContactSnapshot
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
@@ -84,6 +90,64 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
         val zone = deps.zone()
         val newDay = last.readAt.atZone(zone).toLocalDate() < Instant.ofEpochMilli(deps.nowMs()).atZone(zone).toLocalDate()
         if (newDay || last.granted != calendarAccess.value) eventIndex.invalidate()
+    }
+
+    /** How each index stands, for the line in search and the list in its settings. */
+    val searchStatus: Flow<List<SearchIndexStatus>> by lazy {
+        combine(
+            namedApps,
+            shortcutIndex.state,
+            combine(contactIndex.state, contactAccess, ::Pair),
+            combine(eventIndex.state, calendarAccess, ::Pair),
+        ) { apps, shortcuts, (contacts, contactsAllowed), (events, calendarAllowed) ->
+            // Without the access a shortcut read succeeds and holds nothing, so the snapshot is what says so.
+            val shortcutsAllowed = shortcutIndex.peek()?.access.let { it == null || it == ShortcutAccess.Granted }
+            listOf(
+                SearchIndexStatus(SearchIndex.Apps, IndexStatus.Ready(apps.size, null, stale = false)),
+                SearchIndexStatus(SearchIndex.Shortcuts, indexStatus(shortcuts, shortcutsAllowed) { it.entries.size }),
+                SearchIndexStatus(SearchIndex.Contacts, indexStatus(contacts, contactsAllowed) { it.names.size }),
+                SearchIndexStatus(SearchIndex.Events, indexStatus(events, calendarAllowed) { it.occurrences.size }),
+            )
+        }
+    }
+
+    private suspend fun readAccess() = withContext(io) {
+        contactAccess.value = deps.contactsGranted()
+        calendarAccess.value = deps.calendarGranted()
+    }
+
+    /** Reads the indexes nothing has asked for yet, so their status says something; an out-of-date one is left. */
+    suspend fun loadMissingIndexes() {
+        readAccess()
+        coroutineScope {
+            if (shortcutIndex.peek() == null) launch { shortcutIndex.prefetch() }
+            if (contactIndex.peek() == null) launch { contactIndex.prefetch() }
+            if (eventIndex.peek() == null) launch { eventIndex.prefetch() }
+        }
+    }
+
+    suspend fun rebuildSearchIndexes() {
+        SearchIndex.entries.forEach(::invalidate)
+        prefetchSearchIndexes()
+    }
+
+    /** Reads one index again, for the retry offered when it failed. */
+    suspend fun retry(index: SearchIndex) {
+        invalidate(index)
+        when (index) {
+            SearchIndex.Apps -> Unit
+            SearchIndex.Shortcuts -> shortcutIndex.prefetch()
+            SearchIndex.Contacts -> contactIndex.prefetch()
+            SearchIndex.Events -> eventIndex.prefetch()
+        }
+    }
+
+    private fun invalidate(index: SearchIndex) = when (index) {
+        // The apps follow package changes themselves.
+        SearchIndex.Apps -> Unit
+        SearchIndex.Shortcuts -> shortcutIndex.invalidate()
+        SearchIndex.Contacts -> contactIndex.invalidate()
+        SearchIndex.Events -> eventIndex.invalidate()
     }
 
     /**

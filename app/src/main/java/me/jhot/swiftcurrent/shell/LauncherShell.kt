@@ -77,6 +77,7 @@ import me.jhot.swiftcurrent.lock.ScrubTapHandler
 import me.jhot.swiftcurrent.lock.SetupOrigin
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
 import me.jhot.swiftcurrent.search.ContactHiding
+import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.RankingOptions
@@ -822,7 +823,11 @@ private fun SearchHost(
             model.prefetchSearchIndexes()
         }
     }
+    val indexes by remember(model) { model.searchStatus }.collectAsState(emptyList())
     SearchScreen(
+        loadingIndexes = indexes.filter { it.status == IndexStatus.Loading }.map { it.index },
+        failedIndexes = indexes.filter { it.status == IndexStatus.Failed(hasPrevious = false) }.map { it.index },
+        onRetryIndex = { scope.launch { model.retry(it) } },
         engine = engine,
         access = access,
         onClose = onClose,

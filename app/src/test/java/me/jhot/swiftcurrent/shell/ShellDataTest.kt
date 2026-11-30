@@ -3,13 +3,18 @@ package me.jhot.swiftcurrent.shell
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.core.LauncherData
+import me.jhot.swiftcurrent.search.IndexStatus
+import me.jhot.swiftcurrent.search.SearchIndex
+import me.jhot.swiftcurrent.search.sources.ContactRow
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import org.junit.Assert.assertEquals
@@ -17,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
 /** What the shell publishes after a write: the write's own result, never a second read. */
@@ -221,5 +227,64 @@ class ShellDataTest {
 
         assertEquals(1, deps.fakeStore.loads)
         assertEquals(mapOf("pkg/.Main" to 4), deps.usage.counts())
+    }
+
+    private suspend fun ShellData.statusOf(index: SearchIndex, expected: (IndexStatus) -> Boolean) =
+        searchStatus.map { all -> all.single { it.index == index }.status }.first(expected)
+
+    @Test
+    fun search_status_reports_a_load_in_progress_then_its_count() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.contactRows = listOf(ContactRow(1, "Alex Example", "vnd.android.cursor.item/name", "Alex Example"))
+        val gate = CountDownLatch(1)
+        deps.contactNamesGate = gate
+        val model = ShellData(deps, Dispatchers.IO)
+
+        val prefetch = launch(Dispatchers.Default) { model.prefetchSearchIndexes() }
+        while (deps.contactNameReads.get() == 0) delay(5)
+        assertEquals(IndexStatus.Loading, model.statusOf(SearchIndex.Contacts) { true })
+        gate.countDown()
+        prefetch.join()
+
+        val ready = model.statusOf(SearchIndex.Contacts) { it is IndexStatus.Ready } as IndexStatus.Ready
+        assertEquals(1, ready.count)
+    }
+
+    @Test
+    fun search_status_reports_a_missing_permission() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.contactsGranted = false
+        val model = ShellData(deps, Dispatchers.Unconfined)
+
+        model.prefetchSearchIndexes()
+
+        model.statusOf(SearchIndex.Contacts) { it == IndexStatus.NoAccess }
+        assertEquals(listOf(SearchIndex.Apps, SearchIndex.Shortcuts, SearchIndex.Contacts, SearchIndex.Events), model.searchStatus.first().map { it.index })
+    }
+
+    @Test
+    fun loading_missing_indexes_leaves_an_out_of_date_one_alone() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        model.contactIndex.get()
+        model.contactIndex.invalidate()
+
+        model.loadMissingIndexes()
+
+        assertEquals(1, deps.contactNameReads.get())
+        assertEquals(1, deps.fakeCalendar.occurrenceReads.get())
+    }
+
+    @Test
+    fun rebuilding_reads_every_index_again() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        model.prefetchSearchIndexes()
+
+        model.rebuildSearchIndexes()
+
+        assertEquals(2, deps.contactNameReads.get())
+        assertEquals(2, deps.fakeCalendar.occurrenceReads.get())
+        assertEquals(2, deps.shortcuts.entriesCalls.get())
     }
 }

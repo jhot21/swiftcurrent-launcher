@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -231,28 +232,37 @@ fun SettingsHost(
                 labelOf = { it.customLabel ?: newFolder },
                 onDelete = { f -> edit { SettingsEdits.deleteFolder(it, f.id) } },
             )
-            SettingsRoute.Search -> SearchSettings(
-                shortcutsWork = shortcutsWork,
-                onShortcuts = { nav.open(SettingsRoute.Shortcuts) },
-                onOpenHomeSettings = { start(Intent(Settings.ACTION_HOME_SETTINGS)) },
-                appsFirst = data.settings.appsFirst,
-                contactsFirst = data.settings.contactsFirst,
-                learnFromPicks = data.settings.learnFromPicks,
-                onAppsFirst = { on -> edit { SettingsEdits.setAppsFirst(it, on) } },
-                onContactsFirst = { on -> edit { SettingsEdits.setContactsFirst(it, on) } },
-                onLearnFromPicks = { on -> edit { SettingsEdits.setLearnFromPicks(it, on) } },
-                onClearHistory = {
-                    scope.launch {
-                        val cleared = guardedIo { deps.usage.clearPicks() }
-                        notice(if (cleared) R.string.settings_search_cleared else R.string.settings_search_clear_failed)
-                    }
-                },
-                hiddenCount = data.settings.hiddenContactActions.size,
-                onHiddenMethods = { nav.open(SettingsRoute.HiddenContactMethods) },
-                calendarGranted = calendarGranted,
-                onCalendars = { nav.open(SettingsRoute.SearchCalendars) },
-                onGrantCalendar = { start(appDetailsIntent(packageName)) },
-            )
+            SettingsRoute.Search -> {
+                LaunchedEffect(model) { model.loadMissingIndexes() }
+                val indexes by model.searchStatus.collectAsState(emptyList())
+                // Ticks keep "Updated 3 min ago" moving while the page is open.
+                val now by remember(deps) { deps.minuteTicks() }.collectAsState(deps.nowMs())
+                SearchSettings(
+                    shortcutsWork = shortcutsWork,
+                    onShortcuts = { nav.open(SettingsRoute.Shortcuts) },
+                    onOpenHomeSettings = { start(Intent(Settings.ACTION_HOME_SETTINGS)) },
+                    appsFirst = data.settings.appsFirst,
+                    contactsFirst = data.settings.contactsFirst,
+                    learnFromPicks = data.settings.learnFromPicks,
+                    onAppsFirst = { on -> edit { SettingsEdits.setAppsFirst(it, on) } },
+                    onContactsFirst = { on -> edit { SettingsEdits.setContactsFirst(it, on) } },
+                    onLearnFromPicks = { on -> edit { SettingsEdits.setLearnFromPicks(it, on) } },
+                    onClearHistory = {
+                        scope.launch {
+                            val cleared = guardedIo { deps.usage.clearPicks() }
+                            notice(if (cleared) R.string.settings_search_cleared else R.string.settings_search_clear_failed)
+                        }
+                    },
+                    hiddenCount = data.settings.hiddenContactActions.size,
+                    onHiddenMethods = { nav.open(SettingsRoute.HiddenContactMethods) },
+                    calendarGranted = calendarGranted,
+                    onCalendars = { nav.open(SettingsRoute.SearchCalendars) },
+                    onGrantCalendar = { start(appDetailsIntent(packageName)) },
+                    indexes = indexes,
+                    nowMs = now,
+                    onRebuild = { scope.launch { model.rebuildSearchIndexes() } },
+                )
+            }
             SettingsRoute.SearchCalendars -> {
                 val calendars by produceIo(emptyList<CalendarInfo>(), io) { deps.calendar.calendars() }
                 Box(Modifier.fillMaxSize().testTag("settings-search-calendars")) {
