@@ -69,7 +69,9 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     private fun readContacts(): ContactSnapshot {
         val granted = deps.contactsGranted()
-        return ContactSnapshot(if (granted) deps.contacts.names() else emptyList(), granted)
+        // Folded here, so the first keystroke does not pay for it.
+        val names = if (granted) deps.contacts.names().onEach { it.folded } else emptyList()
+        return ContactSnapshot(names, granted)
     }
 
     private val contactAccess = MutableStateFlow(false)
@@ -215,6 +217,8 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
         guarded("following app changes", Unit) {
             deps.catalog.changes.collect {
                 deps.packagesChanged()
+                // Fetched contact rows name the apps that open them.
+                contactIndex.invalidate()
                 setApps(guarded("reloading apps", installedApps.value) { withContext(io) { deps.catalog.apps() } })
             }
         }

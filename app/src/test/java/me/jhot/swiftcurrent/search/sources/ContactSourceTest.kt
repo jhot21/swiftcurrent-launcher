@@ -456,6 +456,15 @@ class ContactSourceTest {
     }
 
     @Test
+    fun the_next_search_open_reuses_the_rows_already_fetched() {
+        val reader = named("Matt Lastname")
+        val index = indexOf(reader)
+        // Each open of search builds its own source over the one index.
+        runBlocking { source(reader, index = index).search("ma"); source(reader, index = index).search("ma") }
+        assertEquals(1, reader.contactQueries.size)
+    }
+
+    @Test
     fun a_new_name_index_drops_the_fetched_rows() {
         val reader = named("Matt Lastname")
         val index = indexOf(reader)

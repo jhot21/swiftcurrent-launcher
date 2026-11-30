@@ -45,10 +45,18 @@ data class ContactRow(
     val text: String? = null,
 )
 
-data class ContactName(val id: Long, val name: String)
+data class ContactName(val id: Long, val name: String) {
+    // Folding every name is too slow to repeat per search open, so it is kept with the name.
+    val folded: String by lazy(LazyThreadSafetyMode.PUBLICATION) { Ranking.normalize(name) }
+}
 
-/** Every contact's name as read at one moment. [granted] false means the permission was missing, so nothing was read. */
-data class ContactSnapshot(val names: List<ContactName>, val granted: Boolean)
+/**
+ * Every contact's name as read at one moment, and the action rows fetched for them since, which are therefore
+ * dropped with it. [granted] false means the permission was missing, so nothing was read.
+ */
+class ContactSnapshot(val names: List<ContactName>, val granted: Boolean) {
+    val rows = ConcurrentHashMap<Long, List<ContactRow>>()
+}
 
 /** Blocking provider queries: callers must run them off the main thread. */
 interface ContactReader {
@@ -96,7 +104,7 @@ private val STANDARD_KINDS = setOf(
 
 /**
  * Matches contacts by name out of [snapshot], which the process keeps, and fetches the action rows of the best
- * matches only. Rows already fetched are kept until there is a new snapshot.
+ * matches only.
  */
 class ContactSource(
     private val reader: ContactReader,
@@ -110,19 +118,7 @@ class ContactSource(
 ) : SearchSource {
     override val name = "Contacts"
 
-    private class Folded(val contact: ContactName, val folded: String)
-    private class Memo(val source: ContactSnapshot, val names: List<Folded>) {
-        val rows = ConcurrentHashMap<Long, List<ContactRow>>()
-    }
-
-    @Volatile private var memo: Memo? = null
-
-    // Names are folded once per snapshot, not per keystroke; the fetched rows live and die with the same snapshot.
-    private fun memoOf(data: ContactSnapshot): Memo =
-        memo?.takeIf { it.source === data }
-            ?: Memo(data, data.names.map { Folded(it, Ranking.normalize(it.name)) }).also { memo = it }
-
-    private class Match(val contact: ContactName, val picked: Double, val quality: Int, val folded: String)
+    private class Match(val contact: ContactName, val picked: Double, val quality: Int)
 
     override suspend fun search(query: String): List<SearchResult> {
         val words = QueryWords.of(query)
@@ -130,26 +126,25 @@ class ContactSource(
         val data = snapshot()
         val q = Ranking.normalize(query).trim()
         // Matching and ordering walk every name, so they stay off the collector's (often main) thread.
-        val (cache, top) = withContext(dispatcher) {
-            val cache = memoOf(data)
-            cache to cache.names.asSequence().filter { words.matches(it.folded) }
+        val top = withContext(dispatcher) {
+            data.names.asSequence().filter { words.matches(it.folded) }
                 // A match the ranking would drop must not take one of the places.
                 .mapNotNull { name ->
-                    Ranking.matchQualityFolded(q, name.folded)?.let { Match(name.contact, picked("contact:${name.contact.id}", q), it, name.folded) }
+                    Ranking.matchQualityFolded(q, name.folded)?.let { Match(name, picked("contact:${name.id}", q), it) }
                 }
                 // Before the cut, in the order ranking would favour: otherwise the best match can be one of those lost.
-                .sortedWith(compareByDescending<Match> { it.picked }.thenBy { it.quality }.thenBy { it.folded }.thenBy { it.contact.id })
+                .sortedWith(compareByDescending<Match> { it.picked }.thenBy { it.quality }.thenBy { it.contact.folded }.thenBy { it.contact.id })
                 .take(LIMIT)
                 .map { it.contact }
                 .toList()
         }
-        val missing = top.mapNotNullTo(HashSet()) { c -> c.id.takeIf { !cache.rows.containsKey(it) } }
+        val missing = top.mapNotNullTo(HashSet()) { c -> c.id.takeIf { !data.rows.containsKey(it) } }
         if (missing.isNotEmpty()) {
             // Each keystroke replaces this search, so one that is replaced inside this wait never reaches the provider.
             delay(DEBOUNCE_MS)
-            cancellable { reader.rowsForContacts(missing, it) }.groupBy { it.contactId }.forEach { (id, rows) -> cache.rows[id] = rows }
+            cancellable { reader.rowsForContacts(missing, it) }.groupBy { it.contactId }.forEach { (id, rows) -> data.rows[id] = rows }
         }
-        return top.mapNotNull { c -> cache.rows[c.id]?.let { contact(c.id, it).result } }
+        return top.mapNotNull { c -> data.rows[c.id]?.let { contact(c.id, it).result } }
     }
 
     /**
