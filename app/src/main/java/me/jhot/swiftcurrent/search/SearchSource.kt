@@ -7,6 +7,12 @@ package me.jhot.swiftcurrent.search
 interface SearchSource {
     val name: String
 
+    /**
+     * False for a source nobody should wait for (a network one): the first list does not hold for it, and its
+     * rows never take the top row from one that does.
+     */
+    val gatesFirstPaint: Boolean get() = true
+
     /** May return loose matches; [Ranking] drops results whose label does not match. */
     suspend fun search(query: String): List<SearchResult>
 

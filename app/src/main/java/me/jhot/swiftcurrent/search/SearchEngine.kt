@@ -14,9 +14,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
+/**
+ * How long after the first list is shown a late answer may still take the top row. A starting value:
+ * swiftcurrent #77 sets it from measurements on the phone.
+ */
+private const val TOP_LOCK_MS = 250L
+
+/** Only there to end a source that hangs; a slow one that works still joins, and the next keystroke ends the wait anyway. */
+private const val SOURCE_CAP_MS = 10_000L
+
 open class SearchEngine(
     private val sources: List<SearchSource>,
-    private val timeoutMs: Long = 1500,
+    private val timeoutMs: Long = SOURCE_CAP_MS,
     private val settleMs: Long = 100,
     private val options: () -> RankingOptions = { RankingOptions() },
     private val recents: () -> List<String> = { emptyList() },
@@ -39,6 +48,9 @@ open class SearchEngine(
      * logs must not log its text. May be called on any thread.
      */
     private val onSourceTiming: (name: String, ms: Long, count: Int?, query: String) -> Unit = { _, _, _, _ -> },
+    private val topLockMs: Long = TOP_LOCK_MS,
+    /** Milliseconds on any steady clock; a parameter so virtual-time tests can supply theirs. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     // The recents answer for this engine's life (one search open), so clearing the field again asks no source.
     // Collections overlap (a keystroke cancels one while the next starts), so the answer is read and kept under a
@@ -47,13 +59,17 @@ open class SearchEngine(
     private var resolvedRecents: List<SearchResult>? = null
 
     /**
-     * Emits a growing merged, ranked list as each source answers. A source that times out
-     * or throws is dropped; it never holds up the others.
+     * Emits a growing merged, ranked list as each source answers. A source that throws, or is still
+     * silent after [timeoutMs], is dropped; it never holds up the others.
      *
-     * The first list waits until every source has answered or [settleMs] has passed, whichever is
-     * first. Sources answer at different speeds, and showing each answer the moment it arrives made the
+     * The first list waits until every source that [SearchSource.gatesFirstPaint] has answered or [settleMs]
+     * has passed, whichever is first. Sources answer at different speeds, and showing each answer the moment it arrives made the
      * top row change shape (a contact gaining its app shortcuts) a moment after it appeared. Anything
      * slower than [settleMs] still streams in afterward, as before.
+     *
+     * A late answer may take the top row for [topLockMs] after the first list. After that the top row stays
+     * for this query and later answers rank below it, since that row is what Enter opens and what a finger
+     * may be heading for. The next keystroke ranks from scratch.
      *
      * [options] is read once per query and used for every list it emits, so a learned score that
      * changes while the owner types never reorders a list already shown.
@@ -78,35 +94,60 @@ open class SearchEngine(
         val defaults = defaultApps()
         // Children only send their answer here; the list is accumulated in this body alone,
         // so no state is shared between coroutines whatever dispatcher the caller collects on.
-        val answers = Channel<List<SearchResult>?>(Channel.UNLIMITED)
+        val answers = Channel<Pair<SearchSource, List<SearchResult>?>>(Channel.UNLIMITED)
         for (source in sources) {
             launch {
                 val started = System.nanoTime()
                 val found = withTimeoutOrNull(timeoutMs) { answerOrNull { source.search(query) } }
                 onSourceTiming(source.name, msSince(started), found?.size, query)
-                answers.send(found)
+                answers.send(source to found)
             }
         }
         val merged = mutableListOf<SearchResult>()
+        val gating = sources.count { it.gatesFirstPaint }
+        // By name, which is what a result carries of its source.
+        val neverOnTop = sources.filterNot { it.gatesFirstPaint }.mapTo(HashSet()) { it.name }
         var received = 0
-        fun absorb(found: List<SearchResult>?) {
+        var gatingReceived = 0
+        fun absorb(answer: Pair<SearchSource, List<SearchResult>?>) {
+            val (source, found) = answer
             received++
+            if (source.gatesFirstPaint) gatingReceived++
             if (found != null) merged += found
         }
-        fun ranked() = ContactHiding.apply(
-            ContactFolding.foldIntoTop(Ranking.order(query, ContactFolding.mark(merged.toList()), ranking), defaults),
-            hidden(),
-        )
+
+        var firstShownAt: Long? = null
+        var topId: String? = null
+
+        suspend fun show() {
+            val now = clock()
+            val locked = firstShownAt?.let { now - it >= topLockMs } == true
+            var ordered = Ranking.order(query, ContactFolding.mark(merged.toList()), ranking)
+            // The locked row, else the best row of a source allowed on top. Moved before folding, so that it is
+            // the row shortcuts fold onto.
+            val keep = ordered.firstOrNull { locked && it.id == topId } ?: ordered.firstOrNull { it.sourceName !in neverOnTop }
+            if (keep != null && keep !== ordered.first()) ordered = listOf(keep) + ordered.filter { it !== keep }
+            val list = ContactHiding.apply(ContactFolding.foldIntoTop(ordered, defaults), hidden())
+            if (list.isNotEmpty()) {
+                if (firstShownAt == null) firstShownAt = now
+                // A row of a source that may not hold the top is not worth keeping there.
+                if (!locked) topId = list.first().takeIf { it.sourceName !in neverOnTop }?.id
+            }
+            send(list)
+        }
+
+        // Nothing yet means nothing to show, so the previous list stays rather than flashing empty.
+        // Every source waited for having found nothing is an answer too: it must clear the previous query's list.
+        fun worthShowing() = merged.isNotEmpty() || received == sources.size || (gating > 0 && gatingReceived == gating)
 
         // Hold the first paint, unless the settle time is zero.
         if (settleMs > 0) {
-            withTimeoutOrNull(settleMs) { while (received < sources.size) absorb(answers.receive()) }
-            // Nothing yet means nothing to show, so the previous list stays rather than flashing empty.
-            if (merged.isNotEmpty() || received == sources.size) send(ranked())
+            withTimeoutOrNull(settleMs) { while (gatingReceived < gating) absorb(answers.receive()) }
+            if (worthShowing()) show()
         }
         while (received < sources.size) {
             absorb(answers.receive())
-            if (merged.isNotEmpty() || received == sources.size) send(ranked())
+            if (worthShowing()) show()
         }
     }.let { flow -> if (compute == null) flow else flow.flowOn(compute) }
 

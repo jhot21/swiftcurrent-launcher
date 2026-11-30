@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -303,6 +304,129 @@ class SearchEngineTest {
         )
         engine.results("").toList()
         assertEquals(listOf("fast" to 1, "hung" to null), timings)
+    }
+
+    private class Rows(
+        override val name: String,
+        private val delayMs: Long,
+        private val rows: List<SearchResult>,
+        override val gatesFirstPaint: Boolean = true,
+    ) : SearchSource {
+        override suspend fun search(query: String): List<SearchResult> {
+            delay(delayMs)
+            return rows
+        }
+    }
+
+    private fun contactRow(label: String) = SearchResult(
+        "contact:$label", label, "Contacts", Kind.Contact, null, Action(label, null) { LaunchOutcome.Launched },
+    )
+
+    private fun shortcutFor(app: String, person: String) = SearchResult(
+        "shortcut:$app/$person", "$app: $person", "Shortcuts", Kind.Shortcut, null, Action(app, null) { LaunchOutcome.Launched },
+        appLabel = app, entryLabel = person,
+    )
+
+    /** Every list shown for "map", as labels, with the engine reading the test's virtual time. */
+    private suspend fun TestScope.listsFor(vararg sources: SearchSource, query: String = "map") =
+        SearchEngine(sources.toList(), clock = { testScheduler.currentTime }).results(query).toList()
+
+    @Test
+    fun a_slow_source_still_joins_and_one_past_the_cap_does_not() = runTest {
+        val late = listsFor(Rows("a", 0, listOf(result("Maps"))), Rows("b", 2_000, listOf(result("Maps late"))))
+        assertEquals(listOf("Maps", "Maps late"), late.last().map { it.label })
+        val capped = listsFor(Rows("a", 0, listOf(result("Maps"))), Rows("b", 60_000, listOf(result("Maps never"))))
+        assertEquals(listOf("Maps"), capped.last().map { it.label })
+    }
+
+    @Test
+    fun a_late_answer_inside_the_window_can_take_the_top_row() = runTest {
+        // The first list goes out when the settle time ends, at 100 ms.
+        val lists = listsFor(Rows("a", 0, listOf(result("Old maps"))), Rows("b", 200, listOf(result("Maps"))))
+        assertEquals(listOf("Maps", "Old maps"), lists.last().map { it.label })
+    }
+
+    @Test
+    fun a_late_answer_after_the_window_is_ranked_below_the_top_row() = runTest {
+        val lists = listsFor(
+            Rows("a", 0, listOf(result("Old maps"), result("Older maps"))),
+            Rows("b", 500, listOf(result("Maps"))),
+        )
+        assertEquals(listOf("Old maps", "Maps", "Older maps"), lists.last().map { it.label })
+    }
+
+    @Test
+    fun the_window_locks_whatever_took_the_top_inside_it() = runTest {
+        val lists = listsFor(
+            Rows("a", 0, listOf(result("Old maps"))),
+            Rows("b", 200, listOf(result("Maps two"))),
+            Rows("c", 500, listOf(result("Maps"))),
+        )
+        assertEquals(listOf("Maps two", "Maps", "Old maps"), lists.last().map { it.label })
+    }
+
+    @Test
+    fun a_contact_locked_on_top_still_gets_a_late_shortcut_folded_onto_it() = runTest {
+        val lists = listsFor(
+            Rows("a", 0, listOf(contactRow("Alex Example"))),
+            Rows("b", 500, listOf(shortcutFor("Gmail", "Alex Example"))),
+            query = "alex",
+        )
+        assertEquals(listOf("Alex Example"), lists.last().map { it.label })
+        assertEquals(listOf("Gmail"), lists.last().single().secondary.map { it.label })
+    }
+
+    @Test
+    fun a_contact_arriving_after_the_lock_takes_no_shortcuts_and_not_the_top() = runTest {
+        val lists = listsFor(
+            Rows("a", 0, listOf(shortcutFor("Gmail", "Alex Example"))),
+            Rows("b", 500, listOf(contactRow("Alex Example"))),
+            query = "alex",
+        )
+        assertEquals(listOf("Gmail: Alex Example", "Alex Example"), lists.last().map { it.label })
+        assertTrue(lists.last().all { it.secondary.isEmpty() })
+    }
+
+    @Test
+    fun a_source_that_does_not_gate_the_first_paint_is_not_waited_for() = runTest {
+        var first = -1L
+        val engine = SearchEngine(
+            listOf(Rows("a", 10, listOf(result("Maps"))), Rows("web", 5_000, listOf(result("Maps web", source = "web")), gatesFirstPaint = false)),
+            settleMs = 100,
+            clock = { testScheduler.currentTime },
+        )
+        engine.results("map").collect { if (first < 0) first = testScheduler.currentTime }
+        assertEquals(10L, first)
+    }
+
+    @Test
+    fun a_source_that_does_not_gate_never_takes_the_top_row() = runTest {
+        val lists = listsFor(
+            Rows("a", 0, listOf(result("Old maps"))),
+            Rows("web", 50, listOf(result("Maps", source = "web")), gatesFirstPaint = false),
+        )
+        assertEquals(listOf("Old maps", "Maps"), lists.last().map { it.label })
+        assertTrue(lists.all { it.first().label == "Old maps" })
+    }
+
+    @Test
+    fun a_local_answer_after_the_window_still_goes_above_rows_that_do_not_gate() = runTest {
+        val lists = listsFor(
+            Rows("web", 0, listOf(result("Maps", source = "web")), gatesFirstPaint = false),
+            Rows("a", 500, listOf(result("Old maps"))),
+        )
+        assertEquals(listOf("Old maps", "Maps"), lists.last().map { it.label })
+    }
+
+    @Test
+    fun no_local_match_clears_the_old_list_without_waiting_for_a_source_that_does_not_gate() = runTest {
+        var first = -1L
+        val engine = SearchEngine(
+            listOf(Rows("a", 10, emptyList()), Rows("web", 5_000, emptyList(), gatesFirstPaint = false)),
+            clock = { testScheduler.currentTime },
+        )
+        engine.results("map").collect { if (first < 0) first = testScheduler.currentTime }
+        assertEquals(10L, first)
     }
 
     private fun ids(list: List<SearchResult>) = list.map { it.id }
