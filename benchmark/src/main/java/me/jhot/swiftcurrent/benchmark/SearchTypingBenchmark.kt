@@ -15,13 +15,24 @@ class SearchTypingBenchmark {
     val rule = MacrobenchmarkRule()
 
     @Test
-    fun typeQueries() = rule.measureRepeated(
+    fun typeQueries() = typing(contacts = false)
+
+    /** The same typing with contacts searched; seed them first with `task seed-contacts`. */
+    @Test
+    fun typeQueriesWithContacts() = typing(contacts = true)
+
+    private fun typing(contacts: Boolean) = rule.measureRepeated(
         packageName = TARGET_PACKAGE,
         metrics = listOf(FrameTimingMetric(), FrameFloorMetric(minFrames = 30)),
         compilationMode = steadyState,
         startupMode = StartupMode.WARM,
         iterations = benchIterations,
-        setupBlock = { startHomeReady() },
+        setupBlock = {
+            // Set both ways: the grant outlives a test, so the order the two run in must not matter.
+            val change = if (contacts) "grant" else "revoke"
+            device.executeShellCommand("pm $change $TARGET_PACKAGE android.permission.READ_CONTACTS")
+            startHomeReady()
+        },
     ) {
         repeat(CYCLES) {
             openSearch()

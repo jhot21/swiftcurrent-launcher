@@ -58,6 +58,12 @@ tasks:
     cmds:
       - adb -s {{.SERIAL}} install -r {{.APK}}
 
+  seed-contacts:
+    desc: Insert ~1500 synthetic contacts on the emulator (once per fresh AVD) for the search benchmark
+    deps: [emulator-check]
+    cmds:
+      - bash scripts/seed-emulator-contacts.sh {{.SERIAL}}
+
   test-device:
     desc: Instrumented tests, emulator only
     deps: [emulator-check]
