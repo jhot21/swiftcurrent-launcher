@@ -152,7 +152,9 @@ class SearchScreenTest {
                 (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
             assertNotNull(find(compose.activity.window.decorView)?.onCreateInputConnection(info))
         }
-        // Correcting a name into another word as the Search key is pressed would open the wrong result.
+        // Correcting a name into another word as the Search key is pressed would open the wrong result. Leaving
+        // out the autocorrect flag is not enough: Gboard corrects anyway unless the field takes an address.
+        assertEquals(InputType.TYPE_TEXT_VARIATION_URI, info.inputType and InputType.TYPE_MASK_VARIATION)
         assertEquals(0, info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
         assertEquals(EditorInfo.IME_ACTION_SEARCH, info.imeOptions and EditorInfo.IME_MASK_ACTION)
     }

@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -320,8 +321,9 @@ fun SearchScreen(
                             textStyle = AppType.body.copy(color = Tokens.text),
                             cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
                             // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
-                            // word would open a different top result.
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                            // word would open a different top result. Gboard ignores the autocorrect flag by itself, so the
+                            // field also says it takes an address.
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
                             // The keyboard's Search key opens the top result, the one marked with the enter hint.
                             keyboardActions = KeyboardActions(onSearch = {
                                 // The results on hand answer the query on screen, or they are the last query's: then wait for the right ones.
