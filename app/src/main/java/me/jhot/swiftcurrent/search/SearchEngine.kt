@@ -33,6 +33,12 @@ open class SearchEngine(
      * on. Null keeps the caller's dispatcher, which is what the virtual-time tests rely on.
      */
     private val compute: CoroutineDispatcher? = null,
+    /**
+     * Told how long each source took to answer [results]; a null count is a source that timed out or failed.
+     * A callback, because this class is plain JVM code. The query can be a contact's name, so a listener that
+     * logs must not log its text. May be called on any thread.
+     */
+    private val onSourceTiming: (name: String, ms: Long, count: Int?, query: String) -> Unit = { _, _, _, _ -> },
 ) {
     // The recents answer for this engine's life (one search open), so clearing the field again asks no source.
     // Collections overlap (a keystroke cancels one while the next starts), so the answer is read and kept under a
@@ -75,7 +81,10 @@ open class SearchEngine(
         val answers = Channel<List<SearchResult>?>(Channel.UNLIMITED)
         for (source in sources) {
             launch {
-                answers.send(withTimeoutOrNull(timeoutMs) { answerOrNull { source.search(query) } })
+                val started = System.nanoTime()
+                val found = withTimeoutOrNull(timeoutMs) { answerOrNull { source.search(query) } }
+                onSourceTiming(source.name, msSince(started), found?.size, query)
+                answers.send(found)
             }
         }
         val merged = mutableListOf<SearchResult>()
@@ -113,17 +122,27 @@ open class SearchEngine(
     private suspend fun CoroutineScope.recentRows(ids: List<String>): List<SearchResult> {
         val wanted = ids.toCollection(LinkedHashSet())
         val answers = Channel<Pair<Int, List<SearchResult>?>>(Channel.UNLIMITED)
-        val asks = sources.mapIndexed { index, source -> launch { answers.send(index to answerOrNull { source.resolve(wanted) }) } }
+        val asks = sources.mapIndexed { index, source ->
+            launch {
+                val started = System.nanoTime()
+                val found = answerOrNull { source.resolve(wanted) }
+                onSourceTiming(source.name, msSince(started), found?.size, "")
+                answers.send(index to found)
+            }
+        }
         val bySource = arrayOfNulls<List<SearchResult>>(sources.size)
+        val answered = BooleanArray(sources.size)
         var received = 0
         withTimeoutOrNull(recentsSettleMs) {
             while (received < sources.size) {
                 val (index, found) = answers.receive()
                 bySource[index] = found
+                answered[index] = true
                 received++
             }
         }
         asks.forEach { it.cancel() }
+        sources.forEachIndexed { index, source -> if (!answered[index]) onSourceTiming(source.name, recentsSettleMs, null, "") }
         // Source order, not answer order, settles an id two sources both claim, so the same open shows the same row.
         val byId = HashMap<String, SearchResult>()
         bySource.forEach { found -> found?.forEach { byId.putIfAbsent(it.id, it) } }
@@ -131,6 +150,8 @@ open class SearchEngine(
         return wanted.asSequence().mapNotNull { byId[it] }.take(RECENTS_SHOWN)
             .map { it.copy(secondary = emptyList(), ownerId = it.ownerId ?: owners[it.id]) }.toList()
     }
+
+    private fun msSince(startedNanos: Long) = (System.nanoTime() - startedNanos) / 1_000_000
 
     private suspend fun answerOrNull(ask: suspend () -> List<SearchResult>): List<SearchResult>? =
         try {

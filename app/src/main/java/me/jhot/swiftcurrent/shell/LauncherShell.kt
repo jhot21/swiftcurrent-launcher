@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
@@ -194,6 +195,11 @@ internal fun searchSources(
             { Instant.ofEpochMilli(deps.nowMs()) }, deps::zone, agenda, calendarEventActions(deps), io,
         ),
     )
+}
+
+/** Debug builds only. The query's length and never its text, which can be a contact's name. */
+private fun logSourceTiming(name: String, ms: Long, count: Int?, query: String) {
+    if (BuildConfig.DEBUG) android.util.Log.d("SearchTiming", "$name ms=$ms count=${count ?: "timeout"} qlen=${query.length}")
 }
 
 /** Opening an event is the calendar app's job, and so is any location that is a link or a place. */
@@ -794,6 +800,7 @@ private fun SearchHost(
             sources, options = { options }, recents = { recentIds }, recentOwners = { recentOwnerIds }, defaultApps = { systemDefaultApps(context) },
             hidden = { model.data.value.settings.hiddenContactActions.mapTo(HashSet()) { ContactHiding.key(it.contact, it.action) } },
             compute = Dispatchers.Default,
+            onSourceTiming = ::logSourceTiming,
         )
     }
     val shortcutSource = remember(sources) { sources.filterIsInstance<ShortcutSource>().single() }

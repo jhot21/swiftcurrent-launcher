@@ -281,6 +281,30 @@ class SearchEngineTest {
         }
     }
 
+    @Test
+    fun each_source_reports_its_name_count_and_a_null_count_when_it_times_out() = runTest {
+        val timings = mutableListOf<Triple<String, Int?, String>>()
+        val engine = SearchEngine(
+            listOf(FakeSource("slow", delayMs = 5_000, labels = listOf("Maps slow")), FakeSource("fast", delayMs = 20, labels = listOf("Maps", "Maps two"))),
+            timeoutMs = 1000,
+            onSourceTiming = { name, _, count, query -> timings += Triple(name, count, query) },
+        )
+        engine.results("map").toList()
+        assertEquals(listOf(Triple("fast", 2, "map"), Triple("slow", null, "map")), timings)
+    }
+
+    @Test
+    fun recents_report_every_source_including_one_that_misses_the_budget() = runTest {
+        val timings = mutableListOf<Pair<String, Int?>>()
+        val engine = SearchEngine(
+            listOf(Resolver("hung", emptyList(), hang = true), Resolver("fast", listOf("r1"))),
+            recents = { listOf("r1") },
+            onSourceTiming = { name, _, count, _ -> timings += name to count },
+        )
+        engine.results("").toList()
+        assertEquals(listOf("fast" to 1, "hung" to null), timings)
+    }
+
     private fun ids(list: List<SearchResult>) = list.map { it.id }
 
     @Test
