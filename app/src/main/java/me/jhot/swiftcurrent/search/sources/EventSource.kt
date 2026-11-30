@@ -34,8 +34,8 @@ private const val SAFETY_CAP = 50
 
 /**
  * Searches the ongoing and upcoming events of the calendars search covers, out of [snapshot]: the process reads a
- * year of events ahead and keeps them, since expanding repeating events is the slow part. Matching is on the title
- * only.
+ * year of events ahead and keeps them, since expanding repeating events is the slow part. An event matches
+ * by its title or its location.
  */
 class EventSource(
     private val snapshot: suspend () -> EventSnapshot,
@@ -59,7 +59,9 @@ class EventSource(
         val q = Ranking.normalize(query).trim()
         if (q.isEmpty()) return emptyList()
         return current()
-            .mapNotNull { c -> Ranking.matchQualityFolded(q, c.row.foldedLabel)?.let { c to Ranking.eventTier(it) } }
+            .mapNotNull { c ->
+                Ranking.eventQuality(q, Ranking.matchQualityFolded(q, c.row.foldedLabel), c.row.foldedLocation)?.let { c to it }
+            }
             // Soonest first within a tier, the same order Ranking gives.
             .sortedWith(compareBy({ it.second }, { it.first.start }))
             .take(SAFETY_CAP)
@@ -106,6 +108,7 @@ class EventSource(
             primary = Action(title, null) { actions.open(o.event) },
             secondary = if (location == null) emptyList() else listOf(Action(location, null) { LocationIntents.perform(LocationIntents.specs(location), actions::launch) }),
             prefix = calendar,
+            location = location,
             detail = whenText,
             recurring = o.recurring,
             startMillis = o.event.start.toEpochMilli(),

@@ -28,14 +28,19 @@ object Ranking {
             // The best of the name shown and any other name it can be found by.
             val byLabel = quality(q, label)
             val byAlias = r.foldedAlias?.let { quality(q, it) }
-            val best = listOfNotNull(byLabel, byAlias).minOrNull() ?: return@mapNotNull null
+            val best = listOfNotNull(byLabel, byAlias).minOrNull()
+            val tier = if (r.kind != Kind.Event) {
+                best ?: return@mapNotNull null
+            } else {
+                eventQuality(q, best, r.foldedLocation) ?: return@mapNotNull null
+            }
             // Every sort key is computed here, once, so the comparator only compares fields.
             Ranked(
                 result = r,
                 group = if (options.appsFirst && r.kind != Kind.App) 1 else 0,
                 learned = options.learned?.score(r.id, q) ?: 0.0,
                 kind = if (options.contactsFirst) contactsFirstRank(r) else rank(r),
-                quality = if (r.kind == Kind.Event) eventTier(best) else best,
+                quality = tier,
                 normalized = label,
                 startMillis = r.startMillis,
             )
@@ -103,6 +108,17 @@ object Ranking {
      * ("Jordan Dentist", "Dentist Jordan"), so a word start counts as a title start; a match inside a word stays lower.
      */
     fun eventTier(quality: Int): Int = if (quality == 1) 0 else quality
+
+    /**
+     * An event's place in the order for [foldedQuery]: by its title if that matched ([titleQuality]), else by
+     * its location, which ranks below every title match. Null when neither matches.
+     */
+    fun eventQuality(foldedQuery: String, titleQuality: Int?, foldedLocation: String?): Int? =
+        titleQuality?.let(::eventTier)
+            ?: foldedLocation?.let { quality(foldedQuery, it) }?.let { LOCATION_TIERS + eventTier(it) }
+
+    // Past the worst title tier.
+    private const val LOCATION_TIERS = 3
 
     /** 0 = prefix (or exact), 1 = word prefix, 2 = substring, null = no match. */
     private fun quality(q: String, label: String): Int? = when {

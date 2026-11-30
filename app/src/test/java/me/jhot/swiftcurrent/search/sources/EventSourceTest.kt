@@ -230,4 +230,17 @@ class EventSourceTest {
         assertFalse(tomorrow === find("dentist", s).single())
         assertEquals(2, repo.reads)
     }
+
+    @Test
+    fun an_event_is_found_by_its_location_whatever_the_accents() {
+        repo.rows = listOf(occ(1, "Dinner", location = "Caf\u00e9 Rosa\n120 Main St"), occ(2, "Standup"))
+        assertEquals(listOf("event:1"), find("cafe").map { it.id })
+        assertEquals(listOf("event:1"), find("main st").map { it.id })
+    }
+
+    @Test
+    fun title_matches_come_before_location_matches_whatever_the_dates() {
+        repo.rows = listOf(occ(1, "Lunch", startH = 1, location = "Dentist Row"), occ(2, "Dentist", startH = 90))
+        assertEquals(listOf("event:2", "event:1"), runBlocking { source().search("dentist") }.map { it.id })
+    }
 }

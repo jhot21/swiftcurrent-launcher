@@ -227,4 +227,24 @@ class MatchQualityTest {
     fun folded_variant_takes_already_normalized_text() {
         assertEquals(0, Ranking.matchQualityFolded("den", "dentist"))
     }
+
+    private fun event(title: String, location: String?, startMillis: Long) =
+        result(title, Kind.Event).copy(location = location, startMillis = startMillis)
+
+    @Test
+    fun an_event_found_by_its_location_ranks_below_every_one_found_by_title() {
+        val byLocationSoon = event("Lunch", "Rosa's Cafe, 120 Main St", startMillis = 1)
+        val byTitleStart = event("Rosa birthday", null, startMillis = 3)
+        val byTitleInside = event("Primrosa fair", null, startMillis = 2)
+        assertEquals(
+            listOf("Rosa birthday", "Primrosa fair", "Lunch"),
+            Ranking.order("rosa", listOf(byLocationSoon, byTitleStart, byTitleInside)).map { it.label },
+        )
+    }
+
+    @Test
+    fun a_location_is_matched_for_events_only() {
+        val other = result("Lunch", Kind.Shortcut).copy(location = "Main St")
+        assertEquals(emptyList<String>(), Ranking.order("main", listOf(other)).map { it.label })
+    }
 }

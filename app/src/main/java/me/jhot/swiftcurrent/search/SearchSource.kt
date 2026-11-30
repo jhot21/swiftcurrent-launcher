@@ -50,12 +50,15 @@ data class SearchResult(
     val detail: String? = null,
     /** For an event: it belongs to a repeating series, which the top result marks. */
     val recurring: Boolean = false,
+    /** For an event: where it is. It can be found by this, below everything found by its title. */
+    val location: String? = null,
     /** For an event: its start in epoch milliseconds, so events that tie on everything else go soonest first. */
     val startMillis: Long? = null,
 ) {
     // Folded on first use and kept with the row: a row a source keeps between keystrokes is then folded
     // once, not by every match, ranking pass and contact fold. Not part of equality or copy().
     val foldedLabel: String by lazy(LazyThreadSafetyMode.PUBLICATION) { Ranking.normalize(label) }
+    val foldedLocation: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { location?.let(Ranking::normalize) }
     val foldedAlias: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { alias?.let(Ranking::normalize) }
     val foldedEntryLabel: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { entryLabel?.let(Ranking::normalize) }
 }
