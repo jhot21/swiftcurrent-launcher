@@ -214,7 +214,13 @@ class LauncherShellTest {
         compose.waitUntil(5_000) { deps.fakeCalendar.loads.get() > 0 }
         compose.waitForIdle()
         assertTrue(!exists("event"))
-        compose.onNodeWithTag("date").performClick()
+        // The count moves before the read reaches the screen, and an empty agenda changes nothing there to wait for,
+        // so the date is tapped until it opens the agenda.
+        val deadline = System.currentTimeMillis() + 5_000
+        do {
+            compose.onNodeWithTag("date").performClick()
+            compose.waitForIdle()
+        } while (!exists("agenda-sheet") && System.currentTimeMillis() < deadline)
         waitForTag("agenda-sheet")
         compose.onNodeWithText("Nothing coming up").assertIsDisplayed()
         // Today still has its New event row, so an event can be added when nothing is coming up.
@@ -2020,7 +2026,10 @@ class LauncherShellTest {
             if (ready) AppShortcutsHost(deps, model, Dispatchers.IO, onBack = {}, onMessage = {})
         }
         waitForTag("app-shortcuts-list")
-        assertTrue("access was read", (deps.shortcuts as FakeShortcuts).accessCalls.get() > 0)
+        // The read runs on IO and can start after the page shows; the page has to outlast its failure.
+        compose.waitUntil(5_000) { (deps.shortcuts as FakeShortcuts).accessCalls.get() > 0 }
+        compose.waitForIdle()
+        assertTrue("the page survived", exists("app-shortcuts-list"))
     }
 
     @Test
