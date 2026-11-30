@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -105,6 +106,78 @@ class ShellDataTest {
         deps.shortcuts.shortcutAccess = ShortcutAccess.Granted
 
         assertEquals(3, model.shortcuts().entries.size)
+    }
+
+    @Test
+    fun a_calendar_change_marks_the_events_stale_without_reading_them() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        val changes = MutableSharedFlow<Unit>()
+        deps.fakeCalendar.changesFlow = changes
+        // The shell follows providers for as long as it follows package changes, which really never ends.
+        deps.catalog.changesFlow = MutableSharedFlow()
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        val running = launch(Dispatchers.Unconfined) { model.run() }
+        changes.subscriptionCount.first { it > 0 }
+        model.prefetchSearchIndexes()
+
+        changes.emit(Unit)
+
+        assertEquals(1, deps.fakeCalendar.occurrenceReads.get())
+        model.eventIndex.get()
+        assertEquals(2, deps.fakeCalendar.occurrenceReads.get())
+        running.cancel()
+    }
+
+    @Test
+    fun calendar_access_granted_later_is_read_on_the_next_search_open() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.calendarGranted = false
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        model.prefetchSearchIndexes()
+        assertEquals(0, deps.fakeCalendar.occurrenceReads.get())
+
+        deps.calendarGranted = true
+        model.prefetchSearchIndexes()
+
+        assertEquals(1, deps.fakeCalendar.occurrenceReads.get())
+    }
+
+    @Test
+    fun calendar_changes_are_followed_once_access_is_granted() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.calendarGranted = false
+        val changes = MutableSharedFlow<Unit>()
+        // Without the permission the real flow closes at once, as an empty one does.
+        deps.fakeCalendar.changesFlow = emptyFlow()
+        // The shell follows providers for as long as it follows package changes, which really never ends.
+        deps.catalog.changesFlow = MutableSharedFlow()
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        val running = launch(Dispatchers.Unconfined) { model.run() }
+        model.ready.first { it }
+
+        deps.calendarGranted = true
+        deps.fakeCalendar.changesFlow = changes
+        model.prefetchSearchIndexes()
+
+        changes.subscriptionCount.first { it > 0 }
+        changes.emit(Unit)
+        model.eventIndex.get()
+        assertEquals(2, deps.fakeCalendar.occurrenceReads.get())
+        running.cancel()
+    }
+
+    @Test
+    fun events_read_on_an_earlier_day_are_read_again_when_search_opens() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        model.prefetchSearchIndexes()
+        model.prefetchSearchIndexes()
+        assertEquals(1, deps.fakeCalendar.occurrenceReads.get())
+
+        deps.nowMillis += 24 * 60 * 60 * 1000L
+        model.prefetchSearchIndexes()
+
+        assertEquals(2, deps.fakeCalendar.occurrenceReads.get())
     }
 
     @Test

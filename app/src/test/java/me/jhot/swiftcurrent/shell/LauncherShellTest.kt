@@ -1510,7 +1510,7 @@ class LauncherShellTest {
     @Test
     fun search_uses_the_five_real_source_types() {
         val deps = FakeDependencies(LauncherData(), apps)
-        val sources: List<SearchSource> = searchSources(deps, { LauncherData() }, { apps }, me.jhot.swiftcurrent.search.sources.EnglishSearchStrings, Dispatchers.IO, me.jhot.swiftcurrent.agenda.AgendaFormatter(me.jhot.swiftcurrent.agenda.EnglishAgendaStrings), { me.jhot.swiftcurrent.shortcuts.readShortcuts(deps.shortcuts) })
+        val sources: List<SearchSource> = searchSources(deps, { LauncherData() }, { apps }, me.jhot.swiftcurrent.search.sources.EnglishSearchStrings, Dispatchers.IO, me.jhot.swiftcurrent.agenda.AgendaFormatter(me.jhot.swiftcurrent.agenda.EnglishAgendaStrings), { me.jhot.swiftcurrent.shortcuts.readShortcuts(deps.shortcuts) }, { me.jhot.swiftcurrent.agenda.EventSnapshot(java.time.Instant.EPOCH, emptyList(), granted = true) })
         assertEquals(
             listOf(AppSource::class, ShortcutSource::class, UserShortcutSource::class, ContactSource::class, me.jhot.swiftcurrent.search.sources.EventSource::class),
             sources.map { it::class },

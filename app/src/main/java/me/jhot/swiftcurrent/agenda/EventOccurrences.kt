@@ -15,6 +15,12 @@ data class EventOccurrence(
     val cancelled: Boolean,
 )
 
+/**
+ * Every occurrence of every calendar for a year from [readAt]. [granted] false means the permission was missing,
+ * so nothing was read.
+ */
+data class EventSnapshot(val readAt: Instant, val occurrences: List<EventOccurrence>, val granted: Boolean)
+
 object EventOccurrences {
     /**
      * What search offers: occurrences that are not declined, cancelled or over, one per series (its ongoing

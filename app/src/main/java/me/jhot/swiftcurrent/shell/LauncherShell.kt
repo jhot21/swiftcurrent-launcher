@@ -52,6 +52,7 @@ import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
 import me.jhot.swiftcurrent.agenda.AgendaIntents
 import me.jhot.swiftcurrent.agenda.CalendarAccess
+import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.catalog.AppInfo
@@ -173,6 +174,7 @@ internal fun searchSources(
     io: CoroutineDispatcher,
     agenda: AgendaFormatter,
     shortcuts: suspend () -> ShortcutSnapshot,
+    events: suspend () -> EventSnapshot,
     askPermission: (String) -> Boolean = { false },
 ): List<SearchSource> {
     // One predicate for both shortcut sources, so a switch hides a shortcut wherever it would show.
@@ -193,8 +195,8 @@ internal fun searchSources(
         ),
         ContactSource(deps.contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }),
         EventSource(
-            deps.calendar, deps::calendarGranted, { data().settings.searchCalendars },
-            { Instant.ofEpochMilli(deps.nowMs()) }, deps::zone, agenda, calendarEventActions(deps), io,
+            events, deps::calendarGranted, { data().settings.searchCalendars },
+            { Instant.ofEpochMilli(deps.nowMs()) }, deps::zone, agenda, calendarEventActions(deps),
         ),
     )
 }
@@ -784,7 +786,7 @@ private fun SearchHost(
     val askPermission = rememberBlockingPermission(permissions)
     val agenda = rememberAgendaFormatter()
     val sources = remember(deps, io, resources, askPermission, agenda) {
-        searchSources(deps, { model.data.value }, { model.namedApps.value }, ResourceSearchStrings(resources), io, agenda, model.shortcutIndex::get, askPermission)
+        searchSources(deps, { model.data.value }, { model.namedApps.value }, ResourceSearchStrings(resources), io, agenda, model.shortcutIndex::get, model.eventIndex::get, askPermission)
     }
     // Taken once each time search opens, so no keystroke waits on a read and a pick made now
     // reorders the next search, not this one. Reading the in-memory picks is no I/O.
@@ -808,7 +810,6 @@ private fun SearchHost(
             onSourceTiming = ::logSourceTiming,
         )
     }
-    val eventSource = remember(sources) { sources.filterIsInstance<EventSource>().single() }
     // The banner follows the shortcut index. Until its first read it is not shown, which is the common case.
     val shortcutState by model.shortcutIndex.state.collectAsState()
     val access = remember(shortcutState) { model.shortcutIndex.peek()?.access ?: ShortcutAccess.Granted }
@@ -816,16 +817,8 @@ private fun SearchHost(
     fun reload() {
         scope.launch {
             model.prefetchSearchIndexes()
-            try {
-                eventSource.refresh()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("SearchHost", "event refresh failed", e)
-            }
         }
     }
-    LaunchedEffect(eventSource) { eventSource.followChanges() }
     SearchScreen(
         engine = engine,
         access = access,

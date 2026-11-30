@@ -134,8 +134,14 @@ internal class FakeCalendar(var events: List<AgendaEvent> = emptyList(), var inf
 
     /** What search sees; set per test. */
     @Volatile var occurrences: List<me.jhot.swiftcurrent.agenda.EventOccurrence> = emptyList()
-    override fun occurrences(now: java.time.Instant, days: Int, enabled: Set<Long>?) =
-        occurrences.filter { enabled == null || it.event.calendarId in enabled }
+    val occurrenceReads = java.util.concurrent.atomic.AtomicInteger()
+    override fun occurrences(now: java.time.Instant, days: Int, enabled: Set<Long>?): List<me.jhot.swiftcurrent.agenda.EventOccurrence> {
+        occurrenceReads.incrementAndGet()
+        return occurrences.filter { enabled == null || it.event.calendarId in enabled }
+    }
+
+    @Volatile var changesFlow: Flow<Unit> = emptyFlow()
+    override val changes: Flow<Unit> get() = changesFlow
 }
 
 internal class FakeLock(var result: LockResult = LockResult.Locked) : LockController {

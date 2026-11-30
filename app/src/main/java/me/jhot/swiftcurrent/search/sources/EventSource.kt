@@ -1,16 +1,10 @@
 package me.jhot.swiftcurrent.search.sources
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
-import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.agenda.EventOccurrence
 import me.jhot.swiftcurrent.agenda.EventOccurrences
+import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.LocationIntents
 import me.jhot.swiftcurrent.search.Action
@@ -20,6 +14,7 @@ import me.jhot.swiftcurrent.search.Ranking
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** The two things an event result can start; the shell turns them into intents, so this source stays plain JVM. */
@@ -31,16 +26,15 @@ interface EventActions {
     fun launch(spec: LocationIntentSpec): LaunchOutcome
 }
 
-private const val WINDOW_DAYS = 365
 private const val MAX_EVENTS = 5
 
 /**
- * Searches the ongoing and upcoming events of the calendars search covers. They are read for a year ahead when
- * search opens ([refresh]) and when the provider reports a change ([followChanges]), never per keystroke, since
- * expanding repeating events is the slow part. Matching is on the title only.
+ * Searches the ongoing and upcoming events of the calendars search covers, out of [snapshot]: the process reads a
+ * year of events ahead and keeps them, since expanding repeating events is the slow part. Matching is on the title
+ * only.
  */
 class EventSource(
-    private val repo: CalendarRepository,
+    private val snapshot: suspend () -> EventSnapshot,
     private val granted: () -> Boolean,
     /** The calendars to search; null means every calendar. Read per query, so a switch applies at once. */
     private val enabled: () -> Set<Long>?,
@@ -48,57 +42,14 @@ class EventSource(
     private val zone: () -> ZoneId,
     private val formatter: AgendaFormatter,
     private val actions: EventActions,
-    private val io: CoroutineDispatcher,
 ) : SearchSource {
     override val name = "Events"
 
     private class Cached(val row: SearchResult, val calendarId: Long, val start: Instant, val end: Instant)
 
-    @Volatile
-    private var cache: List<Cached>? = null
-    private val firstLoad = Mutex()
+    private class Rows(val source: EventSnapshot, val day: LocalDate, val rows: List<Cached>, val firstEnd: Instant?)
 
-    // True from a read a query forced until the next refresh, which that read already answers. Under [firstLoad].
-    private var coldLoaded = false
-
-    private suspend fun read(): List<Cached> = withContext(io) {
-        if (!granted()) return@withContext emptyList()
-        val at = now()
-        EventOccurrences.select(repo.occurrences(at, WINDOW_DAYS, enabled()), at).mapNotNull { row(it, at) }
-    }
-
-    /**
-     * Search opening reads the events again. A failure leaves the previous events in place and is thrown to the
-     * caller. When recents already forced a cold read for this open, that read is the one: it is not repeated.
-     */
-    suspend fun refresh() {
-        // Under the first-load lock so a query that arrives mid-refresh waits for it instead of reading twice.
-        firstLoad.withLock {
-            if (coldLoaded) coldLoaded = false else cache = read()
-        }
-    }
-
-    /** A read for a calendar change, which no earlier read answers. */
-    private suspend fun reread() {
-        firstLoad.withLock {
-            coldLoaded = false
-            cache = read()
-        }
-    }
-
-    /** Keeps the events current for as long as the caller stays in it; a failed refresh keeps the old ones. */
-    suspend fun followChanges() {
-        // Conflated: a sync that notifies in a burst costs the reads it takes to catch up, not one per notification.
-        repo.changes.conflate().collect {
-            try {
-                reread()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The old events stay; the next change or the next open reads them again.
-            }
-        }
-    }
+    @Volatile private var memo: Rows? = null
 
     override suspend fun search(query: String): List<SearchResult> {
         val q = Ranking.normalize(query).trim()
@@ -111,15 +62,28 @@ class EventSource(
             .map { it.first.row }
     }
 
-    // Awaits a cold cache like search does: refresh() runs on every open, and recents must not miss it.
     override suspend fun resolve(ids: Set<String>): List<SearchResult> =
         current().filter { it.row.id in ids }.map { it.row }
 
     private suspend fun current(): List<Cached> {
-        val all = cache ?: firstLoad.withLock { cache ?: read().also { cache = it; coldLoaded = true } }
+        // Asked per query: the snapshot may be older than a permission that has since been taken away.
+        if (!granted()) return emptyList()
+        val data = snapshot()
         val calendars = enabled()
+        return rows(data).filter { calendars == null || it.calendarId in calendars }
+    }
+
+    /**
+     * One row per series, kept until there is a new snapshot, the day turns over (the "when" words are relative
+     * to today), or a shown occurrence ends, when its series moves on to the next one.
+     */
+    private fun rows(data: EventSnapshot): List<Cached> {
         val at = now()
-        return all.filter { (calendars == null || it.calendarId in calendars) && it.end.isAfter(at) }
+        val day = at.atZone(zone()).toLocalDate()
+        memo?.takeIf { it.source === data && it.day == day && it.firstEnd?.isAfter(at) != false }?.let { return it.rows }
+        val rows = EventOccurrences.select(data.occurrences, at).mapNotNull { row(it, at) }
+        memo = Rows(data, day, rows, rows.minOfOrNull { it.end })
+        return rows
     }
 
     private fun row(o: EventOccurrence, at: Instant): Cached? {

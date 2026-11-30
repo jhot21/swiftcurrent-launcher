@@ -1,8 +1,5 @@
 package me.jhot.swiftcurrent.search.sources
 
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
@@ -10,9 +7,11 @@ import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.agenda.EnglishAgendaStrings
 import me.jhot.swiftcurrent.agenda.EventOccurrence
+import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.LazyIndex
 import me.jhot.swiftcurrent.search.Ranking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,20 +29,10 @@ class EventSourceTest {
 
     private class Repo(var rows: List<EventOccurrence> = emptyList()) : CalendarRepository {
         var reads = 0
-        var gate: CompletableDeferred<Unit>? = null
-        var failNext = false
-        var readMs = 0L
-        override var changes: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
         override fun load(now: Instant, days: Int, enabled: Set<Long>?) = throw UnsupportedOperationException()
         override fun calendars(): List<CalendarInfo> = emptyList()
         override fun occurrences(now: Instant, days: Int, enabled: Set<Long>?): List<EventOccurrence> {
             reads++
-            if (readMs > 0) Thread.sleep(readMs)
-            gate?.let { runBlocking { it.await() } }
-            if (failNext) {
-                failNext = false
-                error("provider down")
-            }
             return rows.filter { enabled == null || it.event.calendarId in enabled }
         }
     }
@@ -80,8 +69,10 @@ class EventSourceTest {
     private var granted = true
     private var enabled: Set<Long>? = null
 
-    private fun source() = EventSource(
-        repo, { granted }, { enabled }, { now }, { denver }, AgendaFormatter(EnglishAgendaStrings, Locale.US), actions, Dispatchers.Unconfined,
+    private fun index() = LazyIndex({ EventSnapshot(now, repo.occurrences(now, 365, null), granted = true) }, { 0L })
+
+    private fun source(index: LazyIndex<EventSnapshot> = index(), clock: () -> Instant = { now }) = EventSource(
+        index::get, { granted }, { enabled }, clock, { denver }, AgendaFormatter(EnglishAgendaStrings, Locale.US), actions,
     )
 
     private fun find(query: String, s: EventSource = source()) =
@@ -203,58 +194,38 @@ class EventSourceTest {
     fun events_that_have_ended_since_the_load_drop_out() {
         repo.rows = listOf(occ(1, "Dentist", startH = 1))
         var clock = now
-        val s = EventSource(repo, { true }, { null }, { clock }, { denver }, AgendaFormatter(EnglishAgendaStrings, Locale.US), actions, Dispatchers.Unconfined)
+        val s = source(clock = { clock })
         assertEquals(1, find("dentist", s).size)
         clock = h(3)
         assertTrue(find("dentist", s).isEmpty())
     }
 
     @Test
-    fun resolve_waits_for_the_first_load() = runBlocking {
-        repo.rows = listOf(occ(7, "Dentist"))
-        repo.gate = CompletableDeferred()
-        val s = source()
-        val refresh = async(Dispatchers.Default) { s.refresh() }
-        while (repo.reads == 0) kotlinx.coroutines.delay(5)
-        val resolved = async(Dispatchers.Default) { s.resolve(setOf("event:7", "event:99")) }
-        kotlinx.coroutines.delay(50)
-        assertFalse(resolved.isCompleted)
-        repo.gate!!.complete(Unit)
-        refresh.await()
-        assertEquals(listOf("event:7"), resolved.await().map { it.id })
-    }
-
-    @Test
-    fun a_refresh_right_after_a_cold_load_does_not_read_again() = runBlocking {
-        repo.rows = listOf(occ(7, "Dentist"))
-        val s = source()
-        // Recents open first, so the cold read happens before the open's refresh arrives.
-        assertEquals(1, s.resolve(setOf("event:7")).size)
-        s.refresh()
+    fun a_series_whose_shown_occurrence_ends_moves_to_its_next_without_another_read() {
+        repo.rows = listOf(occ(1, "Standup", startH = 1), occ(1, "Standup", startH = 25))
+        var clock = now
+        val s = source(clock = { clock })
+        assertEquals(h(1).toEpochMilli(), find("standup", s).single().startMillis)
+        clock = h(3)
+        assertEquals(h(25).toEpochMilli(), find("standup", s).single().startMillis)
         assertEquals(1, repo.reads)
-        // Later refreshes (the next open, a change) do read.
-        s.refresh()
+    }
+
+    @Test
+    fun rows_are_built_once_per_snapshot_and_day() {
+        repo.rows = listOf(occ(1, "Dentist", startH = 72))
+        var clock = now
+        val index = index()
+        val s = source(index, { clock })
+        val row = find("dentist", s).single()
+        clock = h(1)
+        assertTrue(row === find("dentist", s).single())
+        // "In 3 days" is a day out of date tomorrow.
+        clock = h(24)
+        val tomorrow = find("dentist", s).single()
+        assertFalse(row === tomorrow)
+        index.invalidate()
+        assertFalse(tomorrow === find("dentist", s).single())
         assertEquals(2, repo.reads)
-    }
-
-    @Test
-    fun a_burst_of_calendar_changes_is_not_one_read_each() = runBlocking {
-        repo.rows = listOf(occ(7, "Dentist"))
-        repo.readMs = 30
-        repo.changes = kotlinx.coroutines.flow.flow { repeat(10) { emit(Unit) } }
-        val s = EventSource(repo, { true }, { null }, { now }, { denver }, AgendaFormatter(EnglishAgendaStrings, Locale.US), actions, Dispatchers.Default)
-        s.followChanges()
-        assertTrue("read ${repo.reads} times for 10 changes", repo.reads in 1..4)
-    }
-
-    @Test
-    fun a_failed_refresh_keeps_the_previous_events() = runBlocking {
-        repo.rows = listOf(occ(1, "Dentist"))
-        val s = source()
-        s.refresh()
-        repo.failNext = true
-        val failure = runCatching { s.refresh() }.exceptionOrNull()
-        assertEquals("provider down", failure?.message)
-        assertEquals(1, runBlocking { s.search("dentist") }.size)
     }
 }

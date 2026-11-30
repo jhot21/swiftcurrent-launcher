@@ -8,10 +8,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Renames
@@ -19,6 +22,10 @@ import me.jhot.swiftcurrent.search.LazyIndex
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.readShortcuts
+import java.time.Instant
+
+/** How far ahead search looks for events. */
+private const val EVENT_WINDOW_DAYS = 365
 
 /**
  * What the shell shows, loaded off the main thread. Usage loads from the database alongside it and
@@ -46,6 +53,26 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
     /** The system's shortcuts, read when first wanted and again only after a change. */
     val shortcutIndex = LazyIndex({ withContext(io) { logged("reading shortcuts") { readShortcuts(deps.shortcuts) } } }, deps::nowMs)
 
+    /** A year of calendar events, read when first wanted and again only after a change or on a new day. */
+    val eventIndex = LazyIndex({ withContext(io) { logged("reading events") { readEvents() } } }, deps::nowMs)
+
+    private fun readEvents(): EventSnapshot {
+        val at = Instant.ofEpochMilli(deps.nowMs())
+        val granted = deps.calendarGranted()
+        // Every calendar: the owner's switches are applied per query, so changing one needs no read.
+        return EventSnapshot(at, if (granted) deps.calendar.occurrences(at, EVENT_WINDOW_DAYS, null) else emptyList(), granted)
+    }
+
+    // The permission as last seen. The change flow closes itself without it, so it is followed again after a grant.
+    private val calendarAccess = MutableStateFlow(false)
+
+    private fun invalidateOutdatedEvents() {
+        val last = eventIndex.peek() ?: return
+        val zone = deps.zone()
+        val newDay = last.readAt.atZone(zone).toLocalDate() < Instant.ofEpochMilli(deps.nowMs()).atZone(zone).toLocalDate()
+        if (newDay || last.granted != calendarAccess.value) eventIndex.invalidate()
+    }
+
     /**
      * The shortcut index, read again while this is not the home app: becoming it is what grants the access,
      * and nothing reports that as a change.
@@ -56,14 +83,22 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
     }
 
     /** Search opening: reads whatever its indexes are missing. A failed read is logged and tried again later. */
-    suspend fun prefetchSearchIndexes() {
-        try {
-            shortcuts()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Logged by the index's own read.
+    suspend fun prefetchSearchIndexes() = coroutineScope {
+        launch {
+            try {
+                shortcuts()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Logged by the index's own read.
+            }
         }
+        launch {
+            calendarAccess.value = withContext(io) { deps.calendarGranted() }
+            invalidateOutdatedEvents()
+            eventIndex.prefetch()
+        }
+        Unit
     }
 
     private fun <T> logged(what: String, read: () -> T): T = try {
@@ -132,6 +167,13 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             guarded("following shortcut changes", Unit) { deps.shortcuts.changes.collect { shortcutIndex.invalidate() } }
         }
         shortcutIndex.invalidate()
+        calendarAccess.value = withContext(io) { deps.calendarGranted() }
+        val providers = launch {
+            guarded("following calendar changes", Unit) {
+                calendarAccess.collectLatest { deps.calendar.changes.conflate().collect { eventIndex.invalidate() } }
+            }
+        }
+        eventIndex.invalidate()
         // Not awaited: Home must not wait on the database. Set only once it finishes, so a run cancelled
         // part-way (the activity went away) leaves the next run to try again.
         if (!hydrated) {
@@ -153,6 +195,9 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
                 setApps(guarded("reloading apps", installedApps.value) { withContext(io) { deps.catalog.apps() } })
             }
         }
+        // Following the permission never ends by itself; it lasts as long as package changes are followed, which
+        // in the app is as long as the shell.
+        providers.cancel()
     }
 
     @Volatile private var hydrated = false

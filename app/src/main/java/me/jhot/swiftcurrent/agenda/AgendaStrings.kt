@@ -25,5 +25,7 @@ class ResourceAgendaStrings(private val res: Resources) : AgendaStrings {
 fun rememberAgendaFormatter(): AgendaFormatter {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    return remember(context, configuration) { AgendaFormatter(ResourceAgendaStrings(context.resources)) }
+    // Locale only: the activity handles dark mode and keyboard changes itself, and a new formatter for each
+    // would rebuild search's sources while it is open.
+    return remember(context, configuration.locales) { AgendaFormatter(ResourceAgendaStrings(context.resources)) }
 }
