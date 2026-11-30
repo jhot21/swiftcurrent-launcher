@@ -34,7 +34,7 @@ while [ \$i -le $count ]; do
 done
 DEVICE
 adb -s "$serial" push "$script" /data/local/tmp/seed-contacts.sh >/dev/null
-echo "inserting $((count - existing)) contacts (several minutes)"
+echo "inserting $((count - existing)) contacts (slow: each insert starts a process, so this took about 2.5 hours)"
 adb -s "$serial" shell sh /data/local/tmp/seed-contacts.sh
 adb -s "$serial" shell rm /data/local/tmp/seed-contacts.sh
 echo "done"
