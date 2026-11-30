@@ -51,6 +51,7 @@ open class SearchEngine(
     private val topLockMs: Long = TOP_LOCK_MS,
     /** Milliseconds on any steady clock; a parameter so virtual-time tests can supply theirs. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val observer: SearchObserver = SearchObserver.None,
 ) {
     // The recents answer for this engine's life (one search open), so clearing the field again asks no source.
     // Collections overlap (a keystroke cancels one while the next starts), so the answer is read and kept under a
@@ -77,6 +78,7 @@ open class SearchEngine(
      * Nothing typed gives the owner's recent picks instead (see [recentRows]), as one list.
      */
     open fun results(query: String): Flow<List<SearchResult>> = channelFlow {
+        observer.queryStarted(query.length)
         if (query.isEmpty()) {
             val ids = recents()
             val rows = if (ids.isEmpty()) emptyList() else recentsLock.withLock { resolvedRecents ?: recentRows(ids).also { resolvedRecents = it } }
@@ -119,15 +121,23 @@ open class SearchEngine(
         var firstShownAt: Long? = null
         var topId: String? = null
 
-        suspend fun show() {
+        /** [late] is the answer that asked for this list, once a first one has gone out. */
+        suspend fun show(late: Pair<SearchSource, List<SearchResult>?>? = null) {
             val now = clock()
             val locked = firstShownAt?.let { now - it >= topLockMs } == true
             var ordered = Ranking.order(query, ContactFolding.mark(merged.toList()), ranking)
             // The locked row, else the best row of a source allowed on top. Moved before folding, so that it is
             // the row shortcuts fold onto.
-            val keep = ordered.firstOrNull { locked && it.id == topId } ?: ordered.firstOrNull { it.sourceName !in neverOnTop }
+            val unlocked = ordered.firstOrNull { it.sourceName !in neverOnTop }
+            val keep = ordered.firstOrNull { locked && it.id == topId } ?: unlocked
             if (keep != null && keep !== ordered.first()) ordered = listOf(keep) + ordered.filter { it !== keep }
             val list = ContactHiding.apply(ContactFolding.foldIntoTop(ordered, defaults), hidden())
+            if (late != null && firstShownAt != null) {
+                val (source, found) = late
+                val wouldTakeTop = unlocked != null && unlocked.id != topId && found.orEmpty().any { it.id == unlocked.id }
+                observer.lateAnswer(source.name, wouldTakeTop, changedTop = list.firstOrNull()?.id != topId)
+            }
+            observer.shown(list.map { it.id })
             if (list.isNotEmpty()) {
                 if (firstShownAt == null) firstShownAt = now
                 // A row of a source that may not hold the top is not worth keeping there.
@@ -146,8 +156,9 @@ open class SearchEngine(
             if (worthShowing()) show()
         }
         while (received < sources.size) {
-            absorb(answers.receive())
-            if (worthShowing()) show()
+            val answer = answers.receive()
+            absorb(answer)
+            if (worthShowing()) show(answer)
         }
     }.let { flow -> if (compute == null) flow else flow.flowOn(compute) }
 

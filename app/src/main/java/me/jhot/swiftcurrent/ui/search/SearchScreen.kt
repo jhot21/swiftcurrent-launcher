@@ -126,6 +126,8 @@ fun SearchScreen(
     loadingIndexes: List<SearchIndex> = emptyList(),
     failedIndexes: List<SearchIndex> = emptyList(),
     onRetryIndex: (SearchIndex) -> Unit = {},
+    // A row was tapped or Enter pressed, before anything launches.
+    onChosen: (SearchResult) -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     // What the list shows, as plain values. Each answer from the engine is a fresh set of objects, equal
@@ -196,6 +198,7 @@ fun SearchScreen(
     fun run(owner: SearchResult, action: Action) {
         if (launching) return
         launching = true
+        onChosen(owner)
         val typed = query
         scope.launch {
             try {
