@@ -96,8 +96,11 @@ internal class FakeShortcuts : ShortcutProvider {
         return shortcutAccess
     }
     val entriesCalls = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile var entriesThread: Thread? = null
     override fun entries(): List<ShortcutEntry> {
         entriesCalls.incrementAndGet()
+        entriesThread = Thread.currentThread()
         return listOf("Bedtime", "Work", "Home").map {
             val key = "$TASKER/${it.lowercase()}"
             ShortcutEntry(key, "Tasker", TASKER, it.lowercase(), it, pinned = key in pinnedKeys)
@@ -113,7 +116,9 @@ internal class FakeShortcuts : ShortcutProvider {
     override fun launch(key: String): LaunchOutcome { launched += key; return LaunchOutcome.Launched }
     val unpinned = CopyOnWriteArrayList<String>()
     override fun unpin(key: String): LaunchOutcome { unpinned += key; return unpinOutcome }
-    override val changes: Flow<Unit> = emptyFlow()
+
+    @Volatile var changesFlow: Flow<Unit> = emptyFlow()
+    override val changes: Flow<Unit> get() = changesFlow
 }
 
 internal class FakeCalendar(var events: List<AgendaEvent> = emptyList(), var infos: List<CalendarInfo> = emptyList()) : CalendarRepository {

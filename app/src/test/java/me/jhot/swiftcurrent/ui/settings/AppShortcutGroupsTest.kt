@@ -12,6 +12,7 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import me.jhot.swiftcurrent.shortcuts.ShortcutPrefs
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
+import me.jhot.swiftcurrent.shortcuts.readShortcuts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -95,7 +96,7 @@ class AppShortcutGroupsTest {
     private fun searchAll(store: MemoryLauncherStore, query: String): List<String> {
         val prefs = prefsFor(store)
         val user = UserShortcutSource({ store.data.userShortcuts }, labels::get, { LaunchOutcome.Launched }, prefs)
-        return runBlocking { ShortcutSource(provider, filter = prefs).search(query) + user.search(query) }.map { it.label }
+        return runBlocking { ShortcutSource({ readShortcuts(provider) }, provider::launch, prefs).search(query) + user.search(query) }.map { it.label }
     }
 
     private fun prefsFor(store: MemoryLauncherStore) = ShortcutPrefs(

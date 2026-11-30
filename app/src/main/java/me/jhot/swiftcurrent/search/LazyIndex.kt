@@ -32,6 +32,7 @@ class LazyIndex<T : Any>(private val load: suspend () -> T, private val clock: (
     // Both guarded by synchronized(this), with every write to the state: an invalidation and the end of a load
     // must not interleave, or a change made during the load would be taken as already read.
     private var invalidations = 0
+
     @Volatile private var loads = 0
 
     /** Marks the value out of date. It stays readable, and nothing is loaded. */

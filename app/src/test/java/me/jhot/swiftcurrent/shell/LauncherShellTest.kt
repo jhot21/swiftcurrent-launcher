@@ -1510,7 +1510,7 @@ class LauncherShellTest {
     @Test
     fun search_uses_the_five_real_source_types() {
         val deps = FakeDependencies(LauncherData(), apps)
-        val sources: List<SearchSource> = searchSources(deps, { LauncherData() }, { apps }, me.jhot.swiftcurrent.search.sources.EnglishSearchStrings, Dispatchers.IO, me.jhot.swiftcurrent.agenda.AgendaFormatter(me.jhot.swiftcurrent.agenda.EnglishAgendaStrings))
+        val sources: List<SearchSource> = searchSources(deps, { LauncherData() }, { apps }, me.jhot.swiftcurrent.search.sources.EnglishSearchStrings, Dispatchers.IO, me.jhot.swiftcurrent.agenda.AgendaFormatter(me.jhot.swiftcurrent.agenda.EnglishAgendaStrings), { me.jhot.swiftcurrent.shortcuts.readShortcuts(deps.shortcuts) })
         assertEquals(
             listOf(AppSource::class, ShortcutSource::class, UserShortcutSource::class, ContactSource::class, me.jhot.swiftcurrent.search.sources.EventSource::class),
             sources.map { it::class },
@@ -1623,47 +1623,53 @@ class LauncherShellTest {
         assertEquals("search reads the loaded list, not the catalog", before, deps.catalog.appsCalls.get())
     }
 
-    // Home reads the shortcut labels itself every time it is shown, so the search tests count from that read.
+    // Home reads the shortcut labels when first shown, which warms the index search then uses.
     private fun awaitShortcutReads(deps: FakeDependencies, n: Int) {
         compose.waitUntil(5_000) { deps.shortcuts.entriesCalls.get() >= n }
         compose.waitForIdle()
     }
 
-    @Test
-    fun typing_does_not_re_read_shortcuts_after_the_first_load() {
-        val deps = start()
-        awaitShortcutReads(deps, 1)
+    private fun openSearchAndType(deps: FakeDependencies, text: String) {
         compose.runOnUiThread { deps.session.navigate(Screen.Search) }
         waitForTag("search-field")
-        // The open-time refresh is the second read; the first keystroke must wait for it, not read again.
-        awaitShortcutReads(deps, 2)
-        compose.onNodeWithTag("search-field").performTextInput("b")
+        compose.onNodeWithTag("search-field").performTextInput(text)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Tasker: Bedtime").fetchSemanticsNodes().isNotEmpty() }
-        val afterFirst = deps.shortcuts.entriesCalls.get()
-        assertEquals("home's label read plus the open-time refresh, nothing for the keystroke", 2, afterFirst)
-        compose.onNodeWithTag("search-field").performTextInput("e")
+    }
+
+    private fun closeSearch(deps: FakeDependencies) {
+        compose.runOnUiThread { deps.session.navigate(Screen.Home) }
+        waitForNoTag("search-field")
         compose.waitForIdle()
-        compose.onNodeWithTag("search-field").performTextInput("d")
-        compose.waitForIdle()
-        assertEquals(afterFirst, deps.shortcuts.entriesCalls.get())
     }
 
     @Test
-    fun opening_search_refreshes_the_cache() {
+    fun search_reuses_the_shortcut_index_across_keystrokes_and_opens() {
         val deps = start()
         awaitShortcutReads(deps, 1)
-        val home = deps.shortcuts.entriesCalls.get()
-        // No keystroke at all: only the open-time refresh can have read the provider.
+        openSearchAndType(deps, "be")
+        compose.onNodeWithTag("search-field").performTextInput("d")
+        closeSearch(deps)
+        openSearchAndType(deps, "bed")
+        assertEquals(1, deps.shortcuts.entriesCalls.get())
+    }
+
+    @Test
+    fun a_shortcut_change_while_search_is_closed_is_read_when_next_wanted() {
+        val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val deps = FakeDependencies(LauncherData(favorites = favorites), apps)
+        deps.shortcuts.changesFlow = changes
+        compose.setContent { LauncherShell(deps) }
+        awaitShortcutReads(deps, 1)
+        compose.waitUntil(5_000) { changes.subscriptionCount.value > 0 }
+        deps.shortcuts.extraEntries = listOf(me.jhot.swiftcurrent.shortcuts.ShortcutEntry("$TASKER/zebra", "Tasker", TASKER, "zebra", "Zebra"))
+        changes.tryEmit(Unit)
+        compose.waitForIdle()
+        assertEquals("a change alone reads nothing", 1, deps.shortcuts.entriesCalls.get())
         compose.runOnUiThread { deps.session.navigate(Screen.Search) }
         waitForTag("search-field")
-        awaitShortcutReads(deps, home + 1)
-        assertEquals(home + 1, deps.shortcuts.entriesCalls.get())
-        compose.runOnUiThread { deps.session.navigate(Screen.Home) }
-        waitForNoTag("search-field")
-        awaitShortcutReads(deps, home + 2)
-        compose.runOnUiThread { deps.session.navigate(Screen.Search) }
-        waitForTag("search-field")
-        awaitShortcutReads(deps, home + 3)
+        awaitShortcutReads(deps, 2)
+        compose.onNodeWithTag("search-field").performTextInput("zeb")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Tasker: Zebra").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

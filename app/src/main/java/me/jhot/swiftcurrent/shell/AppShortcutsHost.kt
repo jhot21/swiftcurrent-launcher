@@ -54,7 +54,7 @@ fun AppShortcutsHost(
         shortcutsGranted = orElse(true) { withContext(io) { deps.shortcuts.access() == ShortcutAccess.Granted } }
     }
 
-    val system by produceIo(emptyList<ShortcutEntry>(), io) { deps.shortcuts.entries() }
+    val system by produceIo(emptyList<ShortcutEntry>(), io) { model.shortcuts().entries }
     val creators by produceIo(emptyList<me.jhot.swiftcurrent.shortcuts.Creator>(), io) { deps.creators.creators() }
 
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }

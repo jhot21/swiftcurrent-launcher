@@ -12,6 +12,7 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import me.jhot.swiftcurrent.shortcuts.ShortcutFilter
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.WebLinks
+import me.jhot.swiftcurrent.shortcuts.readShortcuts
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -72,10 +73,10 @@ class UserShortcutSourceTest {
             override fun unpin(key: String) = LaunchOutcome.Launched
             override val changes = emptyFlow<Unit>()
         }
-        val found = runBlocking { ShortcutSource(provider, filter = ShortcutFilter { it != "net.t/b" }).search("bed") }
+        val found = runBlocking { ShortcutSource({ readShortcuts(provider) }, provider::launch, ShortcutFilter { it != "net.t/b" }).search("bed") }
         assertEquals(listOf("Tasker: Bedtime"), found.map { it.label })
         // Left out, the filter changes nothing for existing callers.
-        assertEquals(2, runBlocking { ShortcutSource(provider).search("bed") }.size)
+        assertEquals(2, runBlocking { ShortcutSource({ readShortcuts(provider) }, provider::launch).search("bed") }.size)
     }
 
     @Test

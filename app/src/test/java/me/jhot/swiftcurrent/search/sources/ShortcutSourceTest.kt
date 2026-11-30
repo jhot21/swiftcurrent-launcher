@@ -1,22 +1,20 @@
 package me.jhot.swiftcurrent.search.sources
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.LazyIndex
 import me.jhot.swiftcurrent.search.Ranking
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
+import me.jhot.swiftcurrent.shortcuts.ShortcutFilter
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
+import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
+import me.jhot.swiftcurrent.shortcuts.readShortcuts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.Executors
 
 private const val TASKER = "net.dinglisch.android.taskerm"
 
@@ -34,14 +32,9 @@ private class FakeProvider(
 ) : ShortcutProvider {
     val launched = mutableListOf<String>()
     var entryReads = 0
-    val threads = mutableListOf<Thread>()
-    override fun access(): ShortcutAccess {
-        threads += Thread.currentThread()
-        return access
-    }
+    override fun access() = access
     override fun entries(): List<ShortcutEntry> {
         entryReads++
-        threads += Thread.currentThread()
         return entries
     }
     override fun launch(key: String): LaunchOutcome {
@@ -53,9 +46,14 @@ private class FakeProvider(
     override val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }
 
+private fun indexOf(provider: ShortcutProvider) = LazyIndex({ readShortcuts(provider) }, { 0L })
+
+private fun source(provider: ShortcutProvider, filter: ShortcutFilter = ShortcutFilter.All, index: LazyIndex<ShortcutSnapshot> = indexOf(provider)) =
+    ShortcutSource(index::get, provider::launch, filter)
+
 class ShortcutSourceTest {
     private fun ranked(provider: ShortcutProvider, query: String) =
-        Ranking.order(query, runBlocking { ShortcutSource(provider).search(query) })
+        Ranking.order(query, runBlocking { source(provider).search(query) })
 
     @Test
     fun bed_finds_Tasker_Bedtime_labeled_App_colon_name() {
@@ -70,7 +68,7 @@ class ShortcutSourceTest {
 
     @Test
     fun a_row_is_kept_between_keystrokes_with_its_folded_label() {
-        val source = ShortcutSource(FakeProvider())
+        val source = source(FakeProvider())
         val first = runBlocking { source.search("bed") }.single()
         val second = runBlocking { source.search("bedt") }.single()
         assertTrue("same row, folded once", first === second)
@@ -93,70 +91,45 @@ class ShortcutSourceTest {
     @Test
     fun blank_labels_never_become_results() {
         val provider = FakeProvider(entries = listOf(tasker("a", "  "), tasker("b", ""), tasker("Tasker2", "Bedtime")))
-        assertEquals(listOf("Tasker: Bedtime"), runBlocking { ShortcutSource(provider).search("t") }.map { it.label })
+        assertEquals(listOf("Tasker: Bedtime"), runBlocking { source(provider).search("t") }.map { it.label })
     }
 
     @Test
     fun not_default_home_returns_no_shortcuts() {
         val provider = FakeProvider(access = ShortcutAccess.NotDefaultHome)
-        assertTrue(runBlocking { ShortcutSource(provider).search("bed") }.isEmpty())
+        assertTrue(runBlocking { source(provider).search("bed") }.isEmpty())
     }
 
     @Test
     fun the_index_is_read_once_and_searching_reads_the_cache() {
         val provider = FakeProvider()
-        val source = ShortcutSource(provider)
+        val source = source(provider)
         runBlocking { source.search("b"); source.search("be"); source.search("bed") }
         assertEquals(1, provider.entryReads)
     }
 
     @Test
-    fun a_shortcut_change_refreshes_the_cache() = runBlocking {
+    fun a_new_snapshot_is_searched_and_an_unchanged_one_keeps_its_rows() = runBlocking {
         val provider = FakeProvider(entries = emptyList())
-        val source = ShortcutSource(provider)
+        val index = indexOf(provider)
+        val source = source(provider, index = index)
         assertTrue(source.search("bed").isEmpty())
-        val following = launch(Dispatchers.Unconfined) { source.followChanges() }
         provider.entries = listOf(tasker("Tasker2", "Bedtime"))
-        // Until the provider says something changed, the cache is what search sees.
+        // Until somebody says something changed, the snapshot is what search sees.
         assertTrue(source.search("bed").isEmpty())
-        provider.changes.emit(Unit)
-        withTimeout(5_000) { while (source.search("bed").isEmpty()) delay(10) }
-        following.cancel()
-    }
-
-    @Test
-    fun an_explicit_refresh_re_reads_the_provider() {
-        val provider = FakeProvider(entries = emptyList())
-        val source = ShortcutSource(provider)
-        assertTrue(runBlocking { source.search("bed") }.isEmpty())
-        provider.entries = listOf(tasker("Tasker2", "Bedtime"))
-        runBlocking { source.refresh() }
-        assertEquals(1, runBlocking { source.search("bed") }.size)
+        index.invalidate()
+        val row = source.search("bed").single()
+        assertTrue(row === source.search("bed").single())
         provider.entries = emptyList()
-        runBlocking { source.refresh() }
-        assertTrue(runBlocking { source.search("bed") }.isEmpty())
-    }
-
-    @Test
-    fun search_reads_the_provider_off_the_calling_thread() {
-        val executor = Executors.newSingleThreadExecutor { Thread(it, "provider-thread") }
-        try {
-            val provider = FakeProvider()
-            val results = runBlocking { ShortcutSource(provider, executor.asCoroutineDispatcher()).search("bed") }
-            assertEquals(1, results.size)
-            assertTrue(provider.threads.isNotEmpty())
-            assertTrue(provider.threads.all { it.name == "provider-thread" && it !== Thread.currentThread() })
-        } finally {
-            executor.shutdown()
-        }
+        index.invalidate()
+        assertTrue(source.search("bed").isEmpty())
     }
 
     @Test
     fun resolve_returns_only_known_ids() {
         val provider = FakeProvider()
-        val source = ShortcutSource(provider, filter = me.jhot.swiftcurrent.shortcuts.ShortcutFilter { it != "$TASKER/Tasker1" })
+        val source = source(provider, filter = ShortcutFilter { it != "$TASKER/Tasker1" })
         val rows = runBlocking {
-            source.refresh()
             source.resolve(setOf("shortcut:$TASKER/Tasker2", "shortcut:$TASKER/Removed", "shortcut:$TASKER/Tasker1", "app:$TASKER/.Main"))
         }
         // A removed shortcut, one switched off and another source's id are absent.
@@ -171,7 +144,7 @@ class ShortcutSourceTest {
     fun resolve_reads_a_cold_index_instead_of_returning_nothing() {
         // The first open after a process start resolves recents before any refresh finished.
         val provider = FakeProvider()
-        val source = ShortcutSource(provider)
+        val source = source(provider)
         assertEquals(listOf("Tasker: Bedtime"), runBlocking { source.resolve(setOf("shortcut:$TASKER/Tasker2")) }.map { it.label })
         runBlocking { source.resolve(setOf("shortcut:$TASKER/Tasker0")); source.search("bed") }
         assertEquals(1, provider.entryReads)

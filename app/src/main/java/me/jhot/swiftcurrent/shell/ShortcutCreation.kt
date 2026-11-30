@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.UserShortcut
+import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.shortcuts.AddOutcome
 import me.jhot.swiftcurrent.shortcuts.ChatLinks
 import me.jhot.swiftcurrent.shortcuts.Creator
@@ -165,7 +166,7 @@ internal fun WebLinkHost(
     // Chat's address carries no name, but Gmail's own shortcut for a conversation has the same id, so a
     // conversation it has recently shown can be named from that. Read once, off the main thread.
     val known by produceState<Map<String, String>>(emptyMap(), creator) {
-        if (chat) value = withContext(io) { deps.shortcuts.entries().filter { it.packageName in Creator.CHAT_PACKAGES }.associate { it.id to it.label } }
+        if (chat) value = orElse(value) { model.shortcuts().entries.filter { it.packageName in Creator.CHAT_PACKAGES }.associate { it.id to it.label } }
     }
     WebLinkSheet(
         browserLabel = creator.appLabel,

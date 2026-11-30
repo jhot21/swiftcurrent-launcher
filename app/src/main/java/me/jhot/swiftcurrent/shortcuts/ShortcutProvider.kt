@@ -42,6 +42,15 @@ interface ShortcutProvider {
     val changes: Flow<Unit>
 }
 
+/** Everything the system says about shortcuts at one moment; no [entries] without access. */
+data class ShortcutSnapshot(val access: ShortcutAccess, val entries: List<ShortcutEntry>)
+
+/** Blocking, like the reads it makes. */
+fun readShortcuts(provider: ShortcutProvider): ShortcutSnapshot {
+    val access = provider.access()
+    return ShortcutSnapshot(access, if (access == ShortcutAccess.Granted) provider.entries() else emptyList())
+}
+
 /** Null when the shortcut cannot be shown: disabled, or no usable label. */
 fun shortcutEntryOrNull(
     appLabel: String,

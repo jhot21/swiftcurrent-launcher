@@ -95,6 +95,7 @@ import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import me.jhot.swiftcurrent.shortcuts.ShortcutFilter
+import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.userShortcutAppLabel
 import me.jhot.swiftcurrent.shortcuts.userShortcutId
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
@@ -171,13 +172,14 @@ internal fun searchSources(
     strings: SearchStrings,
     io: CoroutineDispatcher,
     agenda: AgendaFormatter,
+    shortcuts: suspend () -> ShortcutSnapshot,
     askPermission: (String) -> Boolean = { false },
 ): List<SearchSource> {
     // One predicate for both shortcut sources, so a switch hides a shortcut wherever it would show.
     val filter = ShortcutFilter { it !in data().settings.disabledShortcuts }
     return listOf(
         AppSource(apps, { data().hiddenApps }, deps.appLauncher, strings),
-        ShortcutSource(deps.shortcuts, io, filter),
+        ShortcutSource(shortcuts, deps.shortcuts::launch, filter),
         UserShortcutSource(
             shortcuts = { data().userShortcuts },
             appLabel = { pkg -> apps().firstOrNull { it.packageName == pkg }?.label ?: deps.packageLabel(pkg) },
@@ -268,7 +270,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val systemLabels by produceState(emptyMap<String, String>(), screen) {
         if (screen != Screen.Home) return@produceState
         value = orElse(value) {
-            withContext(io) { deps.shortcuts.entries().associate { it.key to it.label } }
+            model.shortcuts().entries.associate { it.key to it.label }
         }
     }
     val unknownShortcut = stringResource(R.string.label_unknown_shortcut)
@@ -576,7 +578,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 // A stack shows every sheet, the one opened last on top; Back and the scrim close only that one.
                 generateSequence(o) { it.below }.toList().asReversed().forEach { frame ->
                     key(frame) {
-                        val shortcutEntries by produceIo(emptyList<ShortcutEntry>(), io, frame) { deps.shortcuts.entries() }
+                        val shortcutEntries by produceIo(emptyList<ShortcutEntry>(), io, frame) { model.shortcuts().entries }
                         PopupHost(
                             entry = frame.entry,
                             anchor = frame.anchor,
@@ -661,7 +663,10 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val userId = shortcutKey?.let(::userShortcutId)
                 // Only a shortcut this launcher pinned is the owner's to delete; the index says which ones are.
                 val pinned by produceIo(false, io, o.entry) {
-                    shortcutKey != null && userId == null && deps.shortcuts.entries().any { it.key == shortcutKey && it.pinned }
+                    if (shortcutKey == null || userId != null) return@produceIo false
+                    // Read afresh: Delete is offered on this answer, and the pin may be newer than the last read.
+                    model.shortcutIndex.invalidate()
+                    model.shortcuts().entries.any { it.key == shortcutKey && it.pinned }
                 }
                 ActionSheet(
                     entry = o.entry,
@@ -694,7 +699,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                                 {
                                     state.dismissOverlay()
                                     scope.launch {
-                                        when (val r = withContext(io) { deps.shortcuts.unpin(shortcutKey) }) {
+                                        when (val r = withContext(io) { deps.shortcuts.unpin(shortcutKey) }.also { model.shortcutIndex.invalidate() }) {
                                             LaunchOutcome.Launched -> {
                                                 model.update { it.withoutShortcut(shortcutKey) }
                                             }
@@ -779,7 +784,7 @@ private fun SearchHost(
     val askPermission = rememberBlockingPermission(permissions)
     val agenda = rememberAgendaFormatter()
     val sources = remember(deps, io, resources, askPermission, agenda) {
-        searchSources(deps, { model.data.value }, { model.namedApps.value }, ResourceSearchStrings(resources), io, agenda, askPermission)
+        searchSources(deps, { model.data.value }, { model.namedApps.value }, ResourceSearchStrings(resources), io, agenda, model.shortcutIndex::get, askPermission)
     }
     // Taken once each time search opens, so no keystroke waits on a read and a pick made now
     // reorders the next search, not this one. Reading the in-memory picks is no I/O.
@@ -803,22 +808,14 @@ private fun SearchHost(
             onSourceTiming = ::logSourceTiming,
         )
     }
-    val shortcutSource = remember(sources) { sources.filterIsInstance<ShortcutSource>().single() }
     val eventSource = remember(sources) { sources.filterIsInstance<EventSource>().single() }
-    // Read off the main thread. Until the first answer the banner is not shown, which is the common case.
-    var access by remember { mutableStateOf(ShortcutAccess.Granted as ShortcutAccess) }
+    // The banner follows the shortcut index. Until its first read it is not shown, which is the common case.
+    val shortcutState by model.shortcutIndex.state.collectAsState()
+    val access = remember(shortcutState) { model.shortcutIndex.peek()?.access ?: ShortcutAccess.Granted }
 
-    // Search opening re-reads both the banner state and the shortcut index it then searches from.
     fun reload() {
         scope.launch {
-            access = withContext(io) { deps.shortcuts.access() }
-            try {
-                shortcutSource.refresh()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("SearchHost", "shortcut index refresh failed", e)
-            }
+            model.prefetchSearchIndexes()
             try {
                 eventSource.refresh()
             } catch (e: CancellationException) {
@@ -828,16 +825,6 @@ private fun SearchHost(
             }
         }
     }
-    LaunchedEffect(deps) {
-        try {
-            deps.shortcuts.changes.collect { access = withContext(io) { deps.shortcuts.access() } }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("SearchHost", "shortcut change updates stopped", e)
-        }
-    }
-    LaunchedEffect(shortcutSource) { shortcutSource.followChanges() }
     LaunchedEffect(eventSource) { eventSource.followChanges() }
     SearchScreen(
         engine = engine,
@@ -888,7 +875,7 @@ private fun EditorHost(
     val scope = rememberCoroutineScope()
     val shortcuts by produceState<List<ShortcutEntry>?>(null) {
         value = orElse(emptyList()) {
-            withContext(io) { deps.shortcuts.entries() }
+            model.shortcuts().entries
         }
     }
     val loaded = shortcuts

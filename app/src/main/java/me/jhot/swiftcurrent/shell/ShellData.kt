@@ -15,6 +15,10 @@ import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Renames
+import me.jhot.swiftcurrent.search.LazyIndex
+import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
+import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
+import me.jhot.swiftcurrent.shortcuts.readShortcuts
 
 /**
  * What the shell shows, loaded off the main thread. Usage loads from the database alongside it and
@@ -38,6 +42,36 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
      * what every screen shows and sorts by, so the list, search, Home and the editor cannot disagree.
      */
     val namedApps: StateFlow<List<AppInfo>> = _namedApps.asStateFlow()
+
+    /** The system's shortcuts, read when first wanted and again only after a change. */
+    val shortcutIndex = LazyIndex({ withContext(io) { logged("reading shortcuts") { readShortcuts(deps.shortcuts) } } }, deps::nowMs)
+
+    /**
+     * The shortcut index, read again while this is not the home app: becoming it is what grants the access,
+     * and nothing reports that as a change.
+     */
+    suspend fun shortcuts(): ShortcutSnapshot {
+        shortcutIndex.peek()?.let { if (it.access != ShortcutAccess.Granted) shortcutIndex.invalidate() }
+        return shortcutIndex.get()
+    }
+
+    /** Search opening: reads whatever its indexes are missing. A failed read is logged and tried again later. */
+    suspend fun prefetchSearchIndexes() {
+        try {
+            shortcuts()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Logged by the index's own read.
+        }
+    }
+
+    private fun <T> logged(what: String, read: () -> T): T = try {
+        read()
+    } catch (e: Exception) {
+        Log.w("ShellData", "$what failed", e)
+        throw e
+    }
 
     private fun setData(d: LauncherData) {
         _data.value = d
@@ -93,6 +127,11 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     /** Runs for the life of the shell: first load, then follows package changes. */
     suspend fun run() = coroutineScope {
+        // Changes are followed only while this runs, so one made before it started would be missed.
+        launch {
+            guarded("following shortcut changes", Unit) { deps.shortcuts.changes.collect { shortcutIndex.invalidate() } }
+        }
+        shortcutIndex.invalidate()
         // Not awaited: Home must not wait on the database. Set only once it finishes, so a run cancelled
         // part-way (the activity went away) leaves the next run to try again.
         if (!hydrated) {
