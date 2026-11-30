@@ -85,6 +85,7 @@ import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.search.sources.AppSource
 import me.jhot.swiftcurrent.search.sources.ContactActionFactory
 import me.jhot.swiftcurrent.search.sources.ContactIntentSpec
+import me.jhot.swiftcurrent.search.sources.ContactSnapshot
 import me.jhot.swiftcurrent.search.sources.ContactSource
 import me.jhot.swiftcurrent.search.sources.EventActions
 import me.jhot.swiftcurrent.search.sources.EventSource
@@ -175,6 +176,8 @@ internal fun searchSources(
     agenda: AgendaFormatter,
     shortcuts: suspend () -> ShortcutSnapshot,
     events: suspend () -> EventSnapshot,
+    contacts: suspend () -> ContactSnapshot,
+    picked: (id: String, foldedQuery: String) -> Double = { _, _ -> 0.0 },
     askPermission: (String) -> Boolean = { false },
 ): List<SearchSource> {
     // One predicate for both shortcut sources, so a switch hides a shortcut wherever it would show.
@@ -193,7 +196,7 @@ internal fun searchSources(
             addressOf = ::webLinkDisplay,
             appNameFor = ::userShortcutAppLabel,
         ),
-        ContactSource(deps.contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }),
+        ContactSource(deps.contacts, contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }, picked),
         EventSource(
             events, deps::calendarGranted, { data().settings.searchCalendars },
             { Instant.ofEpochMilli(deps.nowMs()) }, deps::zone, agenda, calendarEventActions(deps),
@@ -785,9 +788,6 @@ private fun SearchHost(
     val resources = LocalContext.current.resources
     val askPermission = rememberBlockingPermission(permissions)
     val agenda = rememberAgendaFormatter()
-    val sources = remember(deps, io, resources, askPermission, agenda) {
-        searchSources(deps, { model.data.value }, { model.namedApps.value }, ResourceSearchStrings(resources), io, agenda, model.shortcutIndex::get, model.eventIndex::get, askPermission)
-    }
     // Taken once each time search opens, so no keystroke waits on a read and a pick made now
     // reorders the next search, not this one. Reading the in-memory picks is no I/O.
     val settings = remember(deps) { model.data.value.settings }
@@ -797,6 +797,9 @@ private fun SearchHost(
             settings.contactsFirst,
             if (settings.learnFromPicks) deps.usage.picks().at(deps.nowMs()) else null,
         )
+    }
+    val sources = remember(deps, io, resources, askPermission, agenda, options) {
+        searchSources(deps, { model.data.value }, { model.namedApps.value }, ResourceSearchStrings(resources), io, agenda, model.shortcutIndex::get, model.eventIndex::get, model.contactIndex::get, { id, q -> options.learned?.score(id, q) ?: 0.0 }, askPermission)
     }
     // Taken with the options and for the same reason: a pick made now shows in the next open's list, not this one's.
     val recentIds = remember(deps) { if (settings.learnFromPicks) deps.usage.recents() else emptyList() }

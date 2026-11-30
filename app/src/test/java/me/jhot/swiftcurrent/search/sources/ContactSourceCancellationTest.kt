@@ -22,8 +22,9 @@ private class BlockingReader : ContactReader {
     @Volatile var cancelled = false
 
     @Volatile var calls = 0
-    override fun rows(query: String): List<ContactRow> = rows(query, CancellationSignal())
-    override fun rows(query: String, signal: CancellationSignal): List<ContactRow> {
+    override fun names() = listOf(ContactName(1, "Alex Example"))
+    override fun rowsForContacts(ids: Set<Long>): List<ContactRow> = rowsForContacts(ids, CancellationSignal())
+    override fun rowsForContacts(ids: Set<Long>, signal: CancellationSignal): List<ContactRow> {
         calls++
         entered.countDown()
         val deadline = System.nanoTime() + 5_000_000_000L
@@ -32,13 +33,12 @@ private class BlockingReader : ContactReader {
         finished.countDown()
         return emptyList()
     }
-    override fun rowsForContacts(ids: Set<Long>): List<ContactRow> = emptyList()
 }
 
 // Robolectric because CancellationSignal is an Android class: the plain JVM stub throws.
 @RunWith(RobolectricTestRunner::class)
 class ContactSourceCancellationTest {
-    private fun sourceOf(reader: ContactReader) = ContactSource(reader, { true }, EnglishSearchStrings, actionFactory = ContactActionFactory { LaunchOutcome.Launched })
+    private fun sourceOf(reader: ContactReader) = ContactSource(reader, { ContactSnapshot(reader.names(), granted = true) }, { true }, EnglishSearchStrings, actionFactory = ContactActionFactory { LaunchOutcome.Launched })
 
     @Test
     fun cancelling_a_search_cancels_the_provider_query_in_flight() {

@@ -3,6 +3,7 @@ package me.jhot.swiftcurrent.search.sources
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.ContactsContract
@@ -10,14 +11,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.QueryWords
+import me.jhot.swiftcurrent.search.Ranking
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.search.sources.ContactActionKey.Method
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * [rowId] is the `Data._ID` of the row, what a data-row launch (a connected app) needs; 0 for the marker row.
@@ -37,16 +45,23 @@ data class ContactRow(
     val text: String? = null,
 )
 
-/** Blocking provider query: callers must run it off the main thread (ContactSource does). */
-interface ContactReader {
-    fun rows(query: String): List<ContactRow>
+data class ContactName(val id: Long, val name: String)
 
-    /** As [rows], but cancelling [signal] stops the provider query that is running, not just the wait for it. */
-    fun rows(query: String, signal: CancellationSignal): List<ContactRow> = rows(query)
+/** Every contact's name as read at one moment. [granted] false means the permission was missing, so nothing was read. */
+data class ContactSnapshot(val names: List<ContactName>, val granted: Boolean)
+
+/** Blocking provider queries: callers must run them off the main thread. */
+interface ContactReader {
+    /** Every contact that has a name. */
+    fun names(): List<ContactName> = emptyList()
+
+    /** Emits whenever the contacts provider says something changed. */
+    val changes: Flow<Unit> get() = emptyFlow()
 
     /** Every action row of these contacts, plus a marker row for one that has none; a gone contact has no rows. */
     fun rowsForContacts(ids: Set<Long>): List<ContactRow>
 
+    /** As above, but cancelling [signal] stops the provider query that is running, not just the wait for it. */
     fun rowsForContacts(ids: Set<Long>, signal: CancellationSignal): List<ContactRow> = rowsForContacts(ids)
 }
 
@@ -67,6 +82,9 @@ private const val ITEM_PREFIX = "vnd.android.cursor.item/"
 /** How long a typed query waits before the provider is asked, so keys typed in a burst ask it once. */
 private const val DEBOUNCE_MS = 50L
 
+/** The most contacts one query answers with; only their action rows are fetched. */
+private const val LIMIT = 10
+
 /**
  * The kinds Android defines itself. Every other row under [ITEM_PREFIX] might belong to a connected app: they are
  * not all `vnd.`-prefixed (Meet's is `com.google.android.apps.tachyon.phone`), so the app that opens one decides.
@@ -76,21 +94,62 @@ private val STANDARD_KINDS = setOf(
     "postal-address_v2", "sip_address", "group_membership", "identity",
 ).mapTo(HashSet()) { ITEM_PREFIX + it }
 
+/**
+ * Matches contacts by name out of [snapshot], which the process keeps, and fetches the action rows of the best
+ * matches only. Rows already fetched are kept until there is a new snapshot.
+ */
 class ContactSource(
     private val reader: ContactReader,
+    private val snapshot: suspend () -> ContactSnapshot,
     private val access: () -> Boolean,
     private val strings: SearchStrings,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val actionFactory: ContactActionFactory,
+    /** How strongly the owner's picks favour a result id for a folded query; such contacts survive [LIMIT]. */
+    private val picked: (id: String, foldedQuery: String) -> Double = { _, _ -> 0.0 },
 ) : SearchSource {
     override val name = "Contacts"
 
+    private class Folded(val contact: ContactName, val folded: String)
+    private class Memo(val source: ContactSnapshot, val names: List<Folded>) {
+        val rows = ConcurrentHashMap<Long, List<ContactRow>>()
+    }
+
+    @Volatile private var memo: Memo? = null
+
+    // Names are folded once per snapshot, not per keystroke; the fetched rows live and die with the same snapshot.
+    private fun memoOf(data: ContactSnapshot): Memo =
+        memo?.takeIf { it.source === data }
+            ?: Memo(data, data.names.map { Folded(it, Ranking.normalize(it.name)) }).also { memo = it }
+
+    private class Match(val contact: ContactName, val picked: Double, val quality: Int, val folded: String)
+
     override suspend fun search(query: String): List<SearchResult> {
-        if (query.isBlank() || !access()) return emptyList()
-        // Each keystroke replaces this search, so one that is replaced inside this wait never reaches the provider.
-        delay(DEBOUNCE_MS)
-        val rows = cancellable { reader.rows(query.trim(), it) }
-        return rows.groupBy { it.contactId }.map { (id, all) -> contact(id, all).result }
+        val words = QueryWords.of(query)
+        if (words.isEmpty || !access()) return emptyList()
+        val data = snapshot()
+        val q = Ranking.normalize(query).trim()
+        // Matching and ordering walk every name, so they stay off the collector's (often main) thread.
+        val (cache, top) = withContext(dispatcher) {
+            val cache = memoOf(data)
+            cache to cache.names.asSequence().filter { words.matches(it.folded) }
+                // A match the ranking would drop must not take one of the places.
+                .mapNotNull { name ->
+                    Ranking.matchQualityFolded(q, name.folded)?.let { Match(name.contact, picked("contact:${name.contact.id}", q), it, name.folded) }
+                }
+                // Before the cut, in the order ranking would favour: otherwise the best match can be one of those lost.
+                .sortedWith(compareByDescending<Match> { it.picked }.thenBy { it.quality }.thenBy { it.folded }.thenBy { it.contact.id })
+                .take(LIMIT)
+                .map { it.contact }
+                .toList()
+        }
+        val missing = top.mapNotNullTo(HashSet()) { c -> c.id.takeIf { !cache.rows.containsKey(it) } }
+        if (missing.isNotEmpty()) {
+            // Each keystroke replaces this search, so one that is replaced inside this wait never reaches the provider.
+            delay(DEBOUNCE_MS)
+            cancellable { reader.rowsForContacts(missing, it) }.groupBy { it.contactId }.forEach { (id, rows) -> cache.rows[id] = rows }
+        }
+        return top.mapNotNull { c -> cache.rows[c.id]?.let { contact(c.id, it).result } }
     }
 
     /**
@@ -239,29 +298,54 @@ private fun encodeNumber(number: String): String = buildString {
 }
 
 /**
- * Two steps so the limit is real and a contact with no phone, email or connected-app row still appears:
- * first the matching contacts (limited by the provider), then their action rows.
+ * Two steps so a contact with no phone, email or connected-app row still appears: first the contacts, then their
+ * action rows.
  */
 class ContentResolverContactReader(
     private val context: Context,
     private val apps: ConnectedAppResolver,
-    private val limit: Int = 10,
 ) : ContactReader {
     private val resolver: ContentResolver = context.contentResolver
 
-    override fun rows(query: String): List<ContactRow> = rowsOf(query, null)
+    override fun names(): List<ContactName> = try {
+        val cursor = resolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+            null as Bundle?,
+            null,
+        ) ?: error("the contacts provider gave no answer")
+        cursor.use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val name = c.getString(1)
+                    if (!name.isNullOrBlank()) add(ContactName(c.getLong(0), name))
+                }
+            }
+        }
+    } catch (e: SecurityException) {
+        emptyList() // permission revoked
+    }
 
-    override fun rows(query: String, signal: CancellationSignal): List<ContactRow> = rowsOf(query, signal)
+    override val changes: Flow<Unit> = callbackFlow {
+        // No handler: the callback runs on the notifying thread, which is all trySend needs.
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        try {
+            resolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
+        } catch (e: SecurityException) {
+            // Without READ_CONTACTS there is nothing to watch, and a flow that threw would take down its collector.
+            close()
+            return@callbackFlow
+        }
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    }
 
     override fun rowsForContacts(ids: Set<Long>): List<ContactRow> = rowsOfContacts(ids, null)
 
     override fun rowsForContacts(ids: Set<Long>, signal: CancellationSignal): List<ContactRow> = rowsOfContacts(ids, signal)
-
-    private fun rowsOf(query: String, signal: CancellationSignal?): List<ContactRow> = try {
-        read(query, signal)
-    } catch (e: SecurityException) {
-        emptyList() // permission revoked mid-query
-    }
 
     private fun rowsOfContacts(ids: Set<Long>, signal: CancellationSignal?): List<ContactRow> = try {
         if (ids.isEmpty()) emptyList() else readContacts(ids, signal)
@@ -279,35 +363,6 @@ class ContentResolverContactReader(
             EMAIL -> ContactsContract.CommonDataKinds.Email.getTypeLabel(context.resources, type, custom)
             else -> null
         }?.toString()?.takeIf { it.isNotBlank() }
-    }
-
-    private fun read(query: String, signal: CancellationSignal?): List<ContactRow> {
-        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        val names = LinkedHashMap<Long, String>()
-        val contactArgs = Bundle().apply {
-            putString(
-                ContentResolver.QUERY_ARG_SQL_SELECTION,
-                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} LIKE ? ESCAPE '\\'",
-            )
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%$escaped%"))
-            putString(
-                ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
-                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} ASC, ${ContactsContract.Contacts._ID} ASC",
-            )
-            putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
-        }
-        resolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
-            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
-            contactArgs,
-            signal,
-        )?.use { c ->
-            while (c.moveToNext()) {
-                val name = c.getString(1)
-                if (!name.isNullOrBlank()) names[c.getLong(0)] = name
-            }
-        }
-        return rowsFor(names, signal)
     }
 
     private fun readContacts(contactIds: Set<Long>, signal: CancellationSignal?): List<ContactRow> {

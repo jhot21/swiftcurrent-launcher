@@ -1,10 +1,13 @@
 package me.jhot.swiftcurrent.search.sources
 
 import android.content.Intent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.LazyIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,10 +15,10 @@ import org.junit.Test
 import java.util.concurrent.Executors
 
 private class FakeReader(var rows: List<ContactRow>) : ContactReader {
-    var calls = 0
+    var nameReads = 0
     val contactQueries = mutableListOf<Set<Long>>()
     val threads = mutableListOf<Thread>()
-    override fun rows(query: String): List<ContactRow> { calls++; return rows }
+    override fun names(): List<ContactName> { nameReads++; return rows.distinctBy { it.contactId }.map { ContactName(it.contactId, it.name) } }
     override fun rowsForContacts(ids: Set<Long>): List<ContactRow> {
         contactQueries += ids
         threads += Thread.currentThread()
@@ -39,9 +42,22 @@ private const val WA_VIDEO = "vnd.android.cursor.item/vnd.com.whatsapp.video.cal
 private const val NAME = "Alex Example"
 private const val MATT = "Matt Lastname"
 
+private fun indexOf(reader: ContactReader) = LazyIndex({ ContactSnapshot(reader.names(), granted = true) }, { 0L })
+
+private fun source(
+    reader: ContactReader,
+    factory: ContactActionFactory = RecordingFactory(),
+    access: Boolean = true,
+    index: LazyIndex<ContactSnapshot> = indexOf(reader),
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    picked: (String, String) -> Double = { _, _ -> 0.0 },
+) = ContactSource(reader, index::get, { access }, EnglishSearchStrings, dispatcher, factory, picked)
+
+private fun named(vararg names: String) = FakeReader(names.mapIndexed { i, n -> ContactRow(i + 1L, n, PHONE, "+1555010$i") })
+
 class ContactSourceTest {
     private fun search(rows: List<ContactRow>, factory: ContactActionFactory = RecordingFactory(), access: Boolean = true) =
-        runBlocking { ContactSource(FakeReader(rows), { access }, EnglishSearchStrings, actionFactory = factory).search("alex") }
+        runBlocking { source(FakeReader(rows), factory, access).search("alex") }
 
     @Test
     fun contact_with_phone_email_and_whatsapp_rows_gets_three_actions() {
@@ -93,9 +109,10 @@ class ContactSourceTest {
     @Test
     fun contacts_denied_returns_empty_without_reading() {
         val reader = FakeReader(listOf(ContactRow(1, NAME, PHONE, "+15550100")))
-        val denied = ContactSource(reader, { false }, EnglishSearchStrings, actionFactory = RecordingFactory())
+        val denied = source(reader, access = false)
         assertTrue(runBlocking { denied.search("alex") }.isEmpty())
-        assertEquals(0, reader.calls)
+        assertEquals(0, reader.nameReads)
+        assertTrue(reader.contactQueries.isEmpty())
     }
 
     @Test
@@ -271,7 +288,7 @@ class ContactSourceTest {
         factory: ContactActionFactory = RecordingFactory(),
         reader: FakeReader = FakeReader(rows),
         access: Boolean = true,
-    ) = runBlocking { ContactSource(reader, { access }, EnglishSearchStrings, actionFactory = factory).resolve(ids) }
+    ) = runBlocking { source(reader, factory, access).resolve(ids) }
 
     private val matt = listOf(
         ContactRow(7, MATT, PHONE, "+15550100"),
@@ -395,11 +412,58 @@ class ContactSourceTest {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "contacts-thread") }
         try {
             val reader = FakeReader(matt)
-            val source = ContactSource(reader, { true }, EnglishSearchStrings, executor.asCoroutineDispatcher(), RecordingFactory())
+            val source = source(reader, dispatcher = executor.asCoroutineDispatcher())
             assertEquals(1, runBlocking { source.resolve(setOf("contact:7")) }.size)
             assertTrue(reader.threads.single().name == "contacts-thread")
         } finally {
             executor.shutdown()
         }
+    }
+
+    private fun found(reader: ContactReader, query: String) = runBlocking { source(reader).search(query) }.map { it.label }
+
+    /** Ten names that sort before "Alex" and only contain "al". */
+    private val tenBeforeAlex = (0..9).map { "Aaron Walsh $it" }.toTypedArray()
+
+    @Test
+    fun a_name_starting_with_the_query_is_not_cut_by_ten_earlier_names_containing_it() {
+        val labels = found(named(*tenBeforeAlex, "Alex Zimmer"), "al")
+        assertEquals(10, labels.size)
+        assertEquals("Alex Zimmer", labels.first())
+    }
+
+    @Test
+    fun a_contact_picked_before_for_the_query_is_kept_whatever_its_match() {
+        val reader = named(*(0..9).map { "Al $it" }.toTypedArray(), "Zed Walsh")
+        val s = source(reader, picked = { id, q -> if (id == "contact:11" && q == "al") 1.0 else 0.0 })
+        assertEquals("Zed Walsh", runBlocking { s.search("Al") }.first().label)
+    }
+
+    @Test
+    fun accents_and_word_order_match_as_they_do_elsewhere() {
+        val reader = named("Jos\u00e9 Ruiz", "John Smith")
+        assertEquals(listOf("Jos\u00e9 Ruiz"), found(reader, "jose"))
+        assertEquals(listOf("John Smith"), found(reader, "smith john"))
+        assertTrue(found(reader, "jane").isEmpty())
+    }
+
+    @Test
+    fun rows_already_fetched_are_not_asked_for_again() {
+        val reader = named("Matt Lastname", "Matilda Other")
+        val s = source(reader)
+        runBlocking { s.search("ma"); s.search("mat") }
+        assertEquals(listOf(setOf(1L, 2L)), reader.contactQueries)
+    }
+
+    @Test
+    fun a_new_name_index_drops_the_fetched_rows() {
+        val reader = named("Matt Lastname")
+        val index = indexOf(reader)
+        val s = source(reader, index = index)
+        runBlocking { s.search("ma") }
+        reader.rows = listOf(ContactRow(1, "Matthew Lastname", PHONE, "+15550199"))
+        index.invalidate()
+        assertEquals(listOf("Matthew Lastname"), runBlocking { s.search("matt") }.map { it.label })
+        assertEquals(2, reader.contactQueries.size)
     }
 }

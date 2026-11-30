@@ -19,6 +19,7 @@ import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Renames
 import me.jhot.swiftcurrent.search.LazyIndex
+import me.jhot.swiftcurrent.search.sources.ContactSnapshot
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.readShortcuts
@@ -63,6 +64,16 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
         return EventSnapshot(at, if (granted) deps.calendar.occurrences(at, EVENT_WINDOW_DAYS, null) else emptyList(), granted)
     }
 
+    /** Every contact's name, read when first wanted and again only after a change. */
+    val contactIndex = LazyIndex({ withContext(io) { logged("reading contacts") { readContacts() } } }, deps::nowMs)
+
+    private fun readContacts(): ContactSnapshot {
+        val granted = deps.contactsGranted()
+        return ContactSnapshot(if (granted) deps.contacts.names() else emptyList(), granted)
+    }
+
+    private val contactAccess = MutableStateFlow(false)
+
     // The permission as last seen. The change flow closes itself without it, so it is followed again after a grant.
     private val calendarAccess = MutableStateFlow(false)
 
@@ -92,6 +103,11 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             } catch (e: Exception) {
                 // Logged by the index's own read.
             }
+        }
+        launch {
+            contactAccess.value = withContext(io) { deps.contactsGranted() }
+            contactIndex.peek()?.let { if (it.granted != contactAccess.value) contactIndex.invalidate() }
+            contactIndex.prefetch()
         }
         launch {
             calendarAccess.value = withContext(io) { deps.calendarGranted() }
@@ -168,12 +184,19 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
         }
         shortcutIndex.invalidate()
         calendarAccess.value = withContext(io) { deps.calendarGranted() }
+        contactAccess.value = withContext(io) { deps.contactsGranted() }
         val providers = launch {
+            launch {
+                guarded("following contact changes", Unit) {
+                    contactAccess.collectLatest { deps.contacts.changes.conflate().collect { contactIndex.invalidate() } }
+                }
+            }
             guarded("following calendar changes", Unit) {
                 calendarAccess.collectLatest { deps.calendar.changes.conflate().collect { eventIndex.invalidate() } }
             }
         }
         eventIndex.invalidate()
+        contactIndex.invalidate()
         // Not awaited: Home must not wait on the database. Set only once it finishes, so a run cancelled
         // part-way (the activity went away) leaves the next run to try again.
         if (!hydrated) {

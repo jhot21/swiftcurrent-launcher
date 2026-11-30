@@ -212,13 +212,20 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     val fakeCalendar = FakeCalendar()
     override val calendar: CalendarRepository = fakeCalendar
 
-    /** The phone's contacts; a search reads the rows whose name contains the query. */
+    /** The phone's contacts, one row per way to reach them. */
     @Volatile var contactRows: List<ContactRow> = emptyList()
 
     /** How many times recents asked for contacts by id; a test waits on it to know a resolve really ran. */
     val contactResolves = java.util.concurrent.atomic.AtomicInteger()
+    val contactNameReads = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile var contactChanges: Flow<Unit> = emptyFlow()
     override val contacts = object : ContactReader {
-        override fun rows(query: String) = contactRows.filter { it.name.contains(query, ignoreCase = true) }
+        override fun names(): List<me.jhot.swiftcurrent.search.sources.ContactName> {
+            contactNameReads.incrementAndGet()
+            return contactRows.distinctBy { it.contactId }.map { me.jhot.swiftcurrent.search.sources.ContactName(it.contactId, it.name) }
+        }
+        override val changes: Flow<Unit> get() = contactChanges
         override fun rowsForContacts(ids: Set<Long>) = contactRows.filter { it.contactId in ids }.also { contactResolves.incrementAndGet() }
     }
     val launches = CopyOnWriteArrayList<String>()

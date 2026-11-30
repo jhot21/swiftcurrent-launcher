@@ -33,11 +33,6 @@ class FakeContactsProvider : ContentProvider() {
     var people = listOf<Person>()
     var data = listOf<DataRow>()
     var denied = false
-    var contactsLimit: Int? = null
-    var contactsArgs: List<String> = emptyList()
-    var contactsSelection: String? = null
-    var contactsServed = 0
-    var dataServed = 0
     var dataRequestedIds: Set<Long> = emptySet()
     var contactsQueries = 0
     var dataQueries = 0
@@ -45,29 +40,20 @@ class FakeContactsProvider : ContentProvider() {
 
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? =
-        error("the reader must use the Bundle form so the limit reaches the provider")
+        error("the reader uses the Bundle form")
 
     override fun query(uri: Uri, projection: Array<out String>?, queryArgs: Bundle?, cancellationSignal: CancellationSignal?): Cursor? {
         if (denied) throw SecurityException("READ_CONTACTS revoked")
         signals += cancellationSignal
         val args = queryArgs?.getStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS)?.toList().orEmpty()
-        val limit = queryArgs?.getInt(ContentResolver.QUERY_ARG_LIMIT, -1)?.takeIf { it >= 0 }
         return if (uri.path == "/contacts" && queryArgs?.getString(ContentResolver.QUERY_ARG_SQL_SELECTION)?.contains(" IN (") == true) {
             contactsQueries++
             val ids = args.mapNotNull { it.toLongOrNull() }.toSet()
             val hits = people.filter { it.id in ids }
-            contactsServed += hits.size
             MatrixCursor(arrayOf("_id", "display_name")).also { c -> hits.forEach { c.addRow(arrayOf<Any?>(it.id, it.name)) } }
         } else if (uri.path == "/contacts") {
             contactsQueries++
-            contactsLimit = limit
-            contactsArgs = args
-            contactsSelection = queryArgs?.getString(ContentResolver.QUERY_ARG_SQL_SELECTION)
-            val pattern = likeRegex(args.first())
-            val hits = people.filter { pattern.matches(it.name) }.sortedWith(compareBy({ it.name }, { it.id }))
-                .let { if (limit != null) it.take(limit) else it }
-            contactsServed += hits.size
-            MatrixCursor(arrayOf("_id", "display_name")).also { c -> hits.forEach { c.addRow(arrayOf<Any?>(it.id, it.name)) } }
+            MatrixCursor(arrayOf("_id", "display_name")).also { c -> people.forEach { c.addRow(arrayOf<Any?>(it.id, it.name)) } }
         } else {
             val ids = args.mapNotNull { it.toLongOrNull() }.toSet()
             val nonIds = args.filter { it.toLongOrNull() == null }
@@ -76,27 +62,10 @@ class FakeContactsProvider : ContentProvider() {
             dataRequestedIds = ids
             dataQueries++
             val hits = data.filter { it.contactId in ids && (it.mimetype in types || prefixes.any { p -> it.mimetype.startsWith(p) }) }
-            dataServed += hits.size
             MatrixCursor(arrayOf("contact_id", "mimetype", "data1", "_id", "data2", "data3", "data4")).also { c ->
                 hits.forEach { c.addRow(arrayOf<Any?>(it.contactId, it.mimetype, it.data, it.rowId, it.type, it.customLabel, it.data4)) }
             }
         }
-    }
-
-    /** SQL LIKE with `\` as the escape character, as the reader declares it. */
-    private fun likeRegex(like: String): Regex {
-        val sb = StringBuilder()
-        var i = 0
-        while (i < like.length) {
-            when (val ch = like[i]) {
-                '\\' -> { i++; sb.append(Regex.escape(like[i].toString())) }
-                '%' -> sb.append(".*")
-                '_' -> sb.append(".")
-                else -> sb.append(Regex.escape(ch.toString()))
-            }
-            i++
-        }
-        return Regex(sb.toString(), RegexOption.IGNORE_CASE)
     }
 
     override fun getType(uri: Uri): String? = null
@@ -128,11 +97,27 @@ class ContentResolverContactReaderTest {
 
     private fun person(id: Long, name: String) = FakeContactsProvider.Person(id, name)
 
+    private fun rowsOfEveryone() = reader.rowsForContacts(provider.people.mapTo(HashSet()) { it.id })
+
+    @Test
+    fun names_lists_every_contact_that_has_one() {
+        provider.people = (1L..50L).map { person(it, "Alex Example $it") } + person(51, "  ")
+        assertEquals((1L..50L).toList(), reader.names().map { it.id })
+        assertEquals("Alex Example 1", reader.names().first().name)
+    }
+
+    @Test
+    fun names_is_empty_when_permission_is_missing() {
+        provider.people = listOf(person(1, "Alex Example"))
+        provider.denied = true
+        assertTrue(reader.names().isEmpty())
+    }
+
     @Test
     fun a_signal_given_to_the_reader_reaches_every_provider_query() {
         provider.people = listOf(person(1, "Alex Example"))
         provider.data = listOf(FakeContactsProvider.DataRow(1, "vnd.android.cursor.item/phone_v2", "+15550100"))
-        reader.rows("alex", CancellationSignal())
+        reader.rowsForContacts(setOf(1L), CancellationSignal())
         // One for the contact, one for its rows: both must be cancellable, or a stale query runs to the end.
         assertEquals(2, provider.signals.size)
         assertTrue(provider.signals.all { it != null })
@@ -141,29 +126,17 @@ class ContentResolverContactReaderTest {
     @Test
     fun reader_returns_a_name_only_contact_with_no_rows_so_it_shows_no_buttons() {
         provider.people = listOf(person(1, "Alex Example"))
-        val rows = reader.rows("alex")
+        val rows = rowsOfEveryone()
         assertEquals(listOf(1L), rows.map { it.contactId })
         val result = kotlinx.coroutines.runBlocking {
-            ContactSource(reader, { true }, EnglishSearchStrings, actionFactory = { me.jhot.swiftcurrent.search.LaunchOutcome.Launched }).search("alex")
+            ContactSource(reader, { ContactSnapshot(reader.names(), granted = true) }, { true }, EnglishSearchStrings, actionFactory = { me.jhot.swiftcurrent.search.LaunchOutcome.Launched }).search("alex")
         }.single()
         assertEquals("Alex Example", result.label)
         assertTrue(result.secondary.isEmpty())
     }
 
     @Test
-    fun reader_caps_at_ten_contacts_without_reading_the_rest() {
-        provider.people = (1L..50L).map { person(it, "Alex Example %02d".format(it)) }
-        provider.data = (1L..50L).map { FakeContactsProvider.DataRow(it, PHONE, "+1555010$it") }
-        val rows = reader.rows("a")
-        assertEquals(10, rows.map { it.contactId }.toSet().size)
-        assertEquals(10, provider.contactsLimit)
-        assertEquals(10, provider.contactsServed)
-        assertEquals(10, provider.dataServed)
-        assertEquals((1L..10L).toSet(), provider.dataRequestedIds)
-    }
-
-    @Test
-    fun reader_skips_blank_and_null_data_rows_without_consuming_a_slot() {
+    fun reader_skips_blank_and_null_data_rows_and_keeps_their_contacts() {
         provider.people = (1L..12L).map { person(it, "Alex Example %02d".format(it)) }
         provider.data = listOf(
             FakeContactsProvider.DataRow(1, PHONE, null),
@@ -171,19 +144,10 @@ class ContentResolverContactReaderTest {
             FakeContactsProvider.DataRow(3, PHONE, "  "),
             FakeContactsProvider.DataRow(4, PHONE, "+15550104"),
         )
-        val rows = reader.rows("alex")
-        assertEquals(10, rows.map { it.contactId }.toSet().size)
+        val rows = rowsOfEveryone()
+        assertEquals(12, rows.map { it.contactId }.toSet().size)
         assertTrue(rows.none { it.mimetype == PHONE && it.data.isBlank() })
         assertEquals(listOf("+15550104"), rows.filter { it.mimetype == PHONE }.map { it.data })
-    }
-
-    @Test
-    fun reader_escapes_like_wildcards_in_the_query() {
-        provider.people = listOf(person(1, "Alex Example"), person(2, "100% Pizza"), person(3, "A_B"))
-        assertEquals(listOf(2L), reader.rows("%").map { it.contactId })
-        assertEquals("%\\%%", provider.contactsArgs.first())
-        assertTrue(provider.contactsSelection!!.contains("ESCAPE"))
-        assertEquals(listOf(3L), reader.rows("_").map { it.contactId })
     }
 
     @Test
@@ -191,7 +155,7 @@ class ContentResolverContactReaderTest {
         apps[SIGNAL_MSG] = "Signal"
         provider.people = listOf(person(1, "Alex Example"))
         provider.data = listOf(FakeContactsProvider.DataRow(1, SIGNAL_MSG, "+15550100", rowId = 5, customLabel = "Message +15550100"))
-        val row = reader.rows("alex").single()
+        val row = rowsOfEveryone().single()
         assertEquals("Signal", row.appName)
         assertEquals("pkg.signal", row.appPackage)
         assertEquals("Message +15550100", row.text)
@@ -203,14 +167,14 @@ class ContentResolverContactReaderTest {
         apps[SIGNAL_MSG] = "Meet"
         provider.people = listOf(person(1, "Alex Example"))
         provider.data = listOf(FakeContactsProvider.DataRow(1, SIGNAL_MSG, "a@example.com", rowId = 5, data4 = "Video call on Meet"))
-        assertEquals("Video call on Meet", reader.rows("alex").single().text)
+        assertEquals("Video call on Meet", rowsOfEveryone().single().text)
     }
 
     @Test
     fun reader_drops_a_custom_row_that_no_installed_app_can_open() {
         provider.people = listOf(person(1, "Alex Example"))
         provider.data = listOf(FakeContactsProvider.DataRow(1, SIGNAL_MSG, "+15550100"))
-        assertEquals(listOf(NAME_ITEM), reader.rows("alex").map { it.mimetype })
+        assertEquals(listOf(NAME_ITEM), rowsOfEveryone().map { it.mimetype })
     }
 
     @Test
@@ -220,7 +184,7 @@ class ContentResolverContactReaderTest {
             FakeContactsProvider.DataRow(1, "vnd.android.cursor.item/postal-address_v2", "1 Main St"),
             FakeContactsProvider.DataRow(1, PHONE, "+15550100", type = 2),
         )
-        val rows = reader.rows("alex")
+        val rows = rowsOfEveryone()
         assertEquals(listOf(PHONE), rows.map { it.mimetype })
         assertEquals(null, rows.single().appName)
         assertEquals(null, rows.single().text)
@@ -236,7 +200,7 @@ class ContentResolverContactReaderTest {
             FakeContactsProvider.DataRow(1, "vnd.android.cursor.item/photo", "x"),
             FakeContactsProvider.DataRow(1, "vnd.android.cursor.item/name", "Alex Example"),
         )
-        val rows = reader.rows("alex")
+        val rows = rowsOfEveryone()
         assertEquals(listOf(meet), rows.map { it.mimetype })
         assertEquals("Meet", rows.single().appName)
         // Standard kinds are never offered to the package manager.
@@ -253,7 +217,7 @@ class ContentResolverContactReaderTest {
             FakeContactsProvider.DataRow(1, SIGNAL_CALL, "+15550100", rowId = 2),
             FakeContactsProvider.DataRow(1, SIGNAL_VIDEO, "+15550100", rowId = 3),
         )
-        assertEquals(4, reader.rows("alex").size)
+        assertEquals(4, rowsOfEveryone().size)
         assertEquals(1, provider.dataQueries)
     }
 
@@ -265,9 +229,9 @@ class ContentResolverContactReaderTest {
             FakeContactsProvider.DataRow(1, SIGNAL_MSG, "+15550100", rowId = 1),
             FakeContactsProvider.DataRow(2, SIGNAL_MSG, "+15550101", rowId = 2),
         )
-        assertEquals(2, reader.rows("alex").size)
+        assertEquals(2, rowsOfEveryone().size)
         assertEquals(listOf(SIGNAL_MSG), resolved)
-        reader.rows("alex")
+        rowsOfEveryone()
         assertEquals(listOf(SIGNAL_MSG, SIGNAL_MSG), resolved)
     }
 
@@ -276,14 +240,14 @@ class ContentResolverContactReaderTest {
         resolverThrows = true
         provider.people = listOf(person(1, "Alex Example"))
         provider.data = listOf(FakeContactsProvider.DataRow(1, SIGNAL_MSG, "+15550100"))
-        assertEquals(listOf(NAME_ITEM), reader.rows("alex").map { it.mimetype })
+        assertEquals(listOf(NAME_ITEM), rowsOfEveryone().map { it.mimetype })
     }
 
     @Test
     fun reader_returns_empty_when_permission_is_missing() {
         provider.people = listOf(person(1, "Alex Example"))
         provider.denied = true
-        assertTrue(reader.rows("alex").isEmpty())
+        assertTrue(rowsOfEveryone().isEmpty())
     }
 
     @Test
@@ -291,7 +255,7 @@ class ContentResolverContactReaderTest {
         provider.people = listOf(person(1, "Alex Example"))
         apps["vnd.android.cursor.item/vnd.com.whatsapp.profile"] = "WhatsApp"
         provider.data = listOf(FakeContactsProvider.DataRow(1, "vnd.android.cursor.item/vnd.com.whatsapp.profile", "15550100@s.whatsapp.net", rowId = 77))
-        assertEquals(listOf(77L), reader.rows("alex").map { it.rowId })
+        assertEquals(listOf(77L), rowsOfEveryone().map { it.rowId })
     }
 
     @Test
@@ -302,7 +266,7 @@ class ContentResolverContactReaderTest {
             FakeContactsProvider.DataRow(1, PHONE, "+15550199", rowId = 12, type = 0, customLabel = "Boat"),
             FakeContactsProvider.DataRow(1, PHONE, "+15550150", rowId = 13),
         )
-        val rows = reader.rows("alex").filter { it.mimetype == PHONE }.associateBy { it.rowId }
+        val rows = rowsOfEveryone().filter { it.mimetype == PHONE }.associateBy { it.rowId }
         assertEquals("Mobile", rows.getValue(11).typeLabel)
         assertEquals("Boat", rows.getValue(12).typeLabel)
         assertEquals(null, rows.getValue(13).typeLabel)

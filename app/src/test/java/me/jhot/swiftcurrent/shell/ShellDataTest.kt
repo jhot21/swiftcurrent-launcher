@@ -181,6 +181,39 @@ class ShellDataTest {
     }
 
     @Test
+    fun a_contact_change_marks_the_names_stale_without_reading_them() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        val changes = MutableSharedFlow<Unit>()
+        deps.contactChanges = changes
+        deps.catalog.changesFlow = MutableSharedFlow()
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        val running = launch(Dispatchers.Unconfined) { model.run() }
+        changes.subscriptionCount.first { it > 0 }
+        model.prefetchSearchIndexes()
+
+        changes.emit(Unit)
+
+        assertEquals(1, deps.contactNameReads.get())
+        model.contactIndex.get()
+        assertEquals(2, deps.contactNameReads.get())
+        running.cancel()
+    }
+
+    @Test
+    fun contact_access_granted_later_is_read_on_the_next_search_open() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.contactsGranted = false
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        model.prefetchSearchIndexes()
+        assertEquals(0, deps.contactNameReads.get())
+
+        deps.contactsGranted = true
+        model.prefetchSearchIndexes()
+
+        assertEquals(1, deps.contactNameReads.get())
+    }
+
+    @Test
     fun startup_decodes_the_store_once_and_hydrates_counts_from_the_database() = runBlocking {
         val deps = FakeDependencies(LauncherData(launchCounts = mapOf("pkg/.Main" to 4)), emptyList())
 
