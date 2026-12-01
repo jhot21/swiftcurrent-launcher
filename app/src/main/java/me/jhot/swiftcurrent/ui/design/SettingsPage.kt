@@ -40,6 +40,8 @@ interface SettingsScope {
         trailing: (@Composable () -> Unit)? = null,
         onClick: (() -> Unit)? = null,
         modifierTag: String? = null,
+        /** Marks a row whose control does one thing and a tap elsewhere on it opens more. */
+        opensMore: Boolean = false,
     )
 }
 
@@ -57,8 +59,9 @@ private class SettingsEntries : SettingsScope {
         trailing: (@Composable () -> Unit)?,
         onClick: (() -> Unit)?,
         modifierTag: String?,
+        opensMore: Boolean,
     ) {
-        entries += { SettingsRow(icon, title, description, trailing, onClick, modifierTag) }
+        entries += { SettingsRow(icon, title, description, trailing, onClick, modifierTag, opensMore) }
     }
 }
 
@@ -133,6 +136,7 @@ private fun SettingsRow(
     trailing: (@Composable () -> Unit)?,
     onClick: (() -> Unit)?,
     tag: String? = null,
+    opensMore: Boolean = false,
 ) {
     Row(
         Modifier
@@ -148,6 +152,16 @@ private fun SettingsRow(
             AppText(title, AppType.body)
             if (description != null) AppText(description, AppType.label, color = Tokens.dimText)
         }
+        if (opensMore) OpensMore(Modifier.testTag("more-$tag"))
         if (trailing != null) trailing()
+    }
+}
+
+/** Android's own mark for such a row: an arrow, then a line setting the control apart. */
+@Composable
+private fun OpensMore(modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(16.dp).chevronGlyph(Tokens.dimText, 1.6.dp, open = false))
+        Box(Modifier.size(width = 1.dp, height = 32.dp).background(Tokens.dimText.copy(alpha = 0.5f)))
     }
 }

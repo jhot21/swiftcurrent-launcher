@@ -230,6 +230,17 @@ class SearchEnginesTest {
     }
 
     @Test
+    fun only_a_row_with_a_switch_and_more_to_open_is_marked_so() {
+        show(github)
+        for (tag in listOf("more-engine-!k", "more-engine-!ddg")) {
+            compose.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+        }
+        for (tag in listOf("more-engine-1", "more-engine-add")) {
+            compose.onNodeWithTag(tag, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun a_built_ins_row_picks_its_browser_and_closes() {
         show()
         tap("engine-!k")

@@ -51,6 +51,7 @@ fun SearchEnginesPage(
             builtIns.forEach { (bang, name, description) ->
                 row(
                     icon = {}, title = name, description = description, onClick = { picking = bang }, modifierTag = "engine-$bang",
+                    opensMore = true,
                     trailing = { Toggle(bang !in disabled, name, "toggle-engine-$bang") { on -> onEnabled(bang, on) } },
                 )
             }
