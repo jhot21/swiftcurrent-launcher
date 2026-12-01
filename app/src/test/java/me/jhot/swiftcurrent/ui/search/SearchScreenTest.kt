@@ -1328,6 +1328,25 @@ class SearchScreenTest {
     }
 
     @Test
+    fun at_a_large_font_size_the_typed_text_and_closing_quote_still_show() {
+        val engine = webEngine()
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale = 2f),
+            ) {
+                SearchScreen(engine, ShortcutAccess.Granted, onClose = {}, dispatcher = Dispatchers.Unconfined)
+            }
+        }
+        type("!ddg $longSearch")
+        val row = compose.onNodeWithTag("result-web:!ddg").getBoundsInRoot()
+        val quoted = part("web-quoted").getBoundsInRoot()
+        val tail = part("web-tail").getBoundsInRoot()
+        assertTrue("some of the typed text shows: $quoted", (quoted.right - quoted.left).value > 40f)
+        assertTrue("the closing quote has room: $tail", (tail.right - tail.left).value > 0f && tail.right <= row.right)
+    }
+
+    @Test
     fun the_search_key_runs_a_trailing_web_bang() {
         show(webEngine(named("Apps", alexApp)))
         type("pizza !k")
