@@ -182,6 +182,20 @@ object HomeSpacing {
 @Serializable
 data class HiddenContactAction(val contact: String, val action: String, val contactName: String, val label: String)
 
+/**
+ * A web search engine the owner added. [searchUrl] and [suggestUrl] have %s where the typed text goes. What
+ * makes one usable is decided by [me.jhot.swiftcurrent.search.Engines], since a restored backup can hold anything.
+ */
+@Serializable
+data class CustomEngine(
+    val id: String,
+    val label: String,
+    val bang: String,
+    val aliases: List<String> = emptyList(),
+    val searchUrl: String,
+    val suggestUrl: String? = null,
+)
+
 @Serializable
 data class Settings(
     val sortByUsage: Boolean = true,
@@ -214,6 +228,10 @@ data class Settings(
     val learnFromPicks: Boolean = true,
     /** Ways to reach a contact that search leaves out. Defaulted so older data and backups decode. */
     val hiddenContactActions: List<HiddenContactAction> = emptyList(),
+    /** Search engines the owner added, in that order. Defaulted so older data and backups decode. */
+    val customEngines: List<CustomEngine> = emptyList(),
+    /** Bangs of the built-in engines the owner switched off. Defaulted so older data and backups decode. */
+    val disabledEngines: Set<String> = emptySet(),
 )
 
 @Serializable

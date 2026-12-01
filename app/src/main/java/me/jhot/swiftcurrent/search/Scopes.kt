@@ -29,6 +29,8 @@ sealed interface Scope {
         /** Where completions would be asked for, the same way; null until an engine has one. */
         val suggestionTemplate: String? = null,
         override val aliases: Set<String> = emptySet(),
+        /** What the owner called it; null for a built-in, whose name is a string resource. */
+        val name: String? = null,
     ) : Scope {
         override val sources: Set<String> get() = emptySet()
         override val kinds: Set<Kind> get() = setOf(Kind.Web)
@@ -60,8 +62,8 @@ object Scopes {
     /** In the order the menu and the hint show them. */
     val all: List<Scope> = local + web
 
-    fun byBang(bang: String): Scope? =
-        all.firstOrNull { scope -> bang.equals(scope.bang, ignoreCase = true) || scope.aliases.any { bang.equals(it, ignoreCase = true) } }
+    fun byBang(bang: String, known: List<Scope> = all): Scope? =
+        known.firstOrNull { scope -> bang.equals(scope.bang, ignoreCase = true) || scope.aliases.any { bang.equals(it, ignoreCase = true) } }
 
     /**
      * The scope [text] asks for, or null. A bang counts as its own word followed by a space; at the very end it
