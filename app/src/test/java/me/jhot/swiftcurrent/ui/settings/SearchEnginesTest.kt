@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -19,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.core.CustomEngine
+import me.jhot.swiftcurrent.shell.Browser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,6 +44,9 @@ class SearchEnginesTest {
 
     private var engines by mutableStateOf(emptyList<CustomEngine>())
     private var disabled by mutableStateOf(emptySet<String>())
+    private var browsers by mutableStateOf(listOf(Browser("a.firefox", "Firefox", null), Browser("b.brave", "Brave", null)))
+    private var builtInBrowsers by mutableStateOf(emptyMap<String, String>())
+    private val picks = mutableListOf<Pair<String, String?>>()
 
     private val page: @androidx.compose.runtime.Composable () -> Unit = {
         SearchEnginesPage(
@@ -49,6 +55,12 @@ class SearchEnginesTest {
             onEnabled = { bang, on -> disabled = if (on) disabled - bang else disabled + bang },
             onSave = { saved -> engines = if (engines.any { it.id == saved.id }) engines.map { if (it.id == saved.id) saved else it } else engines + saved },
             onDelete = { id -> engines = engines.filterNot { it.id == id } },
+            browsers = browsers,
+            builtInBrowsers = builtInBrowsers,
+            onBrowser = { bang, pkg ->
+                picks += bang to pkg
+                builtInBrowsers = if (pkg == null) builtInBrowsers - bang else builtInBrowsers + (bang to pkg)
+            },
         )
     }
 
@@ -77,6 +89,8 @@ class SearchEnginesTest {
         tap("toggle-engine-!k")
         assertEquals(emptySet<String>(), disabled)
         compose.onNodeWithText("Kagi").performClick()
+        compose.waitForIdle()
+        node("browser-default").assertIsDisplayed()
         node("engine-delete").assertDoesNotExist()
         node("engine-name").assertDoesNotExist()
     }
@@ -175,6 +189,125 @@ class SearchEnginesTest {
         compose.waitForIdle()
         node("engine-name").assertTextContains("Half")
         assertEquals(emptyList<CustomEngine>(), engines)
+    }
+
+    private fun back() {
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    private fun reads(tag: String, text: String) = node(tag).assertTextContains(text, substring = true)
+
+    @Test
+    fun every_row_says_where_its_searches_open() {
+        builtInBrowsers = mapOf("!k" to "b.brave", "!ddg" to "not.installed")
+        show(github.copy(browser = "a.firefox"))
+        reads("engine-!k", "!k · Brave")
+        reads("engine-!ddg", "!ddg · Default browser")
+        reads("engine-1", "!gh · Firefox")
+    }
+
+    @Test
+    fun a_built_ins_row_picks_its_browser_and_closes() {
+        show()
+        tap("engine-!k")
+        node("browser-default").assertIsSelected()
+        node("browser-a.firefox").assertIsNotSelected()
+        tap("browser-a.firefox")
+        node("browser-default").assertDoesNotExist()
+        reads("engine-!k", "!k · Firefox")
+        tap("engine-!k")
+        node("browser-a.firefox").assertIsSelected()
+        node("browser-default").assertIsNotSelected()
+        tap("browser-default")
+        assertEquals(listOf<Pair<String, String?>>("!k" to "a.firefox", "!k" to null), picks)
+    }
+
+    @Test
+    fun with_no_browsers_listed_only_the_default_is_offered_and_nothing_else_changes_a_choice() {
+        browsers = emptyList()
+        builtInBrowsers = mapOf("!k" to "b.brave")
+        show()
+        tap("engine-!k")
+        node("browser-default").assertIsSelected()
+        node("browser-b.brave").assertDoesNotExist()
+        back()
+        assertEquals(emptyList<Pair<String, String?>>(), picks)
+        tap("engine-!k")
+        tap("browser-default")
+        assertEquals(listOf<Pair<String, String?>>("!k" to null), picks)
+    }
+
+    @Test
+    fun the_editors_choice_is_saved_with_save() {
+        show(github)
+        tap("engine-1")
+        reads("engine-open-in", "Default browser")
+        fill("engine-name", "Hub")
+        tap("engine-open-in")
+        node("engine-name").assertDoesNotExist()
+        tap("browser-a.firefox")
+        reads("engine-open-in", "Firefox")
+        node("engine-name").assertTextContains("Hub")
+        assertEquals(listOf(github), engines)
+        tap("engine-save")
+        assertEquals(listOf(github.copy(label = "Hub", browser = "a.firefox")), engines)
+    }
+
+    @Test
+    fun a_choice_made_in_the_editor_is_dropped_with_the_sheet() {
+        show(github)
+        tap("engine-1")
+        tap("engine-open-in")
+        tap("browser-a.firefox")
+        back()
+        node("engine-open-in").assertDoesNotExist()
+        assertEquals(listOf(github), engines)
+        tap("engine-1")
+        reads("engine-open-in", "Default browser")
+    }
+
+    @Test
+    fun back_from_the_picker_returns_to_the_editor_as_it_was() {
+        show(github)
+        tap("engine-1")
+        fill("engine-name", "Hub")
+        tap("engine-open-in")
+        back()
+        node("browser-default").assertDoesNotExist()
+        node("engine-name").assertTextContains("Hub")
+    }
+
+    @Test
+    fun saving_other_changes_keeps_the_browser_even_one_not_listed() {
+        show(github.copy(browser = "not.installed"))
+        tap("engine-1")
+        reads("engine-open-in", "Default browser")
+        tap("engine-open-in")
+        node("browser-default").assertIsSelected()
+        back()
+        fill("engine-name", "Hub")
+        tap("engine-save")
+        assertEquals(listOf(github.copy(label = "Hub", browser = "not.installed")), engines)
+    }
+
+    @Test
+    fun an_open_picker_survives_recreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent(page)
+        tap("engine-!k")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        node("browser-default").assertIsDisplayed()
+    }
+
+    @Test
+    fun engine_browser_picker() {
+        builtInBrowsers = mapOf("!k" to "a.firefox")
+        browsers = browsers.map { it.copy(icon = android.graphics.drawable.ColorDrawable(android.graphics.Color.GRAY)) }
+        show()
+        tap("engine-!k")
+        node("settings-search-engines").captureRoboImage("src/test/snapshots/engine_browser_picker.png")
     }
 
     @Test

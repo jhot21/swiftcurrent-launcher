@@ -275,13 +275,19 @@ fun SettingsHost(
                     )
                 }
             }
-            SettingsRoute.SearchEngines -> SearchEnginesPage(
-                engines = data.settings.customEngines,
-                disabled = data.settings.disabledEngines,
-                onEnabled = { bang, on -> edit { SettingsEdits.setEngineEnabled(it, bang, on) } },
-                onSave = { engine -> edit { SettingsEdits.saveEngine(it, engine) } },
-                onDelete = { id -> edit { SettingsEdits.deleteEngine(it, id) } },
-            )
+            SettingsRoute.SearchEngines -> {
+                val browsers by produceIo(emptyList<Browser>(), io) { deps.browsers() }
+                SearchEnginesPage(
+                    engines = data.settings.customEngines,
+                    disabled = data.settings.disabledEngines,
+                    onEnabled = { bang, on -> edit { SettingsEdits.setEngineEnabled(it, bang, on) } },
+                    onSave = { engine -> edit { SettingsEdits.saveEngine(it, engine) } },
+                    onDelete = { id -> edit { SettingsEdits.deleteEngine(it, id) } },
+                    browsers = browsers,
+                    builtInBrowsers = data.settings.engineBrowsers,
+                    onBrowser = { bang, pkg -> edit { SettingsEdits.setEngineBrowser(it, bang, pkg) } },
+                )
+            }
             SettingsRoute.HiddenContactMethods -> HiddenContactMethodsPage(
                 items = data.settings.hiddenContactActions,
                 onShow = { h -> edit { SettingsEdits.showContactAction(it, h.contact, h.action) } },

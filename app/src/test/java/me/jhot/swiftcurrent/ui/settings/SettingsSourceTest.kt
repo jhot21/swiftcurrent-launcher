@@ -19,6 +19,7 @@ class SettingsSourceTest {
     private val notPages = setOf(
         "SettingsNav.kt", "SettingsEdits.kt", "BackupController.kt", "AppShortcutGroups.kt",
         "SetupChecklist.kt", "AndroidSetupEnv.kt", "HomeSpacingPage.kt", "SearchHistoryExport.kt", "EngineEditorSheet.kt",
+        "BrowserPickerSheet.kt",
     )
 
     @Test

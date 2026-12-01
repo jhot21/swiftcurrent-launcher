@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.CustomEngine
 import me.jhot.swiftcurrent.search.Scopes
+import me.jhot.swiftcurrent.shell.Browser
 import me.jhot.swiftcurrent.ui.design.SettingsPage
 import me.jhot.swiftcurrent.ui.design.Toggle
 import me.jhot.swiftcurrent.ui.search.labelOf
@@ -29,23 +30,40 @@ fun SearchEnginesPage(
     onEnabled: (bang: String, on: Boolean) -> Unit,
     onSave: (CustomEngine) -> Unit,
     onDelete: (id: String) -> Unit,
+    browsers: List<Browser> = emptyList(),
+    /** Browsers chosen for the built-ins, by bang. */
+    builtInBrowsers: Map<String, String> = emptyMap(),
+    onBrowser: (bang: String, pkg: String?) -> Unit = { _, _ -> },
 ) {
     // Saved, so a rotation keeps the sheet; a screen lock re-creates everything and so drops it.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    val builtIns = Scopes.web.map { it.bang to stringResource(labelOf(it)) }
+    // The built-in whose browser is being picked.
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    val builtIns = Scopes.web.map {
+        Triple(it.bang, stringResource(labelOf(it)), stringResource(R.string.engines_row, it.bang, browserName(browsers, builtInBrowsers[it.bang])))
+    }
+    val own = engines.map { it to stringResource(R.string.engines_row, it.bang, browserName(browsers, it.browser)) }
     val add = stringResource(R.string.engines_add)
     Box(Modifier.fillMaxSize().testTag("settings-search-engines")) {
         SettingsPage(title = stringResource(R.string.settings_engines)) {
-            builtIns.forEach { (bang, name) ->
+            builtIns.forEach { (bang, name, description) ->
                 row(
-                    icon = {}, title = name, description = bang,
+                    icon = {}, title = name, description = description, onClick = { picking = bang }, modifierTag = "engine-$bang",
                     trailing = { Toggle(bang !in disabled, name, "toggle-engine-$bang") { on -> onEnabled(bang, on) } },
                 )
             }
-            engines.forEach { engine ->
-                row(icon = {}, title = engine.label, description = engine.bang, onClick = { editing = engine.id }, modifierTag = "engine-${engine.id}")
+            own.forEach { (engine, description) ->
+                row(icon = {}, title = engine.label, description = description, onClick = { editing = engine.id }, modifierTag = "engine-${engine.id}")
             }
             row(icon = {}, title = add, onClick = { editing = NEW }, modifierTag = "engine-add")
+        }
+        picking?.let { bang ->
+            BrowserPickerSheet(
+                browsers = browsers,
+                chosen = builtInBrowsers[bang],
+                onPick = { picking = null; onBrowser(bang, it) },
+                onDismiss = { picking = null },
+            )
         }
         editing?.let { id ->
             val stored = engines.firstOrNull { it.id == id }
@@ -53,6 +71,7 @@ fun SearchEnginesPage(
                 EngineEditorSheet(
                     stored = stored,
                     others = engines,
+                    browsers = browsers,
                     onSave = { editing = null; onSave(it) },
                     onDelete = { editing = null; onDelete(id) },
                     onDismiss = { editing = null },

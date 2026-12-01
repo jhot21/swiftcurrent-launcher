@@ -111,8 +111,9 @@ class SettingsShellTest {
         assertEquals(listOf("row-pkg.a1/.M", "row-pkg.a2/.M"), order())
     }
 
-    private fun openEngines(): FakeDependencies {
+    private fun openEngines(prepare: (FakeDependencies) -> Unit = {}): FakeDependencies {
         val deps = start()
+        prepare(deps)
         open(R.string.settings_search, "settings-search")
         compose.onNodeWithTag("row-search-engines").performScrollTo().performClick()
         waitForTag("settings-search-engines")
@@ -132,6 +133,15 @@ class SettingsShellTest {
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.disabledEngines == setOf("!k") }
         back()
         waitForTag("settings-search")
+    }
+
+    @Test
+    fun the_engines_page_offers_the_phones_browsers_and_a_pick_reaches_the_store() {
+        val deps = openEngines { it.browserList = listOf(Browser("a.firefox", "Firefox", null)) }
+        compose.onNodeWithTag("engine-!k").performScrollTo().performClick()
+        waitForTag("browser-a.firefox")
+        compose.onNodeWithTag("browser-a.firefox").performClick()
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.engineBrowsers == mapOf("!k" to "a.firefox") }
     }
 
     @Test

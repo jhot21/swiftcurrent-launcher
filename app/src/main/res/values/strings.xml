@@ -18,6 +18,9 @@
     <string name="settings_engines">Search engines</string>
     <string name="settings_engines_desc">Kagi, DuckDuckGo and your own</string>
     <string name="engines_add">Add engine</string>
+    <string name="engines_row">%1$s · %2$s</string>
+    <string name="engine_open_in">Open in</string>
+    <string name="browser_default">Default browser</string>
     <string name="engine_name">Name</string>
     <string name="engine_bang">Bang</string>
     <string name="engine_aliases">Other bangs (optional)</string>

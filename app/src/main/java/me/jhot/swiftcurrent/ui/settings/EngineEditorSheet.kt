@@ -34,6 +34,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.CustomEngine
 import me.jhot.swiftcurrent.search.Engines
 import me.jhot.swiftcurrent.search.Problem
+import me.jhot.swiftcurrent.shell.Browser
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.SheetCard
@@ -49,6 +50,7 @@ private const val MAX_FIELD = 2_000
 internal fun EngineEditorSheet(
     stored: CustomEngine?,
     others: List<CustomEngine>,
+    browsers: List<Browser>,
     onSave: (CustomEngine) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -58,6 +60,8 @@ internal fun EngineEditorSheet(
     var aliases by rememberSaveable { mutableStateOf(stored?.aliases.orEmpty().joinToString(" ")) }
     var searchUrl by rememberSaveable { mutableStateOf(stored?.searchUrl.orEmpty()) }
     var suggestUrl by rememberSaveable { mutableStateOf(stored?.suggestUrl.orEmpty()) }
+    var browser by rememberSaveable { mutableStateOf(stored?.browser) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     // The id is made once, so that what is checked and what is saved are the same engine.
     val id = rememberSaveable { stored?.id ?: UUID.randomUUID().toString() }
     // Nothing is called wrong before the owner has tried to save.
@@ -71,6 +75,7 @@ internal fun EngineEditorSheet(
         aliases = aliases.split(' ').filter { it.isNotBlank() },
         searchUrl = searchUrl.trim(),
         suggestUrl = suggestUrl.trim().ifEmpty { null },
+        browser = browser,
     )
     val problems = if (tried) Engines.problems(draft, others) else emptySet()
     // With the keyboard up the form is scrolled, and what is wrong may be out of sight: a save that fails shows it.
@@ -109,6 +114,11 @@ internal fun EngineEditorSheet(
         return
     }
 
+    if (choosing) {
+        BrowserPickerSheet(browsers, browser, onPick = { browser = it; choosing = false }, onDismiss = { choosing = false })
+        return
+    }
+
     SheetScaffold(title = stored?.label ?: stringResource(R.string.engines_add), onDismiss = onDismiss) {
         EngineField(R.string.engine_name, name, { name = clean(it) }, "engine-name", KeyboardType.Text)
         if (Problem.Name in problems) Wrong(stringResource(R.string.engine_error_name), "engine-name-error", shown(Problem.Name))
@@ -122,6 +132,13 @@ internal fun EngineEditorSheet(
         EngineField(R.string.engine_suggest_url, suggestUrl, { suggestUrl = clean(it) }, "engine-suggest-url", KeyboardType.Uri, ImeAction.Done, ::save)
         Note(stringResource(R.string.engine_suggest_url_note))
         if (Problem.SuggestUrl in problems) Wrong(stringResource(R.string.engine_error_url), "engine-suggest-url-error", shown(Problem.SuggestUrl))
+        SheetCard(
+            icon = null,
+            title = stringResource(R.string.engine_open_in),
+            description = browserName(browsers, browser),
+            modifier = Modifier.testTag("engine-open-in"),
+            onClick = { choosing = true },
+        )
         Box(
             Modifier.fillMaxWidth().testTag("engine-save")
                 .background(Tokens.text, Tokens.pillShape)

@@ -264,6 +264,9 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     override fun clockText() = flowOf("8:40")
     override fun dateText() = flowOf("Sun, Nov 8")
 
+    @Volatile var browserList: List<Browser> = emptyList()
+    override fun browsers() = browserList
+
     /** Browsers that are not on the phone: nothing sent to one starts. */
     @Volatile var gonePackages: Set<String> = emptySet()
     override fun startActivity(intent: Intent): LaunchOutcome {
