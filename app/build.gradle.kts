@@ -172,3 +172,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// The screenshot baselines decide whether the tests pass, but Gradle does not know the tests read them: without
+// this, a changed or missing image leaves the last run's cached result standing.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src/test/snapshots")).withPropertyName("screenshotBaselines").withPathSensitivity(PathSensitivity.RELATIVE)
+}
