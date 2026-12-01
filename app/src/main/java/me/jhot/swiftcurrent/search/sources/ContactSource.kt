@@ -115,6 +115,8 @@ class ContactSource(
     private val actionFactory: ContactActionFactory,
     /** How strongly the owner's picks favour a result id for a folded query; such contacts survive [LIMIT]. */
     private val picked: (id: String, foldedQuery: String) -> Double = { _, _ -> 0.0 },
+    /** How a phone number is written when it names an action ("Call (555) 010-0100"); the number dialed stays as stored. */
+    private val formatNumber: (String) -> String = { it },
 ) : SearchSource {
     override val name = "Contacts"
 
@@ -209,7 +211,7 @@ class ContactSource(
         fun MutableList<MethodAction>.add(method: Method, row: ContactRow, label: String, spec: ContactIntentSpec) =
             ContactActionKey.of(id, method, row.data).let { key -> add(MethodAction(method, row, key, act(label, spec, key))) }
         // With several numbers or addresses a bare "Call" says nothing, so each is named by its kind or value.
-        val phoneTags = tagsFor(group.filter { it.mimetype == PHONE })
+        val phoneTags = tagsFor(group.filter { it.mimetype == PHONE }, formatNumber)
         val emailTags = tagsFor(group.filter { it.mimetype == EMAIL })
         val methods = buildList {
             for (row in group) when (row.mimetype) {
@@ -270,11 +272,11 @@ private fun mimetypeOf(method: Method) = when (method) {
  * What tells these rows apart: nothing for a single row, else each one's kind ("mobile") when every
  * kind is different, else its number or address.
  */
-private fun tagsFor(rows: List<ContactRow>): Map<ContactRow, String> {
+private fun tagsFor(rows: List<ContactRow>, format: (String) -> String = { it }): Map<ContactRow, String> {
     if (rows.size < 2) return emptyMap()
     val kinds = rows.map { it.typeLabel?.trim()?.lowercase().orEmpty() }
     val distinctKinds = kinds.all { it.isNotEmpty() } && kinds.toSet().size == kinds.size
-    return rows.associateWith { if (distinctKinds) it.typeLabel!!.trim().lowercase() else it.data.trim() }
+    return rows.associateWith { if (distinctKinds) it.typeLabel!!.trim().lowercase() else format(it.data.trim()) }
 }
 
 /** Two rows are the same action when they have the same kind and the same number or address, however it is written. */

@@ -51,7 +51,8 @@ private fun source(
     index: LazyIndex<ContactSnapshot> = indexOf(reader),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     picked: (String, String) -> Double = { _, _ -> 0.0 },
-) = ContactSource(reader, index::get, { access }, EnglishSearchStrings, dispatcher, factory, picked)
+    formatNumber: (String) -> String = { it },
+) = ContactSource(reader, index::get, { access }, EnglishSearchStrings, dispatcher, factory, picked, formatNumber)
 
 private fun named(vararg names: String) = FakeReader(names.mapIndexed { i, n -> ContactRow(i + 1L, n, PHONE, "+1555010$i") })
 
@@ -233,6 +234,23 @@ class ContactSourceTest {
         ).single()
         // Two different numbers: each is named by its value, since neither has a kind.
         assertEquals(listOf("Call +1 555 0100", "Message +1 555 0100", "Call (555) 0199", "Message (555) 0199", "Email"), r.secondary.map { it.label })
+    }
+
+    @Test
+    fun a_number_that_names_an_action_is_shown_formatted_but_dialed_as_stored() {
+        val factory = RecordingFactory()
+        val rows = listOf(ContactRow(1, NAME, PHONE, "+15550100"), ContactRow(1, NAME, PHONE, "+15550199"))
+        val r = runBlocking { source(FakeReader(rows), factory, formatNumber = { "fmt${it.takeLast(4)}" }).search("alex") }.single()
+        assertEquals(listOf("Call fmt0100", "Message fmt0100", "Call fmt0199", "Message fmt0199"), r.secondary.map { it.label })
+        r.secondary[0].perform()
+        assertEquals("tel:+15550100", factory.launched.single().uri)
+    }
+
+    @Test
+    fun an_email_address_is_not_formatted() {
+        val rows = listOf(ContactRow(1, NAME, EMAIL, "a@example.com"), ContactRow(1, NAME, EMAIL, "b@example.com"))
+        val r = runBlocking { source(FakeReader(rows), formatNumber = { "fmt" }).search("alex") }.single()
+        assertEquals(listOf("Email a@example.com", "Email b@example.com"), r.secondary.map { it.label })
     }
 
     @Test

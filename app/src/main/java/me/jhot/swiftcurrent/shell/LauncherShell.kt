@@ -203,7 +203,7 @@ internal fun searchSources(
             addressOf = ::webLinkDisplay,
             appNameFor = ::userShortcutAppLabel,
         ),
-        ContactSource(deps.contacts, contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }, picked),
+        ContactSource(deps.contacts, contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }, picked, ::readableNumber),
         EventSource(
             events, deps::calendarGranted, { data().settings.searchCalendars },
             { Instant.ofEpochMilli(deps.nowMs()) }, deps::zone, agenda, calendarEventActions(deps),
