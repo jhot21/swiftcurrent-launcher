@@ -10,7 +10,7 @@ enum class SettingsRoute(val parent: SettingsRoute?) {
     Home(Root), Apps(Root), Search(Root), Gestures(Root), Advanced(Root),
     Calendars(Home), Spacing(Home),
     HiddenApps(Apps), PopupFolders(Apps),
-    Shortcuts(Search), HiddenContactMethods(Search), SearchCalendars(Search),
+    Shortcuts(Search), HiddenContactMethods(Search), SearchCalendars(Search), SearchEngines(Search),
 }
 
 /** The topics the root lists, in order. */

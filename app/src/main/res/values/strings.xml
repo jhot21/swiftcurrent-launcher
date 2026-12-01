@@ -15,6 +15,24 @@
     <string name="search_scope_events">Events</string>
     <string name="search_scope_kagi">Kagi</string>
     <string name="search_scope_duckduckgo">DuckDuckGo</string>
+    <string name="settings_engines">Search engines</string>
+    <string name="settings_engines_desc">Kagi, DuckDuckGo and your own</string>
+    <string name="engines_add">Add engine</string>
+    <string name="engine_name">Name</string>
+    <string name="engine_bang">Bang</string>
+    <string name="engine_aliases">Other bangs (optional)</string>
+    <string name="engine_search_url">Search address</string>
+    <string name="engine_search_url_note" formatted="false">Use %s where the search text goes</string>
+    <string name="engine_suggest_url">Suggestions address (optional)</string>
+    <string name="engine_suggest_url_note">Must answer in OpenSearch format</string>
+    <string name="engine_error_name">Enter a name</string>
+    <string name="engine_error_bang">A bang starts with ! and has no spaces</string>
+    <string name="engine_error_taken">%1$s is already used</string>
+    <string name="engine_error_url" formatted="false">Use an https:// address containing %s</string>
+    <string name="engine_save">Save</string>
+    <string name="engine_delete">Delete</string>
+    <string name="engine_delete_confirm">Delete %1$s?</string>
+    <string name="engine_delete_keep">Keep</string>
     <string name="search_web_row">Search %1$s for \u201c%2$s\u201d</string>
     <string name="search_scope_pill">Searching %1$s. Double-tap to change</string>
     <string name="search_scope_clear">Clear search scope</string>

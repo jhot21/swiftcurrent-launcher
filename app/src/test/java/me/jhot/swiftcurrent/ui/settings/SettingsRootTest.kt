@@ -48,7 +48,7 @@ class SettingsRootTest {
             compose.onAllNodesWithText(it, substring = true, ignoreCase = true).assertCountEquals(0)
         }
         assertEquals(
-            setOf("Root", "Home", "Apps", "Search", "Gestures", "Advanced", "Calendars", "Spacing", "HiddenApps", "PopupFolders", "Shortcuts", "HiddenContactMethods", "SearchCalendars"),
+            setOf("Root", "Home", "Apps", "Search", "Gestures", "Advanced", "Calendars", "Spacing", "HiddenApps", "PopupFolders", "Shortcuts", "HiddenContactMethods", "SearchCalendars", "SearchEngines"),
             SettingsRoute.entries.map { it.name }.toSet(),
         )
     }

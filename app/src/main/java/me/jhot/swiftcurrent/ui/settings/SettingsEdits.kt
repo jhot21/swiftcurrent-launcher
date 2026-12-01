@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.ui.settings
 
+import me.jhot.swiftcurrent.core.CustomEngine
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.HapticStrength
 import me.jhot.swiftcurrent.core.HiddenContactAction
@@ -10,6 +11,20 @@ import me.jhot.swiftcurrent.core.Target
 
 /** Pure partial writes for `LauncherStore.update`, so each settings change is one atomic step. */
 object SettingsEdits {
+    /** Replaces the engine with the same id, keeping its place; a new one goes last. */
+    fun saveEngine(d: LauncherData, engine: CustomEngine): LauncherData {
+        val old = d.settings.customEngines
+        val new = if (old.any { it.id == engine.id }) old.map { if (it.id == engine.id) engine else it } else old + engine
+        return d.copy(settings = d.settings.copy(customEngines = new))
+    }
+
+    fun deleteEngine(d: LauncherData, id: String): LauncherData =
+        d.copy(settings = d.settings.copy(customEngines = d.settings.customEngines.filterNot { it.id == id }))
+
+    /** Switches a built-in engine, named by its bang. */
+    fun setEngineEnabled(d: LauncherData, bang: String, on: Boolean): LauncherData =
+        d.copy(settings = d.settings.copy(disabledEngines = if (on) d.settings.disabledEngines - bang else d.settings.disabledEngines + bang))
+
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 

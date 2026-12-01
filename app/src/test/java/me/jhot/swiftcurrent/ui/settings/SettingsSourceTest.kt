@@ -11,14 +11,14 @@ class SettingsSourceTest {
     // Files that are a settings page; each must be built on SettingsPage.
     private val pages = setOf(
         "SettingsRoot.kt", "HomeSettings.kt", "AppsSettings.kt", "SearchSettings.kt", "GesturesSettings.kt",
-        "AdvancedSettings.kt", "AppShortcutsPage.kt", "CalendarFilterList.kt", "SetupPage.kt",
+        "AdvancedSettings.kt", "AppShortcutsPage.kt", "CalendarFilterList.kt", "SetupPage.kt", "SearchEnginesPage.kt",
     )
 
     // Logic and helpers with no layout of their own, and the one page that is deliberately not a list:
     // HomeSpacingPage is the real Home screen with controls floating over it, so the preview cannot drift.
     private val notPages = setOf(
         "SettingsNav.kt", "SettingsEdits.kt", "BackupController.kt", "AppShortcutGroups.kt",
-        "SetupChecklist.kt", "AndroidSetupEnv.kt", "HomeSpacingPage.kt", "SearchHistoryExport.kt",
+        "SetupChecklist.kt", "AndroidSetupEnv.kt", "HomeSpacingPage.kt", "SearchHistoryExport.kt", "EngineEditorSheet.kt",
     )
 
     @Test

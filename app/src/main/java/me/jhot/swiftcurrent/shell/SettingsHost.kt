@@ -46,6 +46,7 @@ import me.jhot.swiftcurrent.ui.settings.HiddenContactMethodsPage
 import me.jhot.swiftcurrent.ui.settings.HomeSettings
 import me.jhot.swiftcurrent.ui.settings.HomeSpacingPage
 import me.jhot.swiftcurrent.ui.settings.PopupFoldersPage
+import me.jhot.swiftcurrent.ui.settings.SearchEnginesPage
 import me.jhot.swiftcurrent.ui.settings.SearchHistoryExport
 import me.jhot.swiftcurrent.ui.settings.SearchSettings
 import me.jhot.swiftcurrent.ui.settings.SettingsEdits
@@ -261,6 +262,7 @@ fun SettingsHost(
                     indexes = indexes,
                     nowMs = now,
                     onRebuild = { scope.launch { model.rebuildSearchIndexes() } },
+                    onEngines = { nav.open(SettingsRoute.SearchEngines) },
                 )
             }
             SettingsRoute.SearchCalendars -> {
@@ -273,6 +275,13 @@ fun SettingsHost(
                     )
                 }
             }
+            SettingsRoute.SearchEngines -> SearchEnginesPage(
+                engines = data.settings.customEngines,
+                disabled = data.settings.disabledEngines,
+                onEnabled = { bang, on -> edit { SettingsEdits.setEngineEnabled(it, bang, on) } },
+                onSave = { engine -> edit { SettingsEdits.saveEngine(it, engine) } },
+                onDelete = { id -> edit { SettingsEdits.deleteEngine(it, id) } },
+            )
             SettingsRoute.HiddenContactMethods -> HiddenContactMethodsPage(
                 items = data.settings.hiddenContactActions,
                 onShow = { h -> edit { SettingsEdits.showContactAction(it, h.contact, h.action) } },

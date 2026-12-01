@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.R
@@ -107,6 +109,39 @@ class SettingsShellTest {
         waitForTag("applist")
         assertEquals(Screen.AppList, deps.session.screen.value)
         assertEquals(listOf("row-pkg.a1/.M", "row-pkg.a2/.M"), order())
+    }
+
+    private fun openEngines(): FakeDependencies {
+        val deps = start()
+        open(R.string.settings_search, "settings-search")
+        compose.onNodeWithTag("row-search-engines").performScrollTo().performClick()
+        waitForTag("settings-search-engines")
+        return deps
+    }
+
+    @Test
+    fun an_added_engine_reaches_the_store() {
+        val deps = openEngines()
+        compose.onNodeWithTag("engine-add").performScrollTo().performClick()
+        compose.onNodeWithTag("engine-name").performTextInput("GitHub")
+        compose.onNodeWithTag("engine-bang").performTextInput("!gh")
+        compose.onNodeWithTag("engine-search-url").performScrollTo().performTextInput("https://github.com/search?q=%s")
+        compose.onNodeWithTag("engine-save").performScrollTo().performClick()
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.customEngines.singleOrNull()?.bang == "!gh" }
+        compose.onNodeWithTag("toggle-engine-!k").performScrollTo().performClick()
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.disabledEngines == setOf("!k") }
+        back()
+        waitForTag("settings-search")
+    }
+
+    @Test
+    fun a_screen_lock_drops_a_half_typed_engine() {
+        val deps = openEngines()
+        compose.onNodeWithTag("engine-add").performScrollTo().performClick()
+        compose.onNodeWithTag("engine-name").performTextInput("Half")
+        compose.runOnUiThread { deps.session.onScreenOff() }
+        compose.waitUntil(5_000) { !exists("engine-name") }
+        assertEquals(emptyList<Any>(), deps.fakeStore.data.settings.customEngines)
     }
 
     @Test

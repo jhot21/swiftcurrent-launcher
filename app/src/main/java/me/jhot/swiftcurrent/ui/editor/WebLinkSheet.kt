@@ -115,7 +115,7 @@ fun WebLinkSheet(
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     value: String,
     onChange: (String) -> Unit,
     hint: String,
@@ -135,7 +135,8 @@ private fun Field(
             singleLine = true,
             textStyle = AppType.body.copy(color = Tokens.text),
             cursorBrush = SolidColor(Tokens.text),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ime),
+            // An address or a bang is never a word to correct.
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ime, autoCorrectEnabled = if (keyboardType == KeyboardType.Uri) false else null),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
             modifier = modifier.fillMaxWidth().testTag(tag).semantics {
                 // The visible hint disappears once text is typed, so the field's name is its own constant label.

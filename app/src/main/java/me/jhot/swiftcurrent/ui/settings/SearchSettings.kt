@@ -51,6 +51,7 @@ fun SearchSettings(
     indexes: List<SearchIndexStatus> = emptyList(),
     nowMs: Long = 0,
     onRebuild: () -> Unit = {},
+    onEngines: () -> Unit = {},
 ) {
     var confirming by remember { mutableStateOf(false) }
     val shortcuts = stringResource(R.string.settings_search_shortcuts)
@@ -59,6 +60,8 @@ fun SearchSettings(
     val needsHomeAction = stringResource(R.string.settings_search_status_needs_home_action)
     val hiddenMethods = stringResource(R.string.settings_search_hidden_methods)
     val hiddenMethodsDesc = stringResource(R.string.settings_search_hidden_methods_count, hiddenCount)
+    val engines = stringResource(R.string.settings_engines)
+    val enginesDesc = stringResource(R.string.settings_engines_desc)
     val calendars = stringResource(R.string.settings_search_calendars)
     val calendarsDesc = stringResource(R.string.settings_search_calendars_desc)
     val calendarAccess = stringResource(R.string.settings_search_calendar_access)
@@ -91,6 +94,7 @@ fun SearchSettings(
             } else {
                 row(icon = {}, title = calendarAccess, description = calendarAccessDesc, onClick = onGrantCalendar)
             }
+            row(icon = {}, title = engines, description = enginesDesc, onClick = onEngines, modifierTag = "row-search-engines")
             section(ranking)
             row(
                 icon = {}, title = apps, description = appsDesc,

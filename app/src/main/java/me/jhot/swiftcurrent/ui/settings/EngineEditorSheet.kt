@@ -1,0 +1,127 @@
+package me.jhot.swiftcurrent.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.core.CustomEngine
+import me.jhot.swiftcurrent.search.Engines
+import me.jhot.swiftcurrent.search.Problem
+import me.jhot.swiftcurrent.ui.design.AppText
+import me.jhot.swiftcurrent.ui.design.AppType
+import me.jhot.swiftcurrent.ui.design.SheetCard
+import me.jhot.swiftcurrent.ui.design.SheetScaffold
+import me.jhot.swiftcurrent.ui.design.Tokens
+import me.jhot.swiftcurrent.ui.editor.Field
+import java.util.UUID
+
+private const val MAX_FIELD = 2_000
+
+/** Adds an engine, or edits [stored]. Nothing is saved until Save, and only once nothing is wrong with it. */
+@Composable
+internal fun EngineEditorSheet(
+    stored: CustomEngine?,
+    others: List<CustomEngine>,
+    onSave: (CustomEngine) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(stored?.label.orEmpty()) }
+    var bang by rememberSaveable { mutableStateOf(stored?.bang.orEmpty()) }
+    var aliases by rememberSaveable { mutableStateOf(stored?.aliases.orEmpty().joinToString(" ")) }
+    var searchUrl by rememberSaveable { mutableStateOf(stored?.searchUrl.orEmpty()) }
+    var suggestUrl by rememberSaveable { mutableStateOf(stored?.suggestUrl.orEmpty()) }
+    // The id is made once, so that what is checked and what is saved are the same engine.
+    val id = rememberSaveable { stored?.id ?: UUID.randomUUID().toString() }
+    // Nothing is called wrong before the owner has tried to save.
+    var tried by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+
+    val draft = CustomEngine(
+        id = id,
+        label = name.trim(),
+        bang = bang.trim(),
+        aliases = aliases.split(' ').filter { it.isNotBlank() },
+        searchUrl = searchUrl.trim(),
+        suggestUrl = suggestUrl.trim().ifEmpty { null },
+    )
+    val problems = if (tried) Engines.problems(draft, others) else emptySet()
+    fun save() {
+        if (Engines.problems(draft, others).isEmpty()) onSave(draft) else tried = true
+    }
+    fun clean(text: String) = text.filterNot { it.isISOControl() }.take(MAX_FIELD)
+
+    if (confirming && stored != null) {
+        SheetScaffold(title = stringResource(R.string.engine_delete_confirm, stored.label), onDismiss = { confirming = false }) {
+            SheetCard(icon = null, title = stringResource(R.string.engine_delete), modifier = Modifier.testTag("engine-delete-yes"), onClick = onDelete)
+            SheetCard(icon = null, title = stringResource(R.string.engine_delete_keep), modifier = Modifier.testTag("engine-delete-no"), onClick = { confirming = false })
+        }
+        return
+    }
+
+    SheetScaffold(title = stored?.label ?: stringResource(R.string.engines_add), onDismiss = onDismiss) {
+        EngineField(R.string.engine_name, name, { name = clean(it) }, "engine-name", KeyboardType.Text)
+        if (Problem.Name in problems) Wrong(stringResource(R.string.engine_error_name), "engine-name-error")
+        EngineField(R.string.engine_bang, bang, { bang = clean(it) }, "engine-bang", KeyboardType.Uri)
+        EngineField(R.string.engine_aliases, aliases, { aliases = clean(it) }, "engine-aliases", KeyboardType.Uri)
+        if (Problem.BangShape in problems) Wrong(stringResource(R.string.engine_error_bang), "engine-bang-error")
+        problems.filterIsInstance<Problem.BangTaken>().forEach { Wrong(stringResource(R.string.engine_error_taken, it.bang), "engine-taken-error") }
+        EngineField(R.string.engine_search_url, searchUrl, { searchUrl = clean(it) }, "engine-search-url", KeyboardType.Uri)
+        Note(stringResource(R.string.engine_search_url_note))
+        if (Problem.SearchUrl in problems) Wrong(stringResource(R.string.engine_error_url), "engine-search-url-error")
+        EngineField(R.string.engine_suggest_url, suggestUrl, { suggestUrl = clean(it) }, "engine-suggest-url", KeyboardType.Uri, ImeAction.Done, ::save)
+        Note(stringResource(R.string.engine_suggest_url_note))
+        if (Problem.SuggestUrl in problems) Wrong(stringResource(R.string.engine_error_url), "engine-suggest-url-error")
+        Box(
+            Modifier.fillMaxWidth().testTag("engine-save")
+                .background(Tokens.text, Tokens.pillShape)
+                .clickable(role = Role.Button, onClick = ::save)
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { AppText(stringResource(R.string.engine_save), AppType.body, color = Tokens.black) }
+        if (stored != null) {
+            SheetCard(icon = null, title = stringResource(R.string.engine_delete), modifier = Modifier.testTag("engine-delete"), onClick = { confirming = true })
+        }
+    }
+}
+
+@Composable
+private fun EngineField(
+    labelId: Int,
+    value: String,
+    onChange: (String) -> Unit,
+    tag: String,
+    keyboardType: KeyboardType,
+    ime: ImeAction = ImeAction.Next,
+    onDone: () -> Unit = {},
+) {
+    val label = stringResource(labelId)
+    Field(value = value, onChange = onChange, hint = label, label = label, tag = tag, keyboardType = keyboardType, ime = ime, onDone = onDone)
+}
+
+@Composable
+private fun Note(text: String) = AppText(text, AppType.label, Modifier.padding(start = 4.dp), color = Tokens.dimText)
+
+@Composable
+private fun Wrong(text: String, tag: String) = AppText(
+    // Polite: said when it appears, without cutting off what the reader is already saying.
+    text, AppType.label, Modifier.testTag(tag).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Tokens.error,
+)
