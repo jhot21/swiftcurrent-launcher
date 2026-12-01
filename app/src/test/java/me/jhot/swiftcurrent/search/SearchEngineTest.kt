@@ -671,4 +671,17 @@ class SearchEngineTest {
         assertEquals(9, engine.results("dinner", Scopes.Events).toList().last().size)
         assertEquals(5, engine.results("dinner").toList().last().size)
     }
+
+    @Test
+    fun a_pick_made_through_a_contacts_shortcut_button_stays_in_the_contacts_recents() = runTest {
+        val engine = SearchEngine(
+            listOf(shortcutsForAlex()),
+            recents = { listOf("shortcut:k", "shortcut:other") },
+            // Only the first was picked as a button inside a contact's row.
+            recentOwners = { mapOf("shortcut:k" to "contact:1") },
+        )
+        assertEquals(listOf("shortcut:k"), engine.results("", Scopes.Contacts).toList().last().map { it.id })
+        // It is still a shortcut, so it stays among those too.
+        assertEquals(listOf("shortcut:k", "shortcut:other"), engine.results("", Scopes.Shortcuts).toList().last().map { it.id })
+    }
 }

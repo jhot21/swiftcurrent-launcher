@@ -87,9 +87,12 @@ open class SearchEngine(
             val rows = if (ids.isEmpty()) emptyList() else recentsLock.withLock { resolvedRecents ?: recentRows(ids).also { resolvedRecents = it } }
             // The rows are kept for this engine's life, so a way hidden meanwhile is dropped when they are sent.
             val hiding = hidden()
+
             // A recents row for one way to reach a contact is known by the contact it belongs to and its own id.
             // Cut to length last, so neither a hidden way nor a row outside the scope uses up a place.
-            send(rows.filter { r -> kept(r) && (r.ownerId == null || ContactHiding.key(r.ownerId, r.id) !in hiding) }.take(RECENTS_SHOWN))
+            // A row picked through a button on a contact (its app's shortcut) counts as that contact's too.
+            fun recentKept(r: SearchResult) = kept(r) || (r.ownerId != null && Kind.Contact in scope?.kinds.orEmpty())
+            send(rows.filter { r -> recentKept(r) && (r.ownerId == null || ContactHiding.key(r.ownerId, r.id) !in hiding) }.take(RECENTS_SHOWN))
             return@channelFlow
         }
         if (query.isBlank()) {

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -1213,6 +1214,21 @@ class SearchScreenTest {
         show(scopedEngine(), showCursor = false)
         longPressField()
         captureScreenRoboImage("src/test/snapshots/search_scope_menu.png")
+    }
+
+    // The mark is small to look at; a near miss must still clear.
+    @Test
+    fun a_touch_just_above_or_below_the_clear_mark_clears_the_scope() {
+        show(scopedEngine())
+        for (dy in listOf(-10f, 10f)) {
+            field().performTextReplacement("!c ")
+            compose.waitForIdle()
+            compose.onNodeWithTag("scope-clear").performTouchInput {
+                click(Offset(centerX, if (dy < 0) dy.dp.toPx() else height + dy.dp.toPx()))
+            }
+            compose.waitForIdle()
+            noPill()
+        }
     }
 
     @Test
