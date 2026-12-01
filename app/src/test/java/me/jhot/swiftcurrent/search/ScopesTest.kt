@@ -76,4 +76,17 @@ class ScopesTest {
         val url = Scope.Web("!w", "https://example.com/wiki/%s?from=%s#%s").url("New York+")
         assertEquals("https://example.com/wiki/New%20York%2B?from=New+York%2B#New%20York%2B", url)
     }
+
+    @Test
+    fun the_built_in_engines_have_suggestion_addresses() {
+        assertEquals("https://kagi.com/api/autosuggest?q=a+%26+b", Scopes.Kagi.suggestionUrl("a & b"))
+        assertEquals("https://duckduckgo.com/ac/?q=a+%26+b&type=list", Scopes.DuckDuckGo.suggestionUrl("a & b"))
+    }
+
+    @Test
+    fun a_suggestion_address_is_filled_like_the_search_address() {
+        val scope = Scope.Web("!x", "https://example.com/?q=%s", "https://example.com/s/%s")
+        assertEquals("https://example.com/s/a%20b", scope.suggestionUrl("a b"))
+        assertNull(Scope.Web("!y", "https://example.com/?q=%s").suggestionUrl("a"))
+    }
 }

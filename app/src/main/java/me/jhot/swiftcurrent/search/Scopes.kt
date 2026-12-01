@@ -26,7 +26,7 @@ sealed interface Scope {
         override val bang: String,
         /** The results page, with %s where the text goes. */
         val template: String,
-        /** Where completions would be asked for, the same way; null until an engine has one. */
+        /** Where completions are asked for, the same way; null for an engine without one. */
         val suggestionTemplate: String? = null,
         override val aliases: Set<String> = emptySet(),
         /** What the owner called it; null for a built-in, whose name is a string resource. */
@@ -35,7 +35,12 @@ sealed interface Scope {
         override val sources: Set<String> get() = emptySet()
         override val kinds: Set<Kind> get() = setOf(Kind.Web)
 
-        fun url(text: String): String {
+        fun url(text: String): String = fill(template, text)
+
+        /** Where to ask for completions of [text]; null for an engine with nowhere to ask. */
+        fun suggestionUrl(text: String): String? = suggestionTemplate?.let { fill(it, text) }
+
+        private fun fill(template: String, text: String): String {
             val inQuery = URLEncoder.encode(text, "UTF-8")
             // "+" is a space only in the query. A "+" that was typed is %2B by now, so this changes spaces alone.
             val elsewhere = inQuery.replace("+", "%20")
@@ -66,8 +71,8 @@ object Scopes {
     val Contacts = Scope.Local("!c", setOf("Contacts", "Shortcuts"), setOf(Kind.Contact))
     val Events = Scope.Local("!e", setOf("Events"), setOf(Kind.Event), aliases = setOf("!cal", "!calendar", "!events"))
 
-    val Kagi = Scope.Web("!k", "https://kagi.com/search?q=%s")
-    val DuckDuckGo = Scope.Web("!ddg", "https://duckduckgo.com/?q=%s")
+    val Kagi = Scope.Web("!k", "https://kagi.com/search?q=%s", "https://kagi.com/api/autosuggest?q=%s")
+    val DuckDuckGo = Scope.Web("!ddg", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/ac/?q=%s&type=list")
 
     val local: List<Scope> = listOf(Apps, Shortcuts, Contacts, Events)
     val web: List<Scope.Web> = listOf(Kagi, DuckDuckGo)
