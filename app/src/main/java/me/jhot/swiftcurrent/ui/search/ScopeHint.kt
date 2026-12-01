@@ -33,11 +33,11 @@ private const val FADE_MS = 300
 /** The bang part being shown, for tests: a screen reader is given a word that does not change. */
 internal val ShownHint = SemanticsPropertyKey<String>("ShownHint")
 
-/** "Search", then one bang and what it searches, from [Scopes.local] at [index] (wrapping). */
+/** "Search", then one bang and what it searches, from [Scopes.all] at [index] (wrapping). */
 @Composable
 internal fun ScopeHint(index: Int) {
     val word = stringResource(R.string.search_hint)
-    val scope = Scopes.local[index.mod(Scopes.local.size)]
+    val scope = Scopes.all[index.mod(Scopes.all.size)]
     val shown = stringResource(R.string.search_hint_scope, scope.bang, stringResource(labelOf(scope)))
     Row(
         Modifier.clearAndSetSemantics {

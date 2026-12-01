@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.search
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScopesTest {
@@ -46,7 +47,26 @@ class ScopesTest {
 
     @Test
     fun bangs_and_aliases_are_unique() {
-        val all = Scopes.local.flatMap { it.aliases + it.bang }.map { it.lowercase() }
+        val all = Scopes.all.flatMap { it.aliases + it.bang }.map { it.lowercase() }
         assertEquals(all.distinct(), all)
+    }
+
+    @Test
+    fun the_web_bangs_name_their_engines() {
+        check("!k best pizza", Scopes.Kagi, "best pizza")
+        check("pizza !ddg ", Scopes.DuckDuckGo, "pizza ")
+        assertNull(Scopes.extract("!kk x", onEnter = true))
+    }
+
+    @Test
+    fun a_web_search_carries_the_text_unchanged() {
+        val text = "a&b #1 50% c+d é ?x=y / 日本"
+        for ((scope, address) in listOf(Scopes.Kagi to "https://kagi.com/search?q=", Scopes.DuckDuckGo to "https://duckduckgo.com/?q=")) {
+            val url = scope.url(text)
+            assertTrue(url, url.startsWith(address))
+            val query = url.removePrefix(address)
+            assertTrue("nothing left that would end or split the query: $query", query.none { it in "&#=?/ " })
+            assertEquals(text, java.net.URLDecoder.decode(query, "UTF-8"))
+        }
     }
 }

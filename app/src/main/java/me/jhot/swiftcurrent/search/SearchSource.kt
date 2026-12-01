@@ -63,7 +63,7 @@ data class SearchResult(
     val foldedEntryLabel: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { entryLabel?.let(Ranking::normalize) }
 }
 
-enum class Kind { App, Shortcut, Contact, Event, Other }
+enum class Kind { App, Shortcut, Contact, Event, Web, Other }
 
 data class Action(
     val label: String,

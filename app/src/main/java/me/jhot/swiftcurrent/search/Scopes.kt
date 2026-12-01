@@ -1,5 +1,7 @@
 package me.jhot.swiftcurrent.search
 
+import java.net.URLEncoder
+
 /** What a search is limited to: which sources are asked, and which of their rows are kept. */
 sealed interface Scope {
     /** What is typed to ask for it, and what the menu and the hint show. */
@@ -18,6 +20,21 @@ sealed interface Scope {
         override val kinds: Set<Kind>,
         override val aliases: Set<String> = emptySet(),
     ) : Scope
+
+    /** A search the browser runs: no source is asked, and what is typed goes to [template]. */
+    data class Web(
+        override val bang: String,
+        /** The results page, with %s where the text goes. */
+        val template: String,
+        /** Where completions would be asked for, the same way; null until an engine has one. */
+        val suggestionTemplate: String? = null,
+        override val aliases: Set<String> = emptySet(),
+    ) : Scope {
+        override val sources: Set<String> get() = emptySet()
+        override val kinds: Set<Kind> get() = setOf(Kind.Web)
+
+        fun url(text: String): String = template.replace("%s", URLEncoder.encode(text, "UTF-8"))
+    }
 }
 
 /** A scope found in the field, and the field without it. */
@@ -31,17 +48,23 @@ object Scopes {
     val Contacts = Scope.Local("!c", setOf("Contacts", "Shortcuts"), setOf(Kind.Contact))
     val Events = Scope.Local("!e", setOf("Events"), setOf(Kind.Event), aliases = setOf("!cal", "!calendar", "!events"))
 
-    /** In the order the menu and the hint show them. */
+    val Kagi = Scope.Web("!k", "https://kagi.com/search?q=%s")
+    val DuckDuckGo = Scope.Web("!ddg", "https://duckduckgo.com/?q=%s")
+
     val local: List<Scope> = listOf(Apps, Shortcuts, Contacts, Events)
+    val web: List<Scope.Web> = listOf(Kagi, DuckDuckGo)
+
+    /** In the order the menu and the hint show them. */
+    val all: List<Scope> = local + web
 
     fun byBang(bang: String): Scope? =
-        local.firstOrNull { scope -> bang.equals(scope.bang, ignoreCase = true) || scope.aliases.any { bang.equals(it, ignoreCase = true) } }
+        all.firstOrNull { scope -> bang.equals(scope.bang, ignoreCase = true) || scope.aliases.any { bang.equals(it, ignoreCase = true) } }
 
     /**
      * The scope [text] asks for, or null. A bang counts as its own word followed by a space; at the very end it
      * counts only [onEnter], so that typing "!cal" is not taken as "!c" on the way. The last bang wins.
      */
-    fun extract(text: String, onEnter: Boolean, known: List<Scope> = local): Extracted? {
+    fun extract(text: String, onEnter: Boolean, known: List<Scope> = all): Extracted? {
         val kept = StringBuilder()
         var scope: Scope? = null
         var cursor = 0

@@ -37,7 +37,11 @@ internal fun labelOf(scope: Scope): Int = when (scope) {
     Scopes.Apps -> R.string.search_scope_apps
     Scopes.Shortcuts -> R.string.search_scope_shortcuts
     Scopes.Contacts -> R.string.search_scope_contacts
-    else -> R.string.search_scope_events
+    Scopes.Events -> R.string.search_scope_events
+    Scopes.Kagi -> R.string.search_scope_kagi
+    Scopes.DuckDuckGo -> R.string.search_scope_duckduckgo
+    // A scope added without a name here fails its test rather than borrowing another's.
+    else -> error("no label for ${scope.bang}")
 }
 
 private const val CLEAR_MARK = "×"
@@ -77,7 +81,7 @@ internal fun ScopeMenu(onPick: (Scope) -> Unit, onDismiss: () -> Unit) {
     val below = with(LocalDensity.current) { MENU_DROP.roundToPx() }
     Popup(offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = false)) {
         Column(Modifier.testTag("scope-menu").width(MENU_WIDTH).clip(Tokens.cardShape).background(Tokens.card).padding(vertical = 4.dp)) {
-            Scopes.local.forEach { scope ->
+            Scopes.all.forEach { scope ->
                 Row(
                     Modifier
                         .fillMaxWidth()

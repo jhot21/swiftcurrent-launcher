@@ -13,6 +13,8 @@
     <string name="search_scope_shortcuts">Shortcuts</string>
     <string name="search_scope_contacts">Contacts</string>
     <string name="search_scope_events">Events</string>
+    <string name="search_scope_kagi">Kagi</string>
+    <string name="search_scope_duckduckgo">DuckDuckGo</string>
     <string name="search_scope_pill">Searching %1$s. Double-tap to change</string>
     <string name="search_scope_clear">Clear search scope</string>
     <string name="search_settings">Search settings</string>

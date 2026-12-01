@@ -1133,6 +1133,10 @@ class SearchScreenTest {
         pass(5_000)
         assertEquals("!e for Events", hinted())
         pass(5_000)
+        assertEquals("!k for Kagi", hinted())
+        pass(5_000)
+        assertEquals("!ddg for DuckDuckGo", hinted())
+        pass(5_000)
         assertEquals("!a for Apps", hinted())
     }
 
@@ -1192,7 +1196,7 @@ class SearchScreenTest {
         show(scopedEngine())
         type("!c alex")
         compose.onNodeWithTag("scope-pill").performClick()
-        for (bang in listOf("!a", "!s", "!c", "!e")) compose.onNodeWithTag("scope-option-$bang").assertIsDisplayed()
+        for (bang in listOf("!a", "!s", "!c", "!e", "!k", "!ddg")) compose.onNodeWithTag("scope-option-$bang").assertIsDisplayed()
         compose.onNodeWithTag("scope-option-!a").performClick()
         compose.waitForIdle()
         menu().assertDoesNotExist()
@@ -1289,6 +1293,13 @@ class SearchScreenTest {
             compose.waitForIdle()
             noPill()
         }
+    }
+
+    @Test
+    fun every_scope_has_its_own_label() {
+        val labels = me.jhot.swiftcurrent.search.Scopes.all.map(::labelOf)
+        assertEquals(labels.distinct(), labels)
+        assertEquals(6, labels.size)
     }
 
     @Test
