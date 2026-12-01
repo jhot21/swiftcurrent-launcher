@@ -148,7 +148,29 @@ class EventRankingTest {
     fun event_ranks_like_a_shortcut_against_a_plain_contact() {
         // Contacts-first is the default: a plain contact beats both. Otherwise both beat it.
         assertEquals(listOf("Dinah plain", "Dinner event", "Dinner shortcut"), order(RankingOptions(contactsFirst = true), shortcut, event, plain))
-        assertEquals(listOf("Dinner event", "Dinner shortcut", "Dinah plain"), order(RankingOptions(contactsFirst = false), plain, shortcut, event))
+    }
+
+    @Test
+    fun an_event_never_ranks_above_a_plain_contact() {
+        // Contacts-first off lets shortcuts, and so events, sit above plain contacts; an event still stays below.
+        assertEquals(listOf("Dinner shortcut", "Dinah plain", "Dinner event"), order(RankingOptions(contactsFirst = false), plain, shortcut, event))
+    }
+
+    @Test
+    fun a_learned_event_stays_below_a_contact() {
+        val o = RankingOptions(learned = LearnedScore { id, _ -> if (id == event.id) 3.0 else 0.0 })
+        for (contactsFirst in listOf(true, false)) {
+            assertEquals(listOf("Dinah plain", "Dinner event"), order(o.copy(contactsFirst = contactsFirst), event, plain))
+            assertEquals(listOf("Dinah contact", "Dinner event"), order(o.copy(contactsFirst = contactsFirst), event, folded))
+        }
+    }
+
+    @Test
+    fun events_keep_their_order_among_themselves_below_the_contacts() {
+        val later = result("Dinner later", Kind.Event).copy(startMillis = 2)
+        val sooner = result("Dinner sooner", Kind.Event).copy(startMillis = 1)
+        val o = RankingOptions(contactsFirst = false)
+        assertEquals(listOf("Dinah plain", "Dinner sooner", "Dinner later"), order(o, later, plain, sooner))
     }
 
     @Test

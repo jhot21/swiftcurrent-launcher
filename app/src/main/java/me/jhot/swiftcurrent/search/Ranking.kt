@@ -44,7 +44,23 @@ object Ranking {
                 normalized = label,
                 startMillis = r.startMillis,
             )
-        }.sortedWith(byRank).map { it.result }
+        }.sortedWith(byRank).map { it.result }.let(::eventsBelowContacts)
+    }
+
+    /**
+     * Moves every event that sorted above a contact to just below the last contact, keeping the order of
+     * the rest. A name typed to find a person should list the person first, even if an event title
+     * contains it or the owner has picked that event before. This is a pass over the sorted list, not a
+     * sort key: learned scores compare before kind, so a key would make the order inconsistent between events,
+     * shortcuts and contacts.
+     */
+    private fun eventsBelowContacts(sorted: List<SearchResult>): List<SearchResult> {
+        val lastContact = sorted.indexOfLast { it.kind == Kind.Contact }
+        if (lastContact < 0) return sorted
+        val above = sorted.subList(0, lastContact)
+        if (above.none { it.kind == Kind.Event }) return sorted
+        val (events, rest) = above.partition { it.kind == Kind.Event }
+        return rest + sorted[lastContact] + events + sorted.subList(lastContact + 1, sorted.size)
     }
 
     private data class Ranked(
