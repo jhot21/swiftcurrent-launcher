@@ -6,6 +6,8 @@
     <string name="lock_failed">Couldn\u2019t lock the screen</string>
     <string name="lock_service_open_settings">Open settings</string>
     <string name="search_hint">Search</string>
+    <!-- Quoted so that both spaces on each side of the dot are kept. -->
+    <string name="search_hint_scopes">"%1$s  \u00b7  %2$s"</string>
     <string name="search_scope_apps">Apps</string>
     <string name="search_scope_shortcuts">Shortcuts</string>
     <string name="search_scope_contacts">Contacts</string>

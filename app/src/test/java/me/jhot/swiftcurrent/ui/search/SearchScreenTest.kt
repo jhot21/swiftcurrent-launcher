@@ -5,11 +5,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,6 +28,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -41,9 +49,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +68,7 @@ import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
+import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -1089,6 +1101,118 @@ class SearchScreenTest {
         compose.onNodeWithTag("scope-clear").assertContentDescriptionEquals("Clear search scope").assertHasClickAction().performClick()
         compose.waitForIdle()
         noPill()
+    }
+
+    private val hint = "Search  \u00b7  !a !s !c !e"
+
+    private fun menu() = compose.onNodeWithTag("scope-menu")
+
+    private fun longPressField() {
+        field().performTouchInput { longClick() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun the_empty_hint_lists_the_bangs() {
+        show(scopedEngine())
+        compose.onNodeWithText(hint).assertIsDisplayed()
+    }
+
+    @Test
+    fun the_hint_is_plain_while_scoped() {
+        show(scopedEngine())
+        type("!c ")
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        compose.onNodeWithText("Search").assertIsDisplayed()
+    }
+
+    @Test
+    fun tapping_the_pill_opens_the_menu_and_a_choice_switches_scope() {
+        show(scopedEngine())
+        type("!c alex")
+        compose.onNodeWithTag("scope-pill").performClick()
+        for (bang in listOf("!a", "!s", "!c", "!e")) compose.onNodeWithTag("scope-option-$bang").assertIsDisplayed()
+        compose.onNodeWithTag("scope-option-!a").performClick()
+        compose.waitForIdle()
+        menu().assertDoesNotExist()
+        pill("Apps")
+        field().assertTextEquals("alex")
+        compose.onNodeWithTag("result-app:alex").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_long_press_on_the_empty_unscoped_field_opens_the_menu() {
+        show(scopedEngine())
+        longPressField()
+        menu().assertIsDisplayed()
+    }
+
+    // On the bar's padding, outside the field: a long press on text in the field starts a selection, whose
+    // magnifier Robolectric cannot dismiss.
+    private fun longPressBarEdge() {
+        compose.onNodeWithTag("search-bar").performTouchInput { longClick(Offset(4f, centerY)) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun a_long_press_with_text_or_a_scope_opens_no_menu() {
+        show(scopedEngine())
+        longPressBarEdge()
+        menu().assertIsDisplayed()
+        compose.onNodeWithTag("scope-option-!c").performClick()
+        compose.waitForIdle()
+        longPressBarEdge()
+        menu().assertDoesNotExist()
+        compose.onNodeWithTag("scope-clear").performClick()
+        type("al")
+        longPressBarEdge()
+        menu().assertDoesNotExist()
+    }
+
+    @Test
+    fun a_long_press_that_opens_the_menu_never_reaches_the_field() {
+        show(scopedEngine())
+        longPressField()
+        menu().assertIsDisplayed()
+        // A field that got the press would also raise its own toolbar, in a window over the menu.
+        assertEquals("windows: the screen and the menu", 2, compose.onAllNodes(isRoot()).fetchSemanticsNodes().size)
+        val shown = android.view.inspector.WindowInspector.getGlobalWindowViews().size
+        assertEquals("no toolbar window", 2, shown)
+    }
+
+    @Test
+    fun back_closes_the_menu_before_search() {
+        show(scopedEngine())
+        longPressField()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        menu().assertDoesNotExist()
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun search_scope() {
+        show(scopedEngine(), showCursor = false)
+        type("!c alex")
+        compose.onRoot().captureRoboImage("src/test/snapshots/search_scope.png")
+    }
+
+    @Test
+    fun search_scope_long() {
+        compose.setContent {
+            Box(Modifier.testTag("bar").width(240.dp).background(Tokens.card).padding(14.dp)) {
+                ScopePill("A scope name far too long to fit", onClick = {}, onClear = {}, modifier = Modifier.widthIn(max = 130.dp))
+            }
+        }
+        compose.onNodeWithTag("bar").captureRoboImage("src/test/snapshots/search_scope_long.png")
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test
+    fun search_scope_menu() {
+        show(scopedEngine(), showCursor = false)
+        longPressField()
+        captureScreenRoboImage("src/test/snapshots/search_scope_menu.png")
     }
 
     @Test

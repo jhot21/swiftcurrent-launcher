@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -165,6 +166,9 @@ fun SearchScreen(
     val threshold = with(LocalDensity.current) { CloseDragThreshold.toPx() }
 
     BackHandler { close() }
+    var menuOpen by remember { mutableStateOf(false) }
+    // Registered after the one above, so back closes the menu first.
+    BackHandler(enabled = menuOpen) { menuOpen = false }
 
     LaunchedEffect(Unit) {
         refresh()
@@ -221,6 +225,15 @@ fun SearchScreen(
         field = TextFieldValue(found.text, TextRange(found.cursor))
         error = null
     }
+
+    fun choose(chosen: Scope) {
+        bang = chosen.bang
+        menuOpen = false
+        error = null
+    }
+
+    // With text or a scope there, a long press belongs to the field: it selects and pastes.
+    val holdOpensMenu = query.isEmpty() && searchScope == null
 
     fun clearScope() {
         bang = null
@@ -335,67 +348,89 @@ fun SearchScreen(
                     },
             ) {
                 Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BoxWithConstraints(
-                        Modifier
-                            .weight(1f)
-                            .clip(Tokens.pillShape)
-                            .background(Tokens.card)
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                    ) {
-                        val pillWidth = maxWidth * SCOPE_PILL_SHARE
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            searchScope?.let {
-                                ScopePill(
-                                    stringResource(labelOf(it)), onClick = {}, onClear = ::clearScope,
-                                    modifier = Modifier.padding(end = 8.dp).widthIn(max = pillWidth),
-                                )
-                            }
-                            Box(Modifier.weight(1f)) {
-                                if (query.isEmpty()) {
-                                    AppText(stringResource(R.string.search_hint), style = AppType.body, color = Tokens.dimText)
+                    Box(Modifier.weight(1f)) {
+                        BoxWithConstraints(
+                            Modifier
+                                .testTag("search-bar")
+                                .clip(Tokens.pillShape)
+                                .background(Tokens.card)
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                        ) {
+                            val pillWidth = maxWidth * SCOPE_PILL_SHARE
+                            if (menuOpen) ScopeMenu(onPick = ::choose, onDismiss = { menuOpen = false })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                searchScope?.let {
+                                    ScopePill(
+                                        stringResource(labelOf(it)), onClick = { menuOpen = true }, onClear = ::clearScope,
+                                        modifier = Modifier.padding(end = 8.dp).widthIn(max = pillWidth),
+                                    )
                                 }
-                                BasicTextField(
-                                    value = field,
-                                    onValueChange = { next ->
-                                        // A cursor move is not typing: a bang already in the text is left alone by it.
-                                        val typed = next.text != field.text
-                                        val found = if (typed) Scopes.extract(next.text, onEnter = false) else null
-                                        if (found != null) {
-                                            apply(found)
-                                        } else {
-                                            field = next
-                                            if (typed) error = null
-                                        }
-                                    },
-                                    singleLine = true,
-                                    textStyle = AppType.body.copy(color = Tokens.text),
-                                    cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
-                                    // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
-                                    // word would open a different top result. Gboard ignores the autocorrect flag by itself, so the
-                                    // field also says it takes an address.
-                                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                                    // The keyboard's Search key opens the top result, the one marked with the enter hint.
-                                    keyboardActions = KeyboardActions(onSearch = {
-                                        // A bang at the very end counts now. Alone, it only sets the scope: its list has not been seen.
-                                        val found = Scopes.extract(field.text, onEnter = true)
-                                        if (found != null) apply(found)
-                                        if (found == null || found.text.isNotEmpty()) {
-                                            // The results on hand answer what is on screen, or what was before: then wait for the right ones.
-                                            val wanted = asking()
-                                            if (latest.answered == wanted) latest.list.firstOrNull()?.let { run(it, it.primary) } else latest.pendingEnter = wanted
-                                        }
-                                    }),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focus)
-                                        .onPreviewKeyEvent {
-                                            val clears = it.key == Key.Backspace && it.type == KeyEventType.KeyDown && field.text.isEmpty() && bang != null
-                                            if (clears) clearScope()
-                                            clears
-                                        }
-                                        .testTag("search-field"),
-                                )
+                                Box(Modifier.weight(1f)) {
+                                    if (query.isEmpty()) {
+                                        val word = stringResource(R.string.search_hint)
+                                        // Listed from the scopes themselves, so the hint cannot name a bang that does not work.
+                                        val hint = if (searchScope != null) word else stringResource(R.string.search_hint_scopes, word, Scopes.local.joinToString(" ") { it.bang })
+                                        AppText(hint, style = AppType.body, color = Tokens.dimText, maxLines = 1)
+                                    }
+                                    BasicTextField(
+                                        value = field,
+                                        onValueChange = { next ->
+                                            // A cursor move is not typing: a bang already in the text is left alone by it.
+                                            val typed = next.text != field.text
+                                            if (typed) menuOpen = false
+                                            val found = if (typed) Scopes.extract(next.text, onEnter = false) else null
+                                            if (found != null) {
+                                                apply(found)
+                                            } else {
+                                                field = next
+                                                if (typed) error = null
+                                            }
+                                        },
+                                        singleLine = true,
+                                        textStyle = AppType.body.copy(color = Tokens.text),
+                                        cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
+                                        // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
+                                        // word would open a different top result. Gboard ignores the autocorrect flag by itself, so the
+                                        // field also says it takes an address.
+                                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+                                        // The keyboard's Search key opens the top result, the one marked with the enter hint.
+                                        keyboardActions = KeyboardActions(onSearch = {
+                                            // A bang at the very end counts now. Alone, it only sets the scope: its list has not been seen.
+                                            val found = Scopes.extract(field.text, onEnter = true)
+                                            if (found != null) apply(found)
+                                            if (found == null || found.text.isNotEmpty()) {
+                                                // The results on hand answer what is on screen, or what was before: then wait for the right ones.
+                                                val wanted = asking()
+                                                if (latest.answered == wanted) latest.list.firstOrNull()?.let { run(it, it.primary) } else latest.pendingEnter = wanted
+                                            }
+                                        }),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focus)
+                                            .onPreviewKeyEvent {
+                                                val clears = it.key == Key.Backspace && it.type == KeyEventType.KeyDown && field.text.isEmpty() && bang != null
+                                                if (clears) clearScope()
+                                                clears
+                                            }
+                                            .testTag("search-field"),
+                                    )
+                                }
                             }
+                        }
+                        // While there is nothing to select or paste over, this layer takes the bar's touches, so the field
+                        // never sees a long press: it would raise its own toolbar over the menu.
+                        if (holdOpensMenu) {
+                            Box(
+                                Modifier.matchParentSize().pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onLongPress = { menuOpen = true },
+                                        onTap = {
+                                            focus.requestFocus()
+                                            keyboard?.show()
+                                        },
+                                    )
+                                },
+                            )
                         }
                     }
                     if (onSettings != null) SettingsButton(onSettings)
