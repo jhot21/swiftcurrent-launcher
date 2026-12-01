@@ -50,7 +50,7 @@ private const val MAX_FIELD = 2_000
 internal fun EngineEditorSheet(
     stored: CustomEngine?,
     others: List<CustomEngine>,
-    browsers: List<Browser>,
+    browsers: List<Browser>?,
     onSave: (CustomEngine) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,

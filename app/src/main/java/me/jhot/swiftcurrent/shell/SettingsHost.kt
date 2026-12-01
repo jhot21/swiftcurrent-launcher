@@ -276,7 +276,7 @@ fun SettingsHost(
                 }
             }
             SettingsRoute.SearchEngines -> {
-                val browsers by produceIo(emptyList<Browser>(), io) { deps.browsers() }
+                val browsers by produceIo<List<Browser>?>(null, io) { deps.browsers() }
                 SearchEnginesPage(
                     engines = data.settings.customEngines,
                     disabled = data.settings.disabledEngines,

@@ -4,11 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -44,7 +46,7 @@ class SearchEnginesTest {
 
     private var engines by mutableStateOf(emptyList<CustomEngine>())
     private var disabled by mutableStateOf(emptySet<String>())
-    private var browsers by mutableStateOf(listOf(Browser("a.firefox", "Firefox", null), Browser("b.brave", "Brave", null)))
+    private var browsers by mutableStateOf<List<Browser>?>(listOf(Browser("a.firefox", "Firefox", null), Browser("b.brave", "Brave", null)))
     private var builtInBrowsers by mutableStateOf(emptyMap<String, String>())
     private val picks = mutableListOf<Pair<String, String?>>()
 
@@ -208,6 +210,26 @@ class SearchEnginesTest {
     }
 
     @Test
+    fun until_the_browsers_are_listed_a_chosen_one_is_not_called_the_default() {
+        val listed = browsers
+        browsers = null
+        builtInBrowsers = mapOf("!k" to "b.brave")
+        show(github.copy(browser = "a.firefox"))
+        node("engine-!k").assertTextContains("!k")
+        node("engine-1").assertTextContains("!gh")
+        // With nothing chosen the default is right whatever the list holds.
+        reads("engine-!ddg", "!ddg · Default browser")
+        tap("engine-1")
+        compose.onNodeWithText("Default browser", substring = true, useUnmergedTree = true).assertExists()
+        node("engine-open-in").assert(!hasText("Default browser", substring = true))
+        back()
+        browsers = listed
+        compose.waitForIdle()
+        reads("engine-!k", "!k · Brave")
+        reads("engine-1", "!gh · Firefox")
+    }
+
+    @Test
     fun a_built_ins_row_picks_its_browser_and_closes() {
         show()
         tap("engine-!k")
@@ -304,7 +326,7 @@ class SearchEnginesTest {
     @Test
     fun engine_browser_picker() {
         builtInBrowsers = mapOf("!k" to "a.firefox")
-        browsers = browsers.map { it.copy(icon = android.graphics.drawable.ColorDrawable(android.graphics.Color.GRAY)) }
+        browsers = browsers!!.map { it.copy(icon = android.graphics.drawable.ColorDrawable(android.graphics.Color.GRAY)) }
         show()
         tap("engine-!k")
         node("settings-search-engines").captureRoboImage("src/test/snapshots/engine_browser_picker.png")

@@ -30,7 +30,8 @@ fun SearchEnginesPage(
     onEnabled: (bang: String, on: Boolean) -> Unit,
     onSave: (CustomEngine) -> Unit,
     onDelete: (id: String) -> Unit,
-    browsers: List<Browser> = emptyList(),
+    /** Null until they have been listed. */
+    browsers: List<Browser>? = emptyList(),
     /** Browsers chosen for the built-ins, by bang. */
     builtInBrowsers: Map<String, String> = emptyMap(),
     onBrowser: (bang: String, pkg: String?) -> Unit = { _, _ -> },
@@ -39,10 +40,11 @@ fun SearchEnginesPage(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     // The built-in whose browser is being picked.
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
-    val builtIns = Scopes.web.map {
-        Triple(it.bang, stringResource(labelOf(it)), stringResource(R.string.engines_row, it.bang, browserName(browsers, builtInBrowsers[it.bang])))
-    }
-    val own = engines.map { it to stringResource(R.string.engines_row, it.bang, browserName(browsers, it.browser)) }
+
+    @Composable
+    fun opensIn(bang: String, chosen: String?) = browserName(browsers, chosen)?.let { stringResource(R.string.engines_row, bang, it) } ?: bang
+    val builtIns = Scopes.web.map { Triple(it.bang, stringResource(labelOf(it)), opensIn(it.bang, builtInBrowsers[it.bang])) }
+    val own = engines.map { it to opensIn(it.bang, it.browser) }
     val add = stringResource(R.string.engines_add)
     Box(Modifier.fillMaxSize().testTag("settings-search-engines")) {
         SettingsPage(title = stringResource(R.string.settings_engines)) {

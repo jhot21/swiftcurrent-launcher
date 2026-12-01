@@ -23,15 +23,21 @@ import me.jhot.swiftcurrent.ui.design.linkGlyph
 
 private const val ICON_PX = 96
 
-/** The name of the browser [chosen]; one that is not on the phone reads as the default, which is what opens. */
+/**
+ * The name of the browser [chosen]; one that is not on the phone reads as the default, which is what opens.
+ * Null while the browsers are not listed yet and one is chosen: it cannot be named, and is not the default.
+ */
 @Composable
-internal fun browserName(browsers: List<Browser>, chosen: String?): String =
-    browsers.firstOrNull { it.packageName == chosen }?.label ?: stringResource(R.string.browser_default)
+internal fun browserName(browsers: List<Browser>?, chosen: String?): String? = when {
+    chosen == null -> stringResource(R.string.browser_default)
+    browsers == null -> null
+    else -> browsers.firstOrNull { it.packageName == chosen }?.label ?: stringResource(R.string.browser_default)
+}
 
 /** Which browser an engine's searches open in; null is the default one. */
 @Composable
-internal fun BrowserPickerSheet(browsers: List<Browser>, chosen: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
-    val marked = chosen?.takeIf { pkg -> browsers.any { it.packageName == pkg } }
+internal fun BrowserPickerSheet(browsers: List<Browser>?, chosen: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
+    val marked = chosen?.takeIf { pkg -> browsers?.any { it.packageName == pkg } != false }
     SheetScaffold(title = stringResource(R.string.engine_open_in), onDismiss = onDismiss) {
         BrowserChoice(
             title = stringResource(R.string.browser_default),
@@ -39,7 +45,7 @@ internal fun BrowserPickerSheet(browsers: List<Browser>, chosen: String?, onPick
             selected = marked == null,
             onClick = { onPick(null) },
         ) { Box(Modifier.size(24.dp).linkGlyph(Tokens.text, 2.dp)) }
-        browsers.forEach { browser ->
+        browsers.orEmpty().forEach { browser ->
             BrowserChoice(
                 title = browser.label,
                 tag = "browser-${browser.packageName}",
