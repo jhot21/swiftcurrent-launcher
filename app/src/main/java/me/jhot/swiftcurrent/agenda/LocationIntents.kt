@@ -9,14 +9,35 @@ data class LocationIntentSpec(val action: String, val uri: String)
 /** What tapping an event's location does: a link opens as one, anything else is searched for in a maps app. */
 object LocationIntents {
     private const val VIEW = "android.intent.action.VIEW"
-    private val url = Regex("""https?://\S+""")
+
+    // Brackets and quotes around a link ("Zoom <https://...>") are not part of it.
+    private val url = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+    // A link written without its scheme is taken only for hosts that are known to be meeting links: a generic
+    // domain pattern would turn "Suite 4.5/Bldg 2" or a site's name into a link. The host must stand alone (not
+    // "bob@zoom.us", "myzoom.us" or "zoom.us.example.com"); a subdomain ("us06web.zoom.us") is fine.
+    private val meetingHosts = listOf(
+        "zoom.us", "meet.google.com", "join.me", "teams.microsoft.com", "webex.com", "whereby.com", "bluejeans.com",
+    ).joinToString("|") { Regex.escape(it) }
+    private val bareMeetingLink = Regex(
+        """(?<![\w@.-])(?:[a-z0-9-]+\.)*(?:$meetingHosts)(?![\w-]|\.\w)(?:/[^\s<>"']*)?""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val scheme = Regex("""^https?""", RegexOption.IGNORE_CASE)
+    private val trailing = charArrayOf('.', ',', ';', ')', ']', '!', '?', ':')
     private val whitespace = Regex("""\s+""")
 
     /** In the order to try them: the first that a phone can open wins. Empty for a blank location. */
     fun specs(location: String): List<LocationIntentSpec> {
         val text = location.trim().replace(whitespace, " ")
         if (text.isEmpty()) return emptyList()
-        url.find(text)?.let { return listOf(LocationIntentSpec(VIEW, it.value.trimEnd('.', ',', ';', ')', ']'))) }
+        url.find(text)?.let { return listOf(LocationIntentSpec(VIEW, it.value.trimEnd(*trailing).replace(scheme) { m -> m.value.lowercase() })) }
+        bareMeetingLink.find(text)?.let {
+            val link = it.value.trimEnd(*trailing)
+            // The host is case-insensitive, the path is not.
+            val slash = link.indexOf('/').takeIf { i -> i >= 0 } ?: link.length
+            return listOf(LocationIntentSpec(VIEW, "https://" + link.take(slash).lowercase() + link.drop(slash)))
+        }
         // URLEncoder writes a space as "+", which a geo: query would show literally.
         val query = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
         // A geo: query opens whichever maps app the phone has (Waze among them); the web page is for a phone with none.

@@ -27,6 +27,51 @@ class LocationIntentsTest {
     }
 
     @Test
+    fun the_scheme_may_be_in_capitals_and_is_opened_in_lower_case() {
+        assertEquals("https://zoom.us/j/1", LocationIntents.specs("HTTPS://zoom.us/j/1").single().uri)
+        assertEquals("http://example.com/x", LocationIntents.specs("Http://example.com/x").single().uri)
+    }
+
+    @Test
+    fun angle_brackets_and_quotes_around_a_url_are_not_part_of_it() {
+        assertEquals("https://zoom.us/j/123", LocationIntents.specs("Zoom <https://zoom.us/j/123>").single().uri)
+        assertEquals("https://zoom.us/j/123", LocationIntents.specs("Zoom \"https://zoom.us/j/123\" today").single().uri)
+        assertEquals("https://zoom.us/j/123", LocationIntents.specs("'https://zoom.us/j/123'").single().uri)
+    }
+
+    @Test
+    fun a_meeting_link_without_a_scheme_opens_as_https() {
+        assertEquals("https://meet.google.com/abc-defg-hij", LocationIntents.specs("meet.google.com/abc-defg-hij").single().uri)
+        assertEquals("https://zoom.us/j/123", LocationIntents.specs("zoom.us/j/123").single().uri)
+        assertEquals("https://us06web.zoom.us/j/123?pwd=x", LocationIntents.specs("us06web.zoom.us/j/123?pwd=x").single().uri)
+        assertEquals("https://teams.microsoft.com/l/meetup-join/1", LocationIntents.specs("teams.microsoft.com/l/meetup-join/1").single().uri)
+    }
+
+    @Test
+    fun a_meeting_link_inside_other_text_is_found_whatever_its_case() {
+        assertEquals("https://join.me/room", LocationIntents.specs("join.me/room, +1 555 0100 Access Code: 123").single().uri)
+        assertEquals("https://join.me", LocationIntents.specs("Join.Me and Conf room").single().uri)
+        assertEquals("https://join.me/Room", LocationIntents.specs("Call: JOIN.ME/Room.").single().uri)
+    }
+
+    @Test
+    fun a_meeting_host_inside_a_longer_name_is_not_a_link() {
+        for (text in listOf("Cafe zoom.us.example.com", "bob@zoom.us", "myzoom.us/j/1", "join.menu", "Suite 4.5/Bldg 2", "Dallas/Fort Worth Airport")) {
+            assertEquals(text, true, LocationIntents.specs(text).first().uri.startsWith("geo:"))
+        }
+    }
+
+    @Test
+    fun a_bare_site_name_is_still_searched_for_on_the_map() {
+        assertEquals(true, LocationIntents.specs("Example.com").first().uri.startsWith("geo:"))
+    }
+
+    @Test
+    fun a_full_url_wins_over_a_meeting_host_named_earlier() {
+        assertEquals("https://example.com/room", LocationIntents.specs("Not zoom.us, use https://example.com/room").single().uri)
+    }
+
+    @Test
     fun a_street_address_becomes_a_geo_query_then_a_web_maps_url() {
         assertEquals(
             listOf(
