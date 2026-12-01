@@ -13,8 +13,9 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import me.jhot.swiftcurrent.R
-import me.jhot.swiftcurrent.search.Scopes
+import me.jhot.swiftcurrent.search.Scope
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -33,12 +34,12 @@ private const val FADE_MS = 300
 /** The bang part being shown, for tests: a screen reader is given a word that does not change. */
 internal val ShownHint = SemanticsPropertyKey<String>("ShownHint")
 
-/** "Search", then one bang and what it searches, from [Scopes.all] at [index] (wrapping). */
+/** "Search", then one bang and what it searches, from [scopes] at [index] (wrapping). */
 @Composable
-internal fun ScopeHint(index: Int) {
+internal fun ScopeHint(index: Int, scopes: List<Scope>) {
     val word = stringResource(R.string.search_hint)
-    val scope = Scopes.all[index.mod(Scopes.all.size)]
-    val shown = stringResource(R.string.search_hint_scope, scope.bang, stringResource(labelOf(scope)))
+    val scope = scopes[index.mod(scopes.size)]
+    val shown = stringResource(R.string.search_hint_scope, scope.bang, nameOf(scope))
     Row(
         Modifier.clearAndSetSemantics {
             testTag = "search-hint"
@@ -55,8 +56,8 @@ internal fun ScopeHint(index: Int) {
             label = "search hint",
         ) {
             AppText(
-                stringResource(R.string.search_hint_scope, it.bang, stringResource(labelOf(it))),
-                style = AppType.body, color = Tokens.dimText, maxLines = 1,
+                stringResource(R.string.search_hint_scope, it.bang, nameOf(it)),
+                style = AppType.body, color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }

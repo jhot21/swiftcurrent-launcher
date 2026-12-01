@@ -77,6 +77,7 @@ import me.jhot.swiftcurrent.lock.ScrubTapHandler
 import me.jhot.swiftcurrent.lock.SetupOrigin
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
 import me.jhot.swiftcurrent.search.ContactHiding
+import me.jhot.swiftcurrent.search.Engines
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
@@ -815,7 +816,7 @@ private fun SearchHost(
             compute = Dispatchers.Default,
             onSourceTiming = ::logSourceTiming,
             webRow = { webScope, text ->
-                val engineName = resources.getString(labelOf(webScope))
+                val engineName = webScope.name ?: resources.getString(labelOf(webScope))
                 webSearchRow(webScope, text, { resources.getString(R.string.search_web_row, engineName, it) }) { url ->
                     deps.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
@@ -837,6 +838,7 @@ private fun SearchHost(
         failedIndexes = indexes.filter { it.status == IndexStatus.Failed(hasPrevious = false) }.map { it.index },
         onRetryIndex = { scope.launch { model.retry(it) } },
         engine = engine,
+        scopes = remember(settings) { Engines.scopes(settings) },
         hintCursor = model.hintCursor,
         access = access,
         onClose = onClose,

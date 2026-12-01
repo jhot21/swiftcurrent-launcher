@@ -68,6 +68,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -156,6 +157,8 @@ fun SearchScreen(
     hintCursor: HintCursor = remember { HintCursor() },
     // Milliseconds on a steady clock, for telling a held key from a new press.
     now: () -> Long = SystemClock::uptimeMillis,
+    // Every scope there is, in menu order: the built-in ones and the owner's.
+    scopes: List<Scope> = Scopes.all,
 ) {
     // The field holds its own text, so an edit to it (taking a bang out) is part of the keystroke that caused it and
     // the keyboard is never working from text the screen has since replaced.
@@ -163,7 +166,10 @@ fun SearchScreen(
     // Held as its bang, which is saveable.
     var bang by rememberSaveable { mutableStateOf<String?>(null) }
     val query = field.text.toString()
-    val searchScope = bang?.let(Scopes::byBang)
+    // A saved bang whose engine has since gone names nothing, and the search is unscoped.
+    val searchScope = bang?.let { Scopes.byBang(it, scopes) }
+    // For the callbacks made once, which must see the list as it is now.
+    val known by rememberUpdatedState(scopes)
     fun asks(sourceName: String) = searchScope == null || sourceName in searchScope.sources
     // What the list shows, as plain values. Each answer from the engine is a fresh set of objects, equal
     // or not, so the rows are built from these instead: a row whose model is unchanged is skipped.
@@ -183,6 +189,8 @@ fun SearchScreen(
 
     BackHandler { close() }
     var menuOpen by remember { mutableStateOf(false) }
+    // Where the menu starts, in the window: what is left below it is the most it may take.
+    var barBottom by remember { mutableIntStateOf(0) }
     // Saved, so a rotation shows the same hint rather than moving on as a new opening would.
     var hintIndex by rememberSaveable { mutableIntStateOf(hintCursor.next) }
     LaunchedEffect(hintIndex) { hintCursor.next = hintIndex + 1 }
@@ -237,7 +245,7 @@ fun SearchScreen(
     }
 
     // What is on screen to be answered, read from state so a callback never works from an earlier composition's.
-    fun asking() = Asked(field.text.toString(), bang?.let(Scopes::byBang))
+    fun asking() = Asked(field.text.toString(), bang?.let { Scopes.byBang(it, known) })
 
     // Takes the bang out of [this] and sets its scope.
     fun TextFieldBuffer.take(found: Extracted, onEnter: Boolean) {
@@ -263,7 +271,7 @@ fun SearchScreen(
             if (originalText.toString() != asCharSequence().toString()) {
                 menuOpen = false
                 error = null
-                val found = Scopes.extract(asCharSequence().toString(), onEnter = false)
+                val found = Scopes.extract(asCharSequence().toString(), onEnter = false, known = known)
                 if (found != null) take(found, onEnter = false) else if (length < originalText.length) erased.at = now()
             }
         }
@@ -400,23 +408,24 @@ fun SearchScreen(
                         BoxWithConstraints(
                             Modifier
                                 .testTag("search-bar")
+                                .onGloballyPositioned { barBottom = it.boundsInWindow().bottom.toInt() }
                                 .clip(Tokens.pillShape)
                                 .background(Tokens.card)
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
                         ) {
                             val pillWidth = maxWidth * SCOPE_PILL_SHARE
-                            if (menuOpen) ScopeMenu(onPick = ::choose, onDismiss = { menuOpen = false })
+                            if (menuOpen) ScopeMenu(scopes, barBottom, onPick = ::choose, onDismiss = { menuOpen = false })
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 searchScope?.let {
                                     ScopePill(
-                                        stringResource(labelOf(it)), onClick = { menuOpen = true }, onClear = ::clearScope,
+                                        nameOf(it), onClick = { menuOpen = true }, onClear = ::clearScope,
                                         modifier = Modifier.padding(end = 8.dp).widthIn(max = pillWidth),
                                     )
                                 }
                                 Box(Modifier.weight(1f)) {
                                     if (query.isEmpty()) {
                                         if (searchScope == null) {
-                                            ScopeHint(hintIndex)
+                                            ScopeHint(hintIndex, scopes)
                                         } else {
                                             AppText(stringResource(R.string.search_hint), style = AppType.body, color = Tokens.dimText, maxLines = 1)
                                         }
@@ -434,7 +443,7 @@ fun SearchScreen(
                                         // The keyboard's Search key opens the top result, the one marked with the enter hint.
                                         onKeyboardAction = {
                                             // A bang at the very end counts now. Alone, it only sets the scope: its list has not been seen.
-                                            val found = Scopes.extract(field.text.toString(), onEnter = true)
+                                            val found = Scopes.extract(field.text.toString(), onEnter = true, known = known)
                                             if (found != null) field.edit { take(found, onEnter = true) }
                                             if (found == null || found.text.isNotEmpty()) {
                                                 // The results on hand answer what is on screen, or what was before: then wait for the right ones.
@@ -451,7 +460,7 @@ fun SearchScreen(
                                                 val held = erased.at?.let { last -> at - last < KEY_REPEAT_MS } == true
                                                 val empty = field.text.isEmpty()
                                                 erased.at = at
-                                                val clears = empty && bang != null && !held
+                                                val clears = empty && searchScope != null && !held
                                                 if (clears) clearScope()
                                                 clears
                                             }

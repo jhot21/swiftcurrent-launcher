@@ -1657,6 +1657,18 @@ class LauncherShellTest {
     }
 
     @Test
+    fun an_owners_engine_opens_its_address_and_is_not_recorded() {
+        val github = me.jhot.swiftcurrent.core.CustomEngine("1", "GitHub", "!gh", searchUrl = "https://github.com/search?q=%s")
+        val deps = start(LauncherData(favorites = favorites, settings = me.jhot.swiftcurrent.core.Settings(customEngines = listOf(github))))
+        searchFor(deps, "!gh compose")
+        waitForTag("result-web:!gh")
+        compose.onNodeWithTag("result-web:!gh").performClick()
+        waitForNoTag("search-field")
+        assertEquals("https://github.com/search?q=compose", deps.started.single().dataString)
+        assertEquals(emptyList<String>(), deps.usage.recents())
+    }
+
+    @Test
     fun typing_does_not_call_the_catalog_again() {
         val deps = start()
         compose.waitForIdle()

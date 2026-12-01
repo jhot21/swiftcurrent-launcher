@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -65,6 +67,8 @@ import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.Scope
+import me.jhot.swiftcurrent.search.Scopes
 import me.jhot.swiftcurrent.search.SearchEngine
 import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
@@ -1304,7 +1308,7 @@ class SearchScreenTest {
 
     @Test
     fun every_scope_has_its_own_label() {
-        val labels = me.jhot.swiftcurrent.search.Scopes.all.map(::labelOf)
+        val labels = Scopes.all.map(::labelOf)
         assertEquals(labels.distinct(), labels)
         assertEquals(6, labels.size)
     }
@@ -1485,6 +1489,74 @@ class SearchScreenTest {
         compose.runOnUiThread { choose.action() }
         compose.waitForIdle()
         menu().assertIsDisplayed()
+    }
+
+    private val github = Scope.Web("!gh", "https://github.com/search?q=%s", name = "GitHub")
+
+    private fun custom(vararg scopes: Scope, engine: SearchEngine = webEngine(), restoration: StateRestorationTester? = null, current: () -> List<Scope> = { scopes.toList() }) {
+        val content: @Composable () -> Unit = {
+            SearchScreen(engine, ShortcutAccess.Granted, onClose = { closed++ }, dispatcher = Dispatchers.Unconfined, scopes = current(), now = { time })
+        }
+        if (restoration != null) restoration.setContent(content) else compose.setContent(content)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun an_owners_bang_scopes_and_shows_its_name_everywhere() {
+        custom(github)
+        assertEquals("!gh for GitHub", hinted())
+        longPressField()
+        compose.onNodeWithTag("scope-option-!gh").assertIsDisplayed()
+        compose.onNodeWithText("GitHub").assertIsDisplayed()
+        compose.onNodeWithTag("scope-option-!gh").performClick()
+        pill("GitHub")
+        type("compose")
+        searchKey()
+        compose.waitUntil(5_000) { launched.isNotEmpty() }
+        assertEquals(listOf("https://github.com/search?q=compose"), launched.toList())
+    }
+
+    @Test
+    fun an_engine_gone_while_its_pill_was_saved_restores_unscoped() {
+        val restoration = StateRestorationTester(compose)
+        var present = listOf<Scope>(Scopes.Apps, github)
+        custom(restoration = restoration, current = { present })
+        type("!gh ")
+        pill("GitHub")
+        present = listOf(Scopes.Apps)
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        noPill()
+        // Nothing is left behind for the delete key to swallow.
+        compose.onNodeWithTag("search-hint").assertExists()
+    }
+
+    @Test
+    fun a_bang_that_is_not_in_the_list_stays_as_text() {
+        custom(Scopes.Apps)
+        type("!k pizza")
+        noPill()
+        field().assertTextEquals("!k pizza")
+    }
+
+    private val many = (1..12).map { Scope.Web("!e$it", "https://example.com/$it?q=%s", name = "Engine $it") }
+
+    @Test
+    fun a_long_menu_scrolls_to_its_last_entry() {
+        custom(*many.toTypedArray())
+        longPressField()
+        compose.onNodeWithTag("scope-option-!e12").performScrollTo().assertIsDisplayed().performClick()
+        pill("Engine 12")
+    }
+
+    @Test
+    fun a_long_engine_name_takes_one_line_in_the_menu() {
+        val long = Scope.Web("!l", "https://example.com/?q=%s", name = "An engine with a very long name that will not fit on one line")
+        custom(github, long)
+        longPressField()
+        val short = compose.onNodeWithTag("scope-option-!gh").getBoundsInRoot()
+        val cut = compose.onNodeWithTag("scope-option-!l").getBoundsInRoot()
+        assertEquals((short.bottom - short.top).value, (cut.bottom - cut.top).value, 0.5f)
     }
 
     @Test
