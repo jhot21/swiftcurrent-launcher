@@ -28,8 +28,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,10 +75,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -146,10 +147,12 @@ fun SearchScreen(
     // Shared between openings so each starts on the next hint.
     hintCursor: HintCursor = remember { HintCursor() },
 ) {
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    // The field holds its own text, so an edit to it (taking a bang out) is part of the keystroke that caused it and
+    // the keyboard is never working from text the screen has since replaced.
+    val field = rememberTextFieldState()
     // Held as its bang, which is saveable.
     var bang by rememberSaveable { mutableStateOf<String?>(null) }
-    val query = field.text
+    val query = field.text.toString()
     val searchScope = bang?.let(Scopes::byBang)
     fun asks(sourceName: String) = searchScope == null || sourceName in searchScope.sources
     // What the list shows, as plain values. Each answer from the engine is a fresh set of objects, equal
@@ -224,11 +227,12 @@ fun SearchScreen(
     }
 
     // What is on screen to be answered, read from state so a callback never works from an earlier composition's.
-    fun asking() = Asked(field.text, bang?.let(Scopes::byBang))
+    fun asking() = Asked(field.text.toString(), bang?.let(Scopes::byBang))
 
-    fun apply(found: Extracted) {
+    // Takes the bang out of [this] and sets its scope.
+    fun TextFieldBuffer.take(found: Extracted, onEnter: Boolean) {
+        takeOut(found, onEnter)
         bang = found.scope.bang
-        field = TextFieldValue(found.text, TextRange(found.cursor))
         error = null
     }
 
@@ -236,6 +240,18 @@ fun SearchScreen(
         bang = chosen.bang
         menuOpen = false
         error = null
+    }
+
+    // Runs inside each edit the keyboard makes. A cursor move is not typing: a bang already in the text is left
+    // alone by it.
+    val onTyped = remember {
+        InputTransformation {
+            if (originalText.toString() != asCharSequence().toString()) {
+                menuOpen = false
+                error = null
+                Scopes.extract(asCharSequence().toString(), onEnter = false)?.let { take(it, onEnter = false) }
+            }
+        }
     }
 
     // With text or a scope there, a long press belongs to the field: it selects and pastes.
@@ -390,20 +406,9 @@ fun SearchScreen(
                                         }
                                     }
                                     BasicTextField(
-                                        value = field,
-                                        onValueChange = { next ->
-                                            // A cursor move is not typing: a bang already in the text is left alone by it.
-                                            val typed = next.text != field.text
-                                            if (typed) menuOpen = false
-                                            val found = if (typed) Scopes.extract(next.text, onEnter = false) else null
-                                            if (found != null) {
-                                                apply(found)
-                                            } else {
-                                                field = next
-                                                if (typed) error = null
-                                            }
-                                        },
-                                        singleLine = true,
+                                        state = field,
+                                        inputTransformation = onTyped,
+                                        lineLimits = TextFieldLineLimits.SingleLine,
                                         textStyle = AppType.body.copy(color = Tokens.text),
                                         cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
                                         // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
@@ -411,16 +416,16 @@ fun SearchScreen(
                                         // field also says it takes an address.
                                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
                                         // The keyboard's Search key opens the top result, the one marked with the enter hint.
-                                        keyboardActions = KeyboardActions(onSearch = {
+                                        onKeyboardAction = {
                                             // A bang at the very end counts now. Alone, it only sets the scope: its list has not been seen.
-                                            val found = Scopes.extract(field.text, onEnter = true)
-                                            if (found != null) apply(found)
+                                            val found = Scopes.extract(field.text.toString(), onEnter = true)
+                                            if (found != null) field.edit { take(found, onEnter = true) }
                                             if (found == null || found.text.isNotEmpty()) {
                                                 // The results on hand answer what is on screen, or what was before: then wait for the right ones.
                                                 val wanted = asking()
                                                 if (latest.answered == wanted) latest.list.firstOrNull()?.let { run(it, it.primary) } else latest.pendingEnter = wanted
                                             }
-                                        }),
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .focusRequester(focus)
@@ -590,6 +595,17 @@ private data class RowModel(
             hasMenu = r.kind == Kind.App,
             quoted = r.quoted,
         )
+    }
+}
+
+/** Removes [found]'s bangs, and the outer spaces its text does without; the cursor stays by the same letters. */
+private fun TextFieldBuffer.takeOut(found: Extracted, onEnter: Boolean) {
+    found.bangs.asReversed().forEach { replace(it.first, it.last + 1, "") }
+    val leading = length - asCharSequence().trimStart().length
+    if (leading > 0) replace(0, leading, "")
+    if (onEnter) {
+        val kept = asCharSequence().trimEnd().length
+        if (kept < length) replace(kept, length, "")
     }
 }
 

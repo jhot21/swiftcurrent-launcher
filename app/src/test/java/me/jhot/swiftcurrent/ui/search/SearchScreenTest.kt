@@ -1346,6 +1346,49 @@ class SearchScreenTest {
         assertTrue("the closing quote has room: $tail", (tail.right - tail.left).value > 0f && tail.right <= row.right)
     }
 
+    /**
+     * Types as a keyboard does, through its connection to the field, each piece before the screen has had a
+     * chance to redraw after the last: what fast typing amounts to.
+     */
+    private fun keyboardTypes(vararg pieces: String) {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            fun find(view: View): View? = if (view.onCheckIsTextEditor()) view else
+                (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
+            val connection = find(compose.activity.window.decorView)!!.onCreateInputConnection(EditorInfo())!!
+            pieces.forEach { connection.commitText(it, 1) }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun keys_typed_straight_after_a_bang_are_all_kept_in_order() {
+        show(scopedEngine())
+        // The first letter beats the redraw; the rest follow it.
+        keyboardTypes("!", "c", " ", "a")
+        keyboardTypes("l", "e", "x")
+        pill("Contacts")
+        field().assertTextEquals("alex")
+    }
+
+    @Test
+    fun a_bang_in_the_middle_leaves_the_cursor_where_it_was() {
+        show(scopedEngine())
+        keyboardTypes("x", " ", "!", "c", " ", "y")
+        keyboardTypes("z")
+        field().assertTextEquals("x yz")
+    }
+
+    @Test
+    fun a_blank_web_search_launches_nothing_on_the_search_key() {
+        show(SearchEngine(emptyList(), recents = { listOf("contact:1") }, webRow = { _, _ -> error("no row for blank text") }))
+        type("!k ")
+        type("   ")
+        searchKey()
+        assertTrue(launched.isEmpty())
+        assertEquals(0, closed)
+    }
+
     @Test
     fun the_search_key_runs_a_trailing_web_bang() {
         show(webEngine(named("Apps", alexApp)))

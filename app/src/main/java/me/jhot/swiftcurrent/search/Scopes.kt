@@ -37,8 +37,11 @@ sealed interface Scope {
     }
 }
 
-/** A scope found in the field, and the field without it. */
-data class Extracted(val scope: Scope, val text: String, val cursor: Int)
+/**
+ * A scope found in the field. [bangs] are the stretches of the field to take out (each bang and the space after
+ * it), and [text] is what is left once they and the outer spaces are gone.
+ */
+data class Extracted(val scope: Scope, val text: String, val bangs: List<IntRange>)
 
 object Scopes {
     val Apps = Scope.Local("!a", setOf("Apps"), setOf(Kind.App))
@@ -67,7 +70,7 @@ object Scopes {
     fun extract(text: String, onEnter: Boolean, known: List<Scope> = all): Extracted? {
         val kept = StringBuilder()
         var scope: Scope? = null
-        var cursor = 0
+        val bangs = mutableListOf<IntRange>()
         var start = 0
         while (start <= text.length) {
             val space = text.indexOf(' ', start)
@@ -76,7 +79,7 @@ object Scopes {
             val found = known.firstOrNull { s -> word.equals(s.bang, true) || s.aliases.any { word.equals(it, true) } }
             if (found != null && (space >= 0 || onEnter)) {
                 scope = found
-                cursor = kept.length
+                bangs += start until if (space >= 0) end + 1 else end
             } else {
                 kept.append(word)
                 if (space >= 0) kept.append(' ')
@@ -85,6 +88,6 @@ object Scopes {
         }
         if (scope == null) return null
         val rest = kept.toString().trimStart().let { if (onEnter) it.trimEnd() else it }
-        return Extracted(scope, rest, cursor.coerceAtMost(rest.length))
+        return Extracted(scope, rest, bangs)
     }
 }
