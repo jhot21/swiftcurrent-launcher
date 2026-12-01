@@ -9,6 +9,9 @@ object Tokens {
     val surface = Color(0xFF121212)
     val sheet = Color(0xFF161616)
     val card = Color(0xFF2C2C2C)
+
+    /** A chip on [card]. The same value as [popupRule] on purpose: no lighter surface exists, and a chip is not a rule. */
+    val chip = Color(0xFF3A3A3A)
     val text = Color(0xFFF2F2F2)
     val dimText = Color(0xFF9A9A9A)
     val dot = Color(0xFFC9C9C9)

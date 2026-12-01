@@ -9,15 +9,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -28,15 +32,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import me.jhot.swiftcurrent.R
@@ -920,6 +928,167 @@ class SearchScreenTest {
         show(engineOf(app, shortcut("Bedtime")), showCursor = false, loading = listOf(SearchIndex.Contacts))
         type("bed")
         compose.onRoot().captureRoboImage("src/test/snapshots/search_results_loading.png")
+    }
+
+    // Named as the real sources are, since a scope picks its sources by name.
+    private fun named(sourceName: String, vararg results: SearchResult, gate: CompletableDeferred<Unit>? = null) = object : SearchSource {
+        override val name = sourceName
+        override suspend fun search(query: String): List<SearchResult> {
+            gate?.await()
+            return results.filter { it.label.contains(query, ignoreCase = true) }
+        }
+
+        override suspend fun resolve(ids: Set<String>) = results.filter { it.id in ids }
+    }
+
+    private val alexApp = SearchResult("app:alex", "Alex App", "Apps", Kind.App, null, action("Open", "app:alex"))
+
+    private fun scopedEngine(recents: List<String> = emptyList()) =
+        SearchEngine(listOf(named("Apps", alexApp), named("Contacts", contact)), recents = { recents })
+
+    private fun field() = compose.onNodeWithTag("search-field")
+
+    private fun pill(label: String) =
+        compose.onNodeWithTag("scope-pill").assertContentDescriptionEquals("Searching $label. Double-tap to change")
+
+    private fun noPill() = compose.onNodeWithTag("scope-pill").assertDoesNotExist()
+
+    private fun searchKey() {
+        field().performImeAction()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun an_unscoped_search_shows_no_pill() {
+        show(scopedEngine())
+        type("alex")
+        noPill()
+    }
+
+    @Test
+    fun typing_a_bang_shows_the_pill_and_removes_it_from_the_field() {
+        show(scopedEngine())
+        type("!c alex")
+        pill("Contacts")
+        field().assertTextEquals("alex")
+        compose.onNodeWithTag("result-contact:1").assertIsDisplayed()
+        compose.onNodeWithTag("result-app:alex").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_trailing_bang_scopes_on_the_search_key_and_opens_the_top_result() {
+        show(scopedEngine())
+        type("alex !c")
+        noPill()
+        searchKey()
+        compose.waitUntil(5_000) { launched.isNotEmpty() }
+        assertEquals(listOf("contact:1"), launched.toList())
+        assertEquals(listOf("contact:1|alex|closed=0"), picked.toList())
+    }
+
+    @Test
+    fun the_search_key_waits_for_the_new_scopes_answer() {
+        val gate = CompletableDeferred<Unit>()
+        show(SearchEngine(listOf(named("Apps", alexApp), named("Contacts", contact, gate = gate))))
+        type("alex !c")
+        searchKey()
+        assertTrue("nothing out of scope is opened", launched.isEmpty())
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { launched.isNotEmpty() }
+        assertEquals(listOf("contact:1"), launched.toList())
+    }
+
+    @Test
+    fun a_bang_alone_then_search_launches_nothing() {
+        show(scopedEngine(recents = listOf("contact:1")))
+        type("!c")
+        searchKey()
+        pill("Contacts")
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("result-contact:1").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(launched.isEmpty())
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun search_on_an_empty_scoped_field_opens_the_marked_recent() {
+        show(scopedEngine(recents = listOf("app:alex", "contact:1")))
+        type("!c ")
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("result-app:alex").fetchSemanticsNodes().isEmpty() }
+        searchKey()
+        compose.waitUntil(5_000) { launched.isNotEmpty() }
+        assertEquals(listOf("contact:1"), launched.toList())
+    }
+
+    @Test
+    fun the_clear_button_removes_the_scope() {
+        show(scopedEngine())
+        type("!c alex")
+        compose.onNodeWithTag("scope-clear").performClick()
+        compose.waitForIdle()
+        noPill()
+        field().assertTextEquals("alex")
+        compose.onNodeWithTag("result-app:alex").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backspace_removes_the_scope_only_from_an_empty_field() {
+        show(scopedEngine())
+        type("!c ")
+        type("al")
+        field().performKeyInput { pressKey(Key.Backspace) }
+        compose.waitForIdle()
+        pill("Contacts")
+        field().performTextClearance()
+        field().performKeyInput { pressKey(Key.Backspace) }
+        compose.waitForIdle()
+        noPill()
+    }
+
+    @Test
+    fun a_second_bang_replaces_the_scope() {
+        show(scopedEngine())
+        type("!c alex")
+        field().performTextReplacement("alex !a ")
+        compose.waitForIdle()
+        pill("Apps")
+        compose.onNodeWithTag("result-app:alex").assertIsDisplayed()
+        compose.onNodeWithTag("result-contact:1").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_scope_survives_recreation() {
+        val engine = scopedEngine()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { SearchScreen(engine, ShortcutAccess.Granted, onClose = {}, dispatcher = Dispatchers.Unconfined) }
+        type("!c alex")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        pill("Contacts")
+        field().assertTextEquals("alex")
+    }
+
+    @Test
+    fun notes_mention_only_what_the_scope_asks() {
+        show(
+            scopedEngine(), access = ShortcutAccess.NotDefaultHome, contactsDenied = true,
+            loading = listOf(SearchIndex.Contacts), failed = listOf(SearchIndex.Events),
+        )
+        type("!a alex")
+        compose.onNodeWithTag("search-loading").assertDoesNotExist()
+        compose.onNodeWithText("Couldn\u2019t load events. Tap to retry").assertDoesNotExist()
+        compose.onNodeWithTag("contacts-prompt").assertDoesNotExist()
+        compose.onNodeWithTag("shortcuts-banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun talkback_can_read_and_clear_the_scope() {
+        show(scopedEngine())
+        type("!c ")
+        pill("Contacts")
+        compose.onNodeWithTag("scope-clear").assertContentDescriptionEquals("Clear search scope").assertHasClickAction().performClick()
+        compose.waitForIdle()
+        noPill()
     }
 
     @Test

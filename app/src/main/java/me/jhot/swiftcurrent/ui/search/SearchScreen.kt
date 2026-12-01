@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +50,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -65,8 +71,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -77,8 +85,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.search.Action
+import me.jhot.swiftcurrent.search.Extracted
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.Scope
+import me.jhot.swiftcurrent.search.Scopes
 import me.jhot.swiftcurrent.search.SearchEngine
 import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
@@ -93,6 +104,9 @@ import me.jhot.swiftcurrent.ui.design.gearGlyph
 import me.jhot.swiftcurrent.ui.design.swipeRight
 
 private val CloseDragThreshold = 96.dp
+
+/** The most of the search bar the scope pill may take; a longer name ends in an ellipsis. */
+private const val SCOPE_PILL_SHARE = 0.4f
 
 /**
  * Search over [engine]. Results arrive in the engine's rank order (apps, shortcuts, contacts).
@@ -128,7 +142,12 @@ fun SearchScreen(
     failedIndexes: List<SearchIndex> = emptyList(),
     onRetryIndex: (SearchIndex) -> Unit = {},
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    // Held as its bang, which is saveable.
+    var bang by rememberSaveable { mutableStateOf<String?>(null) }
+    val query = field.text
+    val searchScope = bang?.let(Scopes::byBang)
+    fun asks(sourceName: String) = searchScope == null || sourceName in searchScope.sources
     // What the list shows, as plain values. Each answer from the engine is a fresh set of objects, equal
     // or not, so the rows are built from these instead: a row whose model is unchanged is skipped.
     var rows by remember { mutableStateOf(emptyList<RowModel>()) }
@@ -164,11 +183,12 @@ fun SearchScreen(
         }
     }
     // A new keystroke restarts this effect, which cancels the previous collection.
-    LaunchedEffect(query, hides) {
+    LaunchedEffect(query, searchScope, hides) {
+        val asked = Asked(query, searchScope)
         try {
-            engine.results(query).collect { found ->
+            engine.results(query, searchScope).collect { found ->
                 latest.list = found
-                latest.forQuery = query
+                latest.answered = asked
                 latest.version++
                 val next = found.mapIndexed { index, r -> RowModel.of(r, opensOnEnter = index == 0) }
                 // An answer that looks the same as the last one (a source answering again, a keystroke that
@@ -179,7 +199,7 @@ fun SearchScreen(
             throw e
         } catch (e: Exception) {
             latest.list = emptyList()
-            latest.forQuery = query
+            latest.answered = asked
             latest.version++
             rows = emptyList()
         }
@@ -191,6 +211,20 @@ fun SearchScreen(
 
     fun fail(message: String) {
         error = message
+    }
+
+    // What is on screen to be answered, read from state so a callback never works from an earlier composition's.
+    fun asking() = Asked(field.text, bang?.let(Scopes::byBang))
+
+    fun apply(found: Extracted) {
+        bang = found.scope.bang
+        field = TextFieldValue(found.text, TextRange(found.cursor))
+        error = null
+    }
+
+    fun clearScope() {
+        bang = null
+        error = null
     }
 
     // [owner] is the result whose row the action came from: for a shortcut folded onto a contact, the contact.
@@ -225,10 +259,10 @@ fun SearchScreen(
     val runNow by rememberUpdatedState<(SearchResult, Action) -> Unit>({ r, a -> run(r, a) })
     val onPrimary = remember { { id: String -> latest.list.firstOrNull { it.id == id }?.let { runNow(it, it.primary) }; Unit } }
     LaunchedEffect(latest.version) {
-        if (latest.forQuery == query) {
+        if (latest.answered == asking()) {
             val pending = latest.pendingEnter
             latest.pendingEnter = null
-            if (pending == query) latest.list.firstOrNull()?.let { runNow(it, it.primary) }
+            if (pending == asking()) latest.list.firstOrNull()?.let { runNow(it, it.primary) }
         }
     }
     val menuNow by rememberUpdatedState(onResultMenu)
@@ -301,36 +335,68 @@ fun SearchScreen(
                     },
             ) {
                 Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
+                    BoxWithConstraints(
                         Modifier
                             .weight(1f)
                             .clip(Tokens.pillShape)
                             .background(Tokens.card)
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                     ) {
-                        if (query.isEmpty()) {
-                            AppText(stringResource(R.string.search_hint), style = AppType.body, color = Tokens.dimText)
+                        val pillWidth = maxWidth * SCOPE_PILL_SHARE
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            searchScope?.let {
+                                ScopePill(
+                                    stringResource(labelOf(it)), onClick = {}, onClear = ::clearScope,
+                                    modifier = Modifier.padding(end = 8.dp).widthIn(max = pillWidth),
+                                )
+                            }
+                            Box(Modifier.weight(1f)) {
+                                if (query.isEmpty()) {
+                                    AppText(stringResource(R.string.search_hint), style = AppType.body, color = Tokens.dimText)
+                                }
+                                BasicTextField(
+                                    value = field,
+                                    onValueChange = { next ->
+                                        // A cursor move is not typing: a bang already in the text is left alone by it.
+                                        val typed = next.text != field.text
+                                        val found = if (typed) Scopes.extract(next.text, onEnter = false) else null
+                                        if (found != null) {
+                                            apply(found)
+                                        } else {
+                                            field = next
+                                            if (typed) error = null
+                                        }
+                                    },
+                                    singleLine = true,
+                                    textStyle = AppType.body.copy(color = Tokens.text),
+                                    cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
+                                    // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
+                                    // word would open a different top result. Gboard ignores the autocorrect flag by itself, so the
+                                    // field also says it takes an address.
+                                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+                                    // The keyboard's Search key opens the top result, the one marked with the enter hint.
+                                    keyboardActions = KeyboardActions(onSearch = {
+                                        // A bang at the very end counts now. Alone, it only sets the scope: its list has not been seen.
+                                        val found = Scopes.extract(field.text, onEnter = true)
+                                        if (found != null) apply(found)
+                                        if (found == null || found.text.isNotEmpty()) {
+                                            // The results on hand answer what is on screen, or what was before: then wait for the right ones.
+                                            val wanted = asking()
+                                            if (latest.answered == wanted) latest.list.firstOrNull()?.let { run(it, it.primary) } else latest.pendingEnter = wanted
+                                        }
+                                    }),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focus)
+                                        .onPreviewKeyEvent {
+                                            val clears = it.key == Key.Backspace && it.type == KeyEventType.KeyDown && field.text.isEmpty() && bang != null
+                                            if (clears) clearScope()
+                                            clears
+                                        }
+                                        .testTag("search-field"),
+                                )
+                            }
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = {
-                                query = it
-                                error = null
-                            },
-                            singleLine = true,
-                            textStyle = AppType.body.copy(color = Tokens.text),
-                            cursorBrush = SolidColor(if (showCursor) Tokens.text else Color.Transparent),
-                            // No autocorrect: a keyboard applies it as Search is pressed, and a name turned into another
-                            // word would open a different top result. Gboard ignores the autocorrect flag by itself, so the
-                            // field also says it takes an address.
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                            // The keyboard's Search key opens the top result, the one marked with the enter hint.
-                            keyboardActions = KeyboardActions(onSearch = {
-                                // The results on hand answer the query on screen, or they are the last query's: then wait for the right ones.
-                                if (latest.forQuery == query) latest.list.firstOrNull()?.let { run(it, it.primary) } else latest.pendingEnter = query
-                            }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("search-field"),
-                        )
                     }
                     if (onSettings != null) SettingsButton(onSettings)
                 }
@@ -340,13 +406,13 @@ fun SearchScreen(
                         modifier = Modifier.padding(start = 20.dp, top = 8.dp).testTag("search-error"),
                     )
                 }
-                if (access == ShortcutAccess.NotDefaultHome) {
+                if (access == ShortcutAccess.NotDefaultHome && asks(SearchIndex.Shortcuts.name)) {
                     AppText(
                         stringResource(R.string.search_shortcuts_banner), style = AppType.caption, color = Tokens.dimText,
                         modifier = Modifier.padding(start = 20.dp, top = 8.dp).testTag("shortcuts-banner"),
                     )
                 }
-                if (contactsDenied) {
+                if (contactsDenied && asks(SearchIndex.Contacts.name)) {
                     Row(Modifier.padding(start = 20.dp, top = 8.dp).testTag("contacts-prompt"), verticalAlignment = Alignment.CenterVertically) {
                         AppText(stringResource(R.string.search_contacts_prompt), style = AppType.caption, color = Tokens.dimText)
                         AppText(
@@ -363,8 +429,10 @@ fun SearchScreen(
                 items(rows, key = { it.id }) { row -> ResultRow(row, onPrimary, onAction, onHold.takeIf { holdNow != null }, onMenu.takeIf { menuNow != null }) }
                 // Below the results, so nothing above it moves when it goes.
                 if (query.isNotBlank()) {
-                    if (loadingIndexes.isNotEmpty()) item(key = "index-loading") { LoadingNote(loadingIndexes) }
-                    items(failedIndexes, key = { "index-failed-$it" }) { index -> FailedNote(index) { onRetryIndex(index) } }
+                    // An index is named as its source is.
+                    val loading = loadingIndexes.filter { asks(it.name) }
+                    if (loading.isNotEmpty()) item(key = "index-loading") { LoadingNote(loading) }
+                    items(failedIndexes.filter { asks(it.name) }, key = { "index-failed-$it" }) { index -> FailedNote(index) { onRetryIndex(index) } }
                 }
             }
         }
@@ -419,13 +487,16 @@ private fun FailedNote(index: SearchIndex, onRetry: () -> Unit) {
     )
 }
 
-/** The engine's latest answer, kept to run results from, and which query it answered. */
+/** One question to the engine: the same text under another scope is another question. */
+private data class Asked(val text: String, val scope: Scope?)
+
+/** The engine's latest answer, kept to run results from, and which question it answered. */
 private class LatestResults {
     var list: List<SearchResult> = emptyList()
-    var forQuery: String = ""
+    var answered = Asked("", null)
 
-    /** The query the owner pressed the keyboard's Search key for before its answer had arrived. */
-    var pendingEnter: String? = null
+    /** What the owner pressed the keyboard's Search key for before its answer had arrived. */
+    var pendingEnter: Asked? = null
 
     /** Bumped on every answer, so something can wait for the next one. */
     var version by mutableIntStateOf(0)
