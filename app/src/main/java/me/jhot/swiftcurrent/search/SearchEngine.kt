@@ -77,15 +77,19 @@ open class SearchEngine(
      * changes while the owner types never reorders a list already shown.
      *
      * Nothing typed gives the owner's recent picks instead (see [recentRows]), as one list.
+     *
+     * A [scope] asks only its sources and keeps only its kinds of row.
      */
-    open fun results(query: String): Flow<List<SearchResult>> = channelFlow {
+    open fun results(query: String, scope: Scope? = null): Flow<List<SearchResult>> = channelFlow {
+        fun kept(r: SearchResult) = scope == null || r.kind in scope.kinds
         if (query.isEmpty()) {
             val ids = recents()
             val rows = if (ids.isEmpty()) emptyList() else recentsLock.withLock { resolvedRecents ?: recentRows(ids).also { resolvedRecents = it } }
             // The rows are kept for this engine's life, so a way hidden meanwhile is dropped when they are sent.
             val hiding = hidden()
             // A recents row for one way to reach a contact is known by the contact it belongs to and its own id.
-            send(rows.filterNot { r -> r.ownerId != null && ContactHiding.key(r.ownerId, r.id) in hiding })
+            // Cut to length last, so neither a hidden way nor a row outside the scope uses up a place.
+            send(rows.filter { r -> kept(r) && (r.ownerId == null || ContactHiding.key(r.ownerId, r.id) !in hiding) }.take(RECENTS_SHOWN))
             return@channelFlow
         }
         if (query.isBlank()) {
@@ -97,7 +101,8 @@ open class SearchEngine(
         // Children only send their answer here; the list is accumulated in this body alone,
         // so no state is shared between coroutines whatever dispatcher the caller collects on.
         val answers = Channel<Pair<SearchSource, List<SearchResult>?>>(Channel.UNLIMITED)
-        for (source in sources) {
+        val asked = sources.filter { scope == null || it.name in scope.sources }
+        for (source in asked) {
             launch {
                 val started = System.nanoTime()
                 val found = withTimeoutOrNull(timeoutMs) { answerOrNull { source.search(query) } }
@@ -106,9 +111,9 @@ open class SearchEngine(
             }
         }
         val merged = mutableListOf<SearchResult>()
-        val gating = sources.count { it.gatesFirstPaint }
+        val gating = asked.count { it.gatesFirstPaint }
         // By name, which is what a result carries of its source.
-        val neverOnTop = sources.filterNot { it.gatesFirstPaint }.mapTo(HashSet()) { it.name }
+        val neverOnTop = asked.filterNot { it.gatesFirstPaint }.mapTo(HashSet()) { it.name }
         var received = 0
         var gatingReceived = 0
         fun absorb(answer: Pair<SearchSource, List<SearchResult>?>) {
@@ -125,11 +130,15 @@ open class SearchEngine(
             val now = clock()
             val locked = firstShownAt?.let { now - it >= topLockMs } == true
             var ordered = Ranking.order(query, ContactFolding.mark(merged.toList()), ranking)
+            // Rows the scope drops go last until then, so the top, and the fold onto it, is a row that stays.
+            if (scope != null) ordered = ordered.sortedByDescending(::kept)
             // The locked row, else the best row of a source allowed on top. Moved before folding, so that it is
             // the row shortcuts fold onto.
             val keep = ordered.firstOrNull { locked && it.id == topId } ?: ordered.firstOrNull { it.sourceName !in neverOnTop }
             if (keep != null && keep !== ordered.first()) ordered = listOf(keep) + ordered.filter { it !== keep }
-            val list = ContactHiding.apply(ContactFolding.foldIntoTop(fewEvents(ordered), defaults), hidden())
+            // The cap keeps a calendar from crowding out other rows; a search of events alone has none to crowd.
+            val capped = if (scope?.kinds == setOf(Kind.Event)) ordered else fewEvents(ordered)
+            val list = ContactHiding.apply(ContactFolding.foldIntoTop(capped, defaults), hidden()).filter(::kept)
             if (list.isNotEmpty()) {
                 if (firstShownAt == null) firstShownAt = now
                 // A row of a source that may not hold the top is not worth keeping there.
@@ -140,23 +149,23 @@ open class SearchEngine(
 
         // Nothing yet means nothing to show, so the previous list stays rather than flashing empty.
         // Every source waited for having found nothing is an answer too: it must clear the previous query's list.
-        fun worthShowing() = merged.isNotEmpty() || received == sources.size || (gating > 0 && gatingReceived == gating)
+        fun worthShowing() = merged.any(::kept) || received == asked.size || (gating > 0 && gatingReceived == gating)
 
         // Hold the first paint, unless the settle time is zero.
         if (settleMs > 0) {
             withTimeoutOrNull(settleMs) { while (gatingReceived < gating) absorb(answers.receive()) }
             if (worthShowing()) show()
         }
-        while (received < sources.size) {
+        while (received < asked.size) {
             absorb(answers.receive())
             if (worthShowing()) show()
         }
     }.let { flow -> if (compute == null) flow else flow.flowOn(compute) }
 
     /**
-     * The rows for [ids], newest first: every source asked at once, and whatever has answered after
+     * Every row found for [ids], newest first, not yet cut to length: every source asked at once, and whatever has answered after
      * [recentsSettleMs] is the list. A later answer is dropped rather than added, so the list never grows or
-     * reorders once shown, and ids that resolved nowhere let older ones fill the [RECENTS_SHOWN] rows. Not ranked
+     * reorders once shown, and ids that resolved nowhere let older ones fill the [RECENTS_SHOWN] rows shown. Not ranked
      * and not folded: the order is the order they were picked in, and every row is a plain tap target.
      *
      * The sources run as children of [this] so that one stuck in an uninterruptible call delays only the end of
@@ -190,8 +199,7 @@ open class SearchEngine(
         val byId = HashMap<String, SearchResult>()
         bySource.forEach { found -> found?.forEach { byId.putIfAbsent(it.id, it) } }
         val owners = recentOwners()
-        return wanted.asSequence().mapNotNull { byId[it] }.take(RECENTS_SHOWN)
-            .map { it.copy(secondary = emptyList(), ownerId = it.ownerId ?: owners[it.id]) }.toList()
+        return wanted.mapNotNull { byId[it] }.map { it.copy(secondary = emptyList(), ownerId = it.ownerId ?: owners[it.id]) }
     }
 
     /** The first [EVENTS_SHOWN] events as ranked, so a calendar cannot fill the list; other rows are untouched. */

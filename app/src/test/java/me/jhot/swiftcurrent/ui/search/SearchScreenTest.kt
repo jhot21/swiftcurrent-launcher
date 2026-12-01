@@ -933,7 +933,7 @@ class SearchScreenTest {
 // An engine whose flow throws on collect, to prove the screen survives a broken engine.
 private open class SearchEngineFailing {
     val engine = object : SearchEngine(emptyList()) {
-        override fun results(query: String) = kotlinx.coroutines.flow.flow<List<SearchResult>> {
+        override fun results(query: String, scope: me.jhot.swiftcurrent.search.Scope?) = kotlinx.coroutines.flow.flow<List<SearchResult>> {
             if (query.isNotEmpty()) throw IllegalStateException("engine broke")
             emit(emptyList())
         }

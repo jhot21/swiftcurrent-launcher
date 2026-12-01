@@ -84,6 +84,36 @@ private class ContactWithShortcut : SearchSource {
     }
 }
 
+/** Answers [rows] for any query and resolves its own ids, counting both. */
+private class Rows(override val name: String, private val rows: List<SearchResult>, private val delayMs: Long = 0) : SearchSource {
+    var searches = 0
+    var resolves = 0
+    override suspend fun search(query: String): List<SearchResult> {
+        searches++
+        delay(delayMs)
+        return rows
+    }
+
+    override suspend fun resolve(ids: Set<String>): List<SearchResult> {
+        resolves++
+        return rows.filter { it.id in ids }
+    }
+}
+
+private fun row(id: String, label: String, source: String, kind: Kind) =
+    SearchResult(id, label, source, kind, null, Action(label, null) { LaunchOutcome.Launched })
+
+private fun alex(delayMs: Long = 0) = Rows("Contacts", listOf(row("contact:1", "Alex Example", "Contacts", Kind.Contact)), delayMs)
+
+/** One shortcut named after the contact, so it can fold, and one that is not. */
+private fun shortcutsForAlex() = Rows(
+    "Shortcuts",
+    listOf(
+        row("shortcut:k", "Messages: Alex Example", "Shortcuts", Kind.Shortcut).copy(appLabel = "Messages", entryLabel = "Alex Example"),
+        row("shortcut:other", "Alex timer", "Shortcuts", Kind.Shortcut),
+    ),
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchEngineTest {
     @Test
@@ -562,5 +592,83 @@ class SearchEngineTest {
         val engine = SearchEngine(listOf(source), recents = { listOf("r1") })
         assertEquals(listOf(emptyList<SearchResult>()), engine.results("  ").toList())
         assertEquals(0, source.resolves)
+    }
+
+    @Test
+    fun a_scope_asks_only_its_sources() = runTest {
+        val apps = Rows("Apps", listOf(row("app:a", "Alex app", "Apps", Kind.App)))
+        val contacts = alex()
+        SearchEngine(listOf(apps, contacts)).results("alex", Scopes.Apps).toList()
+        assertEquals(1, apps.searches)
+        assertEquals(0, contacts.searches)
+    }
+
+    @Test
+    fun a_scope_does_not_wait_for_sources_it_never_asks() = runTest {
+        val apps = Rows("Apps", listOf(row("app:a", "Alex app", "Apps", Kind.App)), delayMs = 10)
+        val engine = SearchEngine(listOf(apps, alex()), settleMs = 100)
+        engine.results("alex", Scopes.Apps).first()
+        assertEquals(10L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun the_contacts_scope_folds_shortcut_buttons_and_drops_shortcut_rows() = runTest {
+        val out = SearchEngine(listOf(alex(), shortcutsForAlex())).results("alex", Scopes.Contacts).toList().last()
+        assertEquals(listOf("contact:1"), out.map { it.id })
+        assertEquals(listOf("Messages"), out.single().secondary.map { it.label })
+    }
+
+    @Test
+    fun a_shortcut_ranked_above_the_contact_does_not_cost_the_contact_its_buttons() = runTest {
+        // A learned pick sorts before kind, so a shortcut picked before ranks above the contact.
+        val options = { RankingOptions(learned = { id, _ -> if (id == "shortcut:other") 5.0 else 0.0 }) }
+        val out = SearchEngine(listOf(alex(), shortcutsForAlex()), options = options).results("alex", Scopes.Contacts).toList().last()
+        assertEquals(listOf("contact:1"), out.map { it.id })
+        assertEquals(listOf("Messages"), out.single().secondary.map { it.label })
+    }
+
+    @Test
+    fun a_scope_shows_no_empty_list_while_only_dropped_rows_have_arrived() = runTest {
+        val out = SearchEngine(listOf(alex(delayMs = 300), shortcutsForAlex()), settleMs = 100).results("alex", Scopes.Contacts).toList()
+        assertTrue(out.toString(), out.all { it.isNotEmpty() })
+        assertEquals(listOf("contact:1"), out.last().map { it.id })
+    }
+
+    @Test
+    fun a_scoped_empty_query_gives_recents_of_that_kind() = runTest {
+        val appRows = (1..8).map { row("app:$it", "App $it", "Apps", Kind.App) }
+        val contactRows = (1..2).map { row("contact:$it", "Person $it", "Contacts", Kind.Contact) }
+        val ids = appRows.map { it.id } + contactRows.map { it.id }
+        val engine = SearchEngine(listOf(Rows("Apps", appRows), Rows("Contacts", contactRows)), recents = { ids })
+        assertEquals(listOf("contact:1", "contact:2"), engine.results("", Scopes.Contacts).toList().last().map { it.id })
+    }
+
+    @Test
+    fun recents_asked_scoped_then_unscoped_resolve_once() = runTest {
+        val contacts = alex()
+        val engine = SearchEngine(listOf(contacts), recents = { listOf("contact:1") })
+        engine.results("", Scopes.Apps).toList()
+        assertEquals(listOf("contact:1"), engine.results("").toList().last().map { it.id })
+        assertEquals(1, contacts.resolves)
+    }
+
+    @Test
+    fun a_hidden_way_does_not_use_up_a_recents_slot() = runTest {
+        val way = row("contact:9|call|+1", "Call: Zed", "Contacts", Kind.Contact).copy(ownerId = "contact:9")
+        val apps = (1..8).map { row("app:$it", "App $it", "Apps", Kind.App) }
+        val engine = SearchEngine(
+            listOf(Rows("Contacts", listOf(way)), Rows("Apps", apps)),
+            recents = { listOf(way.id) + apps.map { it.id } },
+            hidden = { setOf(ContactHiding.key("contact:9", way.id)) },
+        )
+        assertEquals(apps.map { it.id }, engine.results("").toList().last().map { it.id })
+    }
+
+    @Test
+    fun the_events_scope_shows_more_than_five_events() = runTest {
+        val events = Rows("Events", (1..9).map { row("event:$it", "Dinner $it", "Events", Kind.Event) })
+        val engine = SearchEngine(listOf(events))
+        assertEquals(9, engine.results("dinner", Scopes.Events).toList().last().size)
+        assertEquals(5, engine.results("dinner").toList().last().size)
     }
 }
