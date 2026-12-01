@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -65,6 +66,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -105,6 +107,7 @@ import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.gearGlyph
 import me.jhot.swiftcurrent.ui.design.swipeRight
+import kotlin.math.ceil
 
 private val CloseDragThreshold = 96.dp
 
@@ -614,12 +617,32 @@ private fun TextFieldBuffer.takeOut(found: Extracted, onEnter: Boolean) {
 private fun QuotedLabel(label: String, quoteAt: Int, quoteLength: Int) {
     Row {
         AppText(label.substring(0, quoteAt), style = AppType.body, maxLines = 1, modifier = Modifier.testTag("web-lead"))
-        AppText(
-            label.substring(quoteAt, quoteAt + quoteLength), style = AppType.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).testTag("web-quoted"),
-        )
+        CutText(label.substring(quoteAt, quoteAt + quoteLength), Modifier.weight(1f, fill = false).testTag("web-quoted"))
         AppText(label.substring(quoteAt + quoteLength), style = AppType.body, maxLines = 1, modifier = Modifier.testTag("web-tail"))
     }
+}
+
+/**
+ * One line that ends in an ellipsis and is no wider than what it then shows. Cut text otherwise keeps all the
+ * width it was offered, leaving a gap before whatever follows it.
+ */
+@Composable
+private fun CutText(text: String, modifier: Modifier = Modifier) {
+    // Set while the text is measured and read straight after, so a plain holder will do.
+    val shown = remember { FloatArray(1) }
+    BasicText(
+        text,
+        modifier.layout { measurable, constraints ->
+            val placed = measurable.measure(constraints)
+            val width = if (shown[0] > 0f) minOf(ceil(shown[0]).toInt(), placed.width) else placed.width
+            layout(width, placed.height) { placed.place(0, 0) }
+        },
+        style = AppType.body.copy(color = Tokens.text),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        // Right-to-left text sits at the far side, so its width is left as it is.
+        onTextLayout = { shown[0] = if (it.isLineEllipsized(0) && it.getLineLeft(0) == 0f) it.getLineRight(0) else 0f },
+    )
 }
 
 /** Marks an event that repeats; its words for a screen reader come from a string resource. */

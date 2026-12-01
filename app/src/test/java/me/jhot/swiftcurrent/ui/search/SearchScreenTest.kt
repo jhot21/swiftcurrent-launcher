@@ -1390,6 +1390,17 @@ class SearchScreenTest {
     }
 
     @Test
+    fun a_cut_web_search_leaves_no_gap_before_the_closing_quote() {
+        show(webEngine())
+        type("!k $longSearch")
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val node = part("web-quoted").fetchSemanticsNode()
+        compose.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+        assertTrue("it is cut", layouts.single().isLineEllipsized(0))
+        assertTrue("no wider than its glyphs: ${node.size.width} vs ${layouts.single().getLineRight(0)}", node.size.width <= layouts.single().getLineRight(0) + 1f)
+    }
+
+    @Test
     fun the_search_key_runs_a_trailing_web_bang() {
         show(webEngine(named("Apps", alexApp)))
         type("pizza !k")
