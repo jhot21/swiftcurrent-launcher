@@ -263,7 +263,13 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     override fun minuteTicks() = flowOf(nowMillis)
     override fun clockText() = flowOf("8:40")
     override fun dateText() = flowOf("Sun, Nov 8")
-    override fun startActivity(intent: Intent): LaunchOutcome { started += intent; return startOutcome }
+
+    /** Browsers that are not on the phone: nothing sent to one starts. */
+    @Volatile var gonePackages: Set<String> = emptySet()
+    override fun startActivity(intent: Intent): LaunchOutcome {
+        started += intent
+        return if (intent.`package` in gonePackages) LaunchOutcome.Failed("gone") else startOutcome
+    }
     val shadePulls = java.util.concurrent.atomic.AtomicInteger()
 
     @Volatile var shadeWorks = true

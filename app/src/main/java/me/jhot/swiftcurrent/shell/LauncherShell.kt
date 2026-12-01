@@ -817,9 +817,20 @@ private fun SearchHost(
             onSourceTiming = ::logSourceTiming,
             webRow = { webScope, text ->
                 val engineName = webScope.name ?: resources.getString(labelOf(webScope))
+                // Performed off the main thread, so the package lookup may block.
                 webSearchRow(webScope, text, { resources.getString(R.string.search_web_row, engineName, it) }) { url ->
-                    // The scheme is matched by case, and an owner's address may be typed with capitals.
-                    deps.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme()))
+                    openWeb(
+                        url,
+                        Engines.browser(model.data.value.settings, webScope.bang),
+                        deps::startActivity,
+                        installed = { deps.packageLabel(it) != null },
+                        // Undispatched, so search closing cannot cancel the write before update() shields it.
+                        forget = { gone ->
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                model.update { SettingsEdits.forgetBrowser(it, webScope.bang, gone) }
+                            }
+                        },
+                    )
                 }
             },
         )

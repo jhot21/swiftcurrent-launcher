@@ -1680,6 +1680,43 @@ class LauncherShellTest {
         assertEquals("https://example.com/?q=pizza", deps.started.single().dataString)
     }
 
+    private val github = me.jhot.swiftcurrent.core.CustomEngine(
+        "1", "GitHub", "!gh", searchUrl = "https://github.com/search?q=%s", browser = "org.mozilla.firefox",
+    )
+
+    private fun withBrowsers() = LauncherData(
+        favorites = favorites,
+        settings = me.jhot.swiftcurrent.core.Settings(customEngines = listOf(github), engineBrowsers = mapOf("!k" to "com.brave.browser")),
+    )
+
+    private fun searchAndTap(deps: FakeDependencies, text: String, bang: String) {
+        searchFor(deps, text)
+        waitForTag("result-web:$bang")
+        compose.onNodeWithTag("result-web:$bang").performClick()
+    }
+
+    @Test
+    fun each_engine_opens_in_its_own_browser() {
+        val deps = start(withBrowsers())
+        for (bang in listOf("!k", "!gh", "!ddg")) {
+            searchAndTap(deps, "$bang pizza", bang)
+            waitForNoTag("search-field")
+        }
+        assertEquals(listOf("com.brave.browser", "org.mozilla.firefox", null), deps.started.map { it.`package` })
+    }
+
+    @Test
+    fun a_gone_browsers_search_opens_in_the_default_one_and_its_choice_is_reset() {
+        val deps = start(withBrowsers())
+        deps.gonePackages = setOf("com.brave.browser")
+        searchAndTap(deps, "!k pizza", "!k")
+        waitForNoTag("search-field")
+        assertEquals(listOf("com.brave.browser", null), deps.started.map { it.`package` })
+        assertEquals("https://kagi.com/search?q=pizza", deps.started.last().dataString)
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.engineBrowsers.isEmpty() }
+        assertEquals(listOf(github), deps.fakeStore.data.settings.customEngines)
+    }
+
     @Test
     fun typing_does_not_call_the_catalog_again() {
         val deps = start()
