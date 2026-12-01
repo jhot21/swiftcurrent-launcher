@@ -236,6 +236,11 @@ data class Settings(
     val disabledEngines: Set<String> = emptySet(),
     /** Browsers chosen for built-in engines, by bang; the owner's engines hold their own. Defaulted so older data and backups decode. */
     val engineBrowsers: Map<String, String> = emptyMap(),
+    /**
+     * Ask a web search engine for suggestions while its search is typed, which sends it the text. Off unless the
+     * owner turns it on; defaulted so older data and backups decode.
+     */
+    val webSuggestions: Boolean = false,
 )
 
 @Serializable

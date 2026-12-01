@@ -17,6 +17,8 @@
     <string name="search_scope_duckduckgo">DuckDuckGo</string>
     <string name="settings_engines">Search engines</string>
     <string name="settings_engines_desc">Kagi, DuckDuckGo and your own</string>
+    <string name="settings_web_suggestions">Web search suggestions</string>
+    <string name="settings_web_suggestions_desc">Sends what you type after a web bang to that engine</string>
     <string name="engines_add">Add engine</string>
     <string name="engines_row">%1$s · %2$s</string>
     <string name="engine_open_in">Open in</string>

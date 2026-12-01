@@ -82,8 +82,10 @@ import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.RankingOptions
+import me.jhot.swiftcurrent.search.Scope
 import me.jhot.swiftcurrent.search.SearchEngine
 import me.jhot.swiftcurrent.search.SearchSource
+import me.jhot.swiftcurrent.search.WebSuggestions
 import me.jhot.swiftcurrent.search.sources.AppSource
 import me.jhot.swiftcurrent.search.sources.ContactActionFactory
 import me.jhot.swiftcurrent.search.sources.ContactIntentSpec
@@ -96,6 +98,7 @@ import me.jhot.swiftcurrent.search.sources.SearchStrings
 import me.jhot.swiftcurrent.search.sources.ShortcutSource
 import me.jhot.swiftcurrent.search.sources.UserShortcutSource
 import me.jhot.swiftcurrent.search.sources.webSearchRow
+import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
@@ -809,6 +812,20 @@ private fun SearchHost(
     val recentIds = remember(deps) { if (settings.learnFromPicks) deps.usage.recents() else emptyList() }
     val recentOwnerIds = remember(deps) { if (settings.learnFromPicks) deps.usage.recentOwners() else emptyMap() }
     val context = LocalContext.current
+
+    // Opens a web search in the engine's browser. Performed off the main thread, so the package lookup may block.
+    fun openInEngine(webScope: Scope.Web, url: String) = openWeb(
+        url,
+        Engines.browser(model.data.value.settings, webScope.bang),
+        deps::startActivity,
+        installed = { deps.packageLabel(it) != null },
+        // Undispatched, so search closing cannot cancel the write before update() shields it.
+        forget = { gone ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                model.update { SettingsEdits.forgetBrowser(it, webScope.bang, gone) }
+            }
+        },
+    )
     val engine = remember(sources, options, recentIds) {
         SearchEngine(
             sources, options = { options }, recents = { recentIds }, recentOwners = { recentOwnerIds }, defaultApps = { systemDefaultApps(context) },
@@ -817,22 +834,10 @@ private fun SearchHost(
             onSourceTiming = ::logSourceTiming,
             webRow = { webScope, text ->
                 val engineName = webScope.name ?: resources.getString(labelOf(webScope))
-                // Performed off the main thread, so the package lookup may block.
-                webSearchRow(webScope, text, { resources.getString(R.string.search_web_row, engineName, it) }) { url ->
-                    openWeb(
-                        url,
-                        Engines.browser(model.data.value.settings, webScope.bang),
-                        deps::startActivity,
-                        installed = { deps.packageLabel(it) != null },
-                        // Undispatched, so search closing cannot cancel the write before update() shields it.
-                        forget = { gone ->
-                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                model.update { SettingsEdits.forgetBrowser(it, webScope.bang, gone) }
-                            }
-                        },
-                    )
-                }
+                webSearchRow(webScope, text, { resources.getString(R.string.search_web_row, engineName, it) }) { openInEngine(webScope, it) }
             },
+            suggestions = WebSuggestions(deps.suggestions, enabled = { model.data.value.settings.webSuggestions }),
+            suggestionRow = { webScope, suggestion -> webSuggestionRow(webScope, suggestion) { openInEngine(webScope, it) } },
         )
     }
     // The banner follows the shortcut index. Until its first read it is not shown, which is the common case.

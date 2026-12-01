@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.agenda.ContentResolverCalendarRepository
@@ -42,6 +43,7 @@ import me.jhot.swiftcurrent.lock.AccessibilityLockController
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.LockController
 import me.jhot.swiftcurrent.lock.LockService
+import me.jhot.swiftcurrent.search.HttpSuggestionClient
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.sources.AndroidConnectedAppResolver
 import me.jhot.swiftcurrent.search.sources.AppLauncher
@@ -73,6 +75,10 @@ internal object ClockText {
 /** The real Android objects; the only place they are created. */
 class DefaultDependencies(context: Context, override val session: LauncherSession) : LauncherDependencies {
     private val app = context.applicationContext
+
+    override val suggestions = HttpSuggestionClient(
+        log = { ms, outcome -> if (BuildConfig.DEBUG) android.util.Log.d("SearchTiming", "Suggest ms=$ms $outcome") },
+    )
 
     private val dataStore = DataStoreLauncherStore(app)
     override val store: LauncherStore = dataStore

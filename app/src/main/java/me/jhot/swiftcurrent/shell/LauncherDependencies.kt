@@ -17,6 +17,7 @@ import me.jhot.swiftcurrent.core.LauncherStore
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.LockController
 import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.SuggestionClient
 import me.jhot.swiftcurrent.search.sources.AppLauncher
 import me.jhot.swiftcurrent.search.sources.ContactReader
 import me.jhot.swiftcurrent.shortcuts.CreatorDiscovery
@@ -24,6 +25,8 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
 import java.time.ZoneId
+
+private val NoSuggestions = SuggestionClient { null }
 
 /**
  * Everything the shell needs from the outside world, so the real Android objects live only in
@@ -104,6 +107,9 @@ interface LauncherDependencies {
      * or it is held. Blocking (package manager).
      */
     fun permissionNeededToStart(intent: Intent): String? = null
+
+    /** Completes web searches. No answer by default so fakes need not provide one. */
+    val suggestions: SuggestionClient get() = NoSuggestions
 
     /** Installed browsers an engine can be told to use. Blocking (package manager). */
     fun browsers(): List<Browser> = emptyList()

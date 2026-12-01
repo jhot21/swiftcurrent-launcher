@@ -60,6 +60,9 @@ object SettingsEdits {
     fun setContactsFirst(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(contactsFirst = on))
 
+    fun setWebSuggestions(d: LauncherData, on: Boolean): LauncherData =
+        d.copy(settings = d.settings.copy(webSuggestions = on))
+
     fun setLearnFromPicks(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(learnFromPicks = on))
 

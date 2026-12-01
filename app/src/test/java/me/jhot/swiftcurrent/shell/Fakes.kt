@@ -264,6 +264,15 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     override fun clockText() = flowOf("8:40")
     override fun dateText() = flowOf("Sun, Nov 8")
 
+    /** Every address suggestions were asked at, and what each of those asks is answered. */
+    val suggestionUrls = CopyOnWriteArrayList<String>()
+
+    @Volatile var suggestionAnswer: List<String>? = null
+    override val suggestions = me.jhot.swiftcurrent.search.SuggestionClient { url ->
+        suggestionUrls += url
+        suggestionAnswer
+    }
+
     @Volatile var browserList: List<Browser> = emptyList()
     override fun browsers() = browserList
 

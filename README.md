@@ -65,12 +65,14 @@ longer exists, never matches; the editor outlines it in red.
 
 ## Privacy
 
-No ads, no tracking, and no network permission at all. Contacts and calendar data
-are read on the device, only when a permission is granted, and are never sent
-anywhere. The backup file is the only way your setup leaves the app, and Android's
-own backup deliberately skips it. A web search (`!k`, `!ddg`) hands what you typed
-to your browser and the engine you chose; the app itself still sends nothing. You
-can add engines of your own, or switch these two off, in Search settings, where
+No ads and no tracking. The only thing the app itself sends over the network is for
+web search suggestions, which are off until you switch them on in Search settings:
+what you type after a web bang then goes to that engine as you type. Contacts,
+calendar data and other searches are never sent. Contacts and calendar data are read
+on the device, only when a permission is granted. The backup file is the only way
+your setup leaves the app, and Android's own backup deliberately skips it. A web
+search (`!k`, `!ddg`) hands what you typed to your browser and the engine you chose.
+You can add engines of your own, or switch these two off, in Search settings, where
 each engine can also be given a browser of its own.
 
 ## Build

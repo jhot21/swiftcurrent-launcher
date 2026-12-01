@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- CALL_PHONE implies a telephony radio to the store; the launcher runs without one. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
+         search's pill is sent, to that engine. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Favorites can depend on which Bluetooth devices are connected. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Favorites can depend on which Meld modes are active; Meld defines this permission. -->

@@ -120,4 +120,16 @@ class SettingsEditsTest {
         assertEquals(data, SettingsEdits.forgetBrowser(data, "!k", "a.older"))
         assertEquals(data, SettingsEdits.forgetBrowser(data, "!gh", "a.older"))
     }
+
+    @Test
+    fun web_suggestions_are_off_until_switched_on_and_a_backup_keeps_the_choice() {
+        assertEquals(false, LauncherData().settings.webSuggestions)
+        // Data written before the setting existed.
+        val old = me.jhot.swiftcurrent.core.Backup.import("""{"version":1,"settings":{}}""")
+        assertEquals(false, (old as me.jhot.swiftcurrent.core.ImportResult.Ok).data.settings.webSuggestions)
+        val on = SettingsEdits.setWebSuggestions(LauncherData(), true)
+        val back = me.jhot.swiftcurrent.core.Backup.import(me.jhot.swiftcurrent.core.Backup.export(on))
+        assertEquals(true, (back as me.jhot.swiftcurrent.core.ImportResult.Ok).data.settings.webSuggestions)
+        assertEquals(false, SettingsEdits.setWebSuggestions(on, false).settings.webSuggestions)
+    }
 }

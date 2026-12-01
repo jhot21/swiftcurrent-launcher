@@ -285,6 +285,14 @@ class SettingsShellTest {
     }
 
     @Test
+    fun switching_web_suggestions_on_is_stored() {
+        val deps = start()
+        open(R.string.settings_search, "settings-search")
+        compose.onNodeWithTag("toggle-web-suggestions").performScrollTo().performClick()
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.webSuggestions }
+    }
+
+    @Test
     fun clearing_search_history_empties_recents_at_once() {
         val matt = me.jhot.swiftcurrent.search.sources.ContactRow(7, "Matt Lastname", "vnd.android.cursor.item/phone_v2", "+15550177")
         val deps = start { it.contactRows = listOf(matt) }

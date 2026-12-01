@@ -263,6 +263,8 @@ fun SettingsHost(
                     nowMs = now,
                     onRebuild = { scope.launch { model.rebuildSearchIndexes() } },
                     onEngines = { nav.open(SettingsRoute.SearchEngines) },
+                    webSuggestions = data.settings.webSuggestions,
+                    onWebSuggestions = { on -> edit { SettingsEdits.setWebSuggestions(it, on) } },
                 )
             }
             SettingsRoute.SearchCalendars -> {

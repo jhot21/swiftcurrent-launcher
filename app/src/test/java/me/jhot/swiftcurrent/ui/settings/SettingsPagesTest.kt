@@ -188,12 +188,15 @@ class SettingsPagesTest {
         calendarGranted: Boolean = true,
         onCalendars: () -> Unit = {},
         onGrantCalendar: () -> Unit = {},
+        webSuggestions: Boolean = false,
+        onWebSuggestions: (Boolean) -> Unit = {},
     ) = SearchSettings(
         shortcutsWork, onShortcuts, onOpenHomeSettings,
         appsFirst, contactsFirst, learnFromPicks,
         onAppsFirst, onContactsFirst, onLearnFromPicks, onClearHistory,
         hiddenCount, onHiddenMethods,
         calendarGranted, onCalendars, onGrantCalendar,
+        webSuggestions = webSuggestions, onWebSuggestions = onWebSuggestions,
     )
 
     @Test
@@ -239,6 +242,16 @@ class SettingsPagesTest {
     fun hidden_contact_methods_page_says_so_when_nothing_is_hidden() {
         compose.setContent { HiddenContactMethodsPage(emptyList(), onShow = {}) }
         compose.onNodeWithText(res(R.string.settings_hidden_methods_none)).assertExists()
+    }
+
+    @Test
+    fun the_web_suggestions_toggle_is_off_and_says_what_it_sends() {
+        val calls = mutableListOf<Boolean>()
+        compose.setContent { searchSettings(onWebSuggestions = { calls += it }) }
+        compose.onNodeWithText("Web search suggestions").assertExists()
+        compose.onNodeWithText("Sends what you type after a web bang to that engine").assertExists()
+        compose.onNodeWithTag("toggle-web-suggestions").assertIsOff().performClick()
+        assertEquals(listOf(true), calls)
     }
 
     @Test

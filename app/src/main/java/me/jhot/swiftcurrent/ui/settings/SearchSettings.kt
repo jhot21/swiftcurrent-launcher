@@ -52,6 +52,8 @@ fun SearchSettings(
     nowMs: Long = 0,
     onRebuild: () -> Unit = {},
     onEngines: () -> Unit = {},
+    webSuggestions: Boolean = false,
+    onWebSuggestions: (Boolean) -> Unit = {},
 ) {
     var confirming by remember { mutableStateOf(false) }
     val shortcuts = stringResource(R.string.settings_search_shortcuts)
@@ -62,6 +64,8 @@ fun SearchSettings(
     val hiddenMethodsDesc = stringResource(R.string.settings_search_hidden_methods_count, hiddenCount)
     val engines = stringResource(R.string.settings_engines)
     val enginesDesc = stringResource(R.string.settings_engines_desc)
+    val suggestions = stringResource(R.string.settings_web_suggestions)
+    val suggestionsDesc = stringResource(R.string.settings_web_suggestions_desc)
     val calendars = stringResource(R.string.settings_search_calendars)
     val calendarsDesc = stringResource(R.string.settings_search_calendars_desc)
     val calendarAccess = stringResource(R.string.settings_search_calendar_access)
@@ -95,6 +99,10 @@ fun SearchSettings(
                 row(icon = {}, title = calendarAccess, description = calendarAccessDesc, onClick = onGrantCalendar)
             }
             row(icon = {}, title = engines, description = enginesDesc, onClick = onEngines, modifierTag = "row-search-engines")
+            row(
+                icon = {}, title = suggestions, description = suggestionsDesc,
+                trailing = { Toggle(webSuggestions, suggestions, "toggle-web-suggestions", onWebSuggestions) },
+            )
             section(ranking)
             row(
                 icon = {}, title = apps, description = appsDesc,

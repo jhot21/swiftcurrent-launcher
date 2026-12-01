@@ -1656,6 +1656,43 @@ class LauncherShellTest {
         compose.onNodeWithTag("search-field").assertIsDisplayed()
     }
 
+    private val suggesting = LauncherData(favorites = favorites, settings = me.jhot.swiftcurrent.core.Settings(webSuggestions = true))
+
+    @Test
+    fun web_suggestions_off_send_nothing() {
+        val deps = start()
+        searchFor(deps, "!k pizza")
+        waitForTag(kagiRow)
+        // Longer than the pause before a request, which runs on a real clock here.
+        Thread.sleep(600)
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), deps.suggestionUrls.toList())
+    }
+
+    @Test
+    fun a_tapped_suggestion_searches_it_and_is_not_recorded() {
+        val deps = start(suggesting)
+        deps.suggestionAnswer = listOf("pizza oven")
+        searchFor(deps, "!k pizza")
+        waitForTag("result-web:!k:suggest:pizza oven")
+        assertEquals(listOf("https://kagi.com/api/autosuggest?q=pizza"), deps.suggestionUrls.toList())
+        compose.onNodeWithTag("result-web:!k:suggest:pizza oven").performClick()
+        waitForNoTag("search-field")
+        assertEquals("https://kagi.com/search?q=pizza+oven", deps.started.single().dataString)
+        assertEquals(emptyList<String>(), deps.usage.recents())
+        assertEquals(emptyList<Any>(), storedSelections(deps))
+    }
+
+    @Test
+    fun a_custom_engine_with_a_suggestions_address_is_asked() {
+        val github = me.jhot.swiftcurrent.core.CustomEngine(
+            "1", "GitHub", "!gh", searchUrl = "https://github.com/search?q=%s", suggestUrl = "https://example.com/s?q=%s",
+        )
+        val deps = start(suggesting.copy(settings = suggesting.settings.copy(customEngines = listOf(github))))
+        searchFor(deps, "!gh compose")
+        compose.waitUntil(5_000) { deps.suggestionUrls.toList() == listOf("https://example.com/s?q=compose") }
+    }
+
     @Test
     fun an_owners_engine_opens_its_address_and_is_not_recorded() {
         val github = me.jhot.swiftcurrent.core.CustomEngine("1", "GitHub", "!gh", searchUrl = "https://github.com/search?q=%s")

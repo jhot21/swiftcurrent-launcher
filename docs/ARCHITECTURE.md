@@ -1,8 +1,9 @@
 # Architecture
 
 Swiftcurrent is a single-module Android home-screen launcher: Kotlin, Jetpack Compose,
-`minSdk 34`, `compileSdk`/`targetSdk 35`, package `me.jhot.swiftcurrent`. No network
-permission, no analytics, no widgets.
+`minSdk 34`, `compileSdk`/`targetSdk 35`, package `me.jhot.swiftcurrent`. No analytics,
+no widgets. The network permission is used only by web search suggestions
+(`search/SuggestionClient`, `search/WebSuggestions`), which are off by default.
 
 ## Principles
 
