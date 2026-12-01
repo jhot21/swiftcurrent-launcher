@@ -44,6 +44,12 @@ jobs:
       - name: Unit tests and screenshots
         run: ./gradlew test verifyRoborazziDebug
 
+      # The log above names only the exception; the reports also hold what it suppressed, which for a
+      # leaked coroutine failure is the only trace of the cause.
+      - name: Show failed tests in full
+        if: failure()
+        run: awk '/<failure/,/<\/failure>/' app/build/test-results/testDebugUnitTest/*.xml
+
   release:
     needs: checks
     runs-on: ubuntu-latest
