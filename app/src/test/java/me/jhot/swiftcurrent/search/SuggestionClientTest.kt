@@ -20,6 +20,7 @@ import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private class FakeConnection(
     private val status: Int = 200,
@@ -59,7 +60,7 @@ class SuggestionClientTest {
 
     @After fun freeStuckThreads() = release.countDown()
 
-    private fun client(connection: HttpURLConnection, timeoutMs: Long = 800) =
+    private fun client(connection: HttpURLConnection, timeoutMs: Long = 1_000) =
         HttpSuggestionClient(open = { connection }, timeoutMs = timeoutMs, log = { _, outcome -> logged += outcome })
 
     private fun fetch(connection: FakeConnection) = runBlocking { client(connection).fetch(url) }
@@ -79,12 +80,13 @@ class SuggestionClientTest {
     @Test
     fun the_request_is_plain() {
         val connection = FakeConnection()
-        fetch(connection)
+        // The client as the app makes it, so its own limit is what is checked.
+        runBlocking { HttpSuggestionClient(open = { connection }).fetch(url) }
         assertFalse(connection.instanceFollowRedirects)
         assertFalse(connection.useCaches)
         assertEquals("Swiftcurrent", connection.headers["User-Agent"])
-        assertEquals(800, connection.connectTimeout)
-        assertEquals(800, connection.readTimeout)
+        assertEquals(1_000, connection.connectTimeout)
+        assertEquals(1_000, connection.readTimeout)
         assertTrue(connection.disconnected)
     }
 
@@ -130,6 +132,17 @@ class SuggestionClientTest {
         withTimeout(1_000) { job.cancelAndJoin() }
         assertTrue(connection.disconnected)
         assertEquals(listOf("cancelled"), logged.toList())
+    }
+
+    @Test
+    fun stuck_requests_cannot_take_every_thread_the_app_shares() = runBlocking {
+        val opened = AtomicInteger()
+        val client = HttpSuggestionClient(open = { opened.incrementAndGet(); release.await(30, TimeUnit.SECONDS); FakeConnection() }, timeoutMs = 30_000)
+        val asks = List(10) { launch(Dispatchers.Default) { client.fetch(url) } }
+        Thread.sleep(500)
+        // A name lookup that never answers holds its thread; only a few may be held at once.
+        assertEquals(3, opened.get())
+        asks.forEach { it.cancelAndJoin() }
     }
 
     @Test

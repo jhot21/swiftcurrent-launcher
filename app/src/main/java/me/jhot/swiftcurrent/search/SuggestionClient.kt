@@ -37,8 +37,9 @@ private const val MAX_ANSWER_BYTES = 64 * 1024
 /** One plain https GET: nothing that identifies the phone is sent, and nowhere else is followed to. */
 class HttpSuggestionClient(
     private val open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection },
-    private val io: CoroutineDispatcher = Dispatchers.IO,
-    private val timeoutMs: Long = 800,
+    // A name lookup that never answers holds its thread, so a few are all this may take from the ones the app shares.
+    private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(3),
+    private val timeoutMs: Long = 1_000,
     /** Told how long a request took and how it ended; never what was asked. */
     private val log: (ms: Long, outcome: String) -> Unit = { _, _ -> },
 ) : SuggestionClient {
