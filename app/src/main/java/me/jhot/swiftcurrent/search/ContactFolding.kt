@@ -3,8 +3,8 @@ package me.jhot.swiftcurrent.search
 import me.jhot.swiftcurrent.search.sources.ContactActionKey
 import me.jhot.swiftcurrent.search.sources.ContactActionKey.Method
 
-/** The phone's default messaging and dialer apps, whose shortcuts for a person are what Message and Call already do. */
-data class DefaultApps(val sms: String? = null, val dialer: String? = null)
+/** The phone's default messaging, dialer and email apps, whose shortcuts for a person are what Message, Call and Email already do. */
+data class DefaultApps(val sms: String? = null, val dialer: String? = null, val email: String? = null)
 
 /**
  * An app's shortcut for a person ("Gmail: Alex Example") is another way to reach that contact. Only
@@ -16,7 +16,7 @@ data class DefaultApps(val sms: String? = null, val dialer: String? = null)
  *   (named after the app) and drops them from the list. Contacts further down keep their shortcuts as
  *   ordinary rows, so nothing becomes unreachable.
  *
- * A shortcut of the default SMS app or dialer is dropped when the contact has its own Message or Call button, since
+ * A shortcut of the default SMS app, dialer or email app is dropped when the contact has its own Message, Call or Email button, since
  * that button opens the same conversation or call; with no such button the shortcut stays, so no route is lost.
  *
  * Without a matching contact, or with contacts access off, shortcuts stay as they are.
@@ -36,8 +36,12 @@ object ContactFolding {
         val mine = ranked.filter { owner[it.id] == top.id }
         if (mine.isEmpty()) return ranked
         val own = top.secondary.mapNotNull { it.recentId?.let(ContactActionKey::parse)?.method }.toSet()
-        fun redundant(r: SearchResult) = r.packageName != null &&
-            ((r.packageName == defaults.sms && Method.Message in own) || (r.packageName == defaults.dialer && Method.Call in own))
+        fun redundant(r: SearchResult): Boolean {
+            val pkg = r.packageName ?: return false
+            return (pkg == defaults.sms && Method.Message in own) ||
+                (pkg == defaults.dialer && Method.Call in own) ||
+                (pkg == defaults.email && Method.Email in own)
+        }
         // Each keeps its shortcut's id, so a pick of it can be offered again as that shortcut.
         val moved = mine.filterNot(::redundant).map { Action(it.appLabel!!, it.primary.icon, recentId = it.id, perform = it.primary.perform) }
         val drop = mine.map { it.id }.toSet()

@@ -23,7 +23,7 @@ class ContactFoldingTest {
         secondary = methods.map { Action(it.replaceFirstChar(Char::uppercase), null, recentId = "contact:1|$it|+15550100") { LaunchOutcome.Launched } },
     )
 
-    private val defaults = DefaultApps(sms = "pkg.sms", dialer = "pkg.dialer")
+    private val defaults = DefaultApps(sms = "pkg.sms", dialer = "pkg.dialer", email = "pkg.mail")
 
     private fun runWith(query: String, vararg results: SearchResult) =
         ContactFolding.foldIntoTop(Ranking.order(query, ContactFolding.mark(results.toList())), defaults)
@@ -178,5 +178,21 @@ class ContactFoldingTest {
     fun without_known_defaults_nothing_is_dropped() {
         val out = run("alex", reachable("Alex Example", "call", "message"), shortcut("Messages", "Alex Example", "pkg.sms"))
         assertEquals(listOf("Call", "Message", "Messages"), out.single().secondary.map { it.label })
+    }
+
+    @Test
+    fun a_shortcut_of_the_default_email_app_is_dropped_when_the_contact_has_an_email_button() {
+        val out = runWith(
+            "alex",
+            reachable("Alex Example", "email"),
+            shortcut("Gmail", "Alex Example", "pkg.mail"), shortcut("Outlook", "Alex Example", "pkg.other"),
+        )
+        assertEquals(listOf("Email", "Outlook"), out.single().secondary.map { it.label })
+    }
+
+    @Test
+    fun the_email_shortcut_stays_when_the_contact_has_no_email_button() {
+        val out = runWith("alex", reachable("Alex Example", "call"), shortcut("Gmail", "Alex Example", "pkg.mail"))
+        assertEquals(listOf("Call", "Gmail"), out.single().secondary.map { it.label })
     }
 }

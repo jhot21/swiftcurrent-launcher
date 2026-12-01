@@ -46,6 +46,11 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- The default email app, so a contact's Email button can stand in for that app's shortcut. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
         <!-- Meld's provider holds the modes conditions read. -->
         <package android:name="me.jhot.meld" />
     </queries>
