@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag runs the checks (unit tests and screenshots on macOS, lint on Linux), builds a
+# Pushing a tag runs the checks (unit tests, screenshots and lint in the pinned Linux image), builds a
 # signed release APK and a debug APK, and publishes both as a GitHub release. Two kinds of tag are
 # accepted:
 #   vX.Y.Z                 a final release. The tagged commit must be on main.
@@ -28,27 +28,22 @@ env:
   EXPECTED_DEBUG_CERT_SHA256: ac5aab961fcbd1631111123a23e24084ef6c265b3439a8048fc0862c2743ab61
 
 jobs:
-  # The same gate as build.yml, and on macOS for the same reason: the screenshot baselines were
-  # recorded there and Linux renders them differently. Nothing is built or signed until it passes.
+  # The same gate as build.yml, in the same pinned image (docker/gate). Nothing is built or signed
+  # until it passes.
   checks:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Unit tests and screenshots
-        run: ./gradlew test verifyRoborazziDebug
+        run: scripts/gate.sh
 
       # The log above names only the exception; the reports also hold what it suppressed, which for a
       # leaked coroutine failure is the only trace of the cause.
       - name: Show failed tests in full
         if: failure()
-        run: awk '/<failure/,/<\/failure>/' app/build/test-results/testDebugUnitTest/*.xml
+        run: awk '/<failure/,/<\/failure>/' build/gate-out/test-results/testDebugUnitTest/*.xml
 
   release:
     needs: checks

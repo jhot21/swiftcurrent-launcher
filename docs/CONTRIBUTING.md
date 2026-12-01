@@ -13,7 +13,9 @@ export ANDROID_HOME=/path/to/android-sdk   # or create local.properties with sdk
 ```
 
 With [Task](https://taskfile.dev), `task test` runs ktlint, the tests, the screenshot check and
-lint in one go. That is the gate to pass before opening a pull request.
+lint in one go. That is the gate to pass before opening a pull request. The screenshot check runs
+in a pinned Linux image (see below), so `task test` needs Docker. Without it, `task test:fast` runs
+the unit tests on your machine, and CI runs the full gate on your pull request.
 
 `./gradlew assembleRelease` produces an unsigned APK unless you create a
 `keystore.properties` in the project root:
@@ -45,10 +47,16 @@ If you change one of those, update the comment with it.
 
 - `app/src/test/` runs on the JVM with `./gradlew test`: plain logic tests, plus Robolectric and
   Compose tests for the UI.
-- Screenshot tests compare against the PNGs in `app/src/test/snapshots`, which were recorded on
-  macOS; Linux renders text slightly differently, so CI checks them on a macOS runner. After an
-  intended design change, run `./gradlew :app:recordRoborazziDebug` and commit only the PNGs that
-  changed on purpose (recording rewrites every file).
+- Screenshot tests compare against the PNGs in `app/src/test/snapshots`, pixel for pixel. Text
+  rendering depends on the JDK and the installed fonts, so the baselines are recorded and checked
+  only inside the image in `docker/gate` (linux/amd64, because Android's `aapt2` ships only for
+  x86-64). `task test` and CI both use it through `scripts/gate.sh`. After an intended design
+  change, run `task test:record` and commit only the PNGs that changed on purpose.
+- On an Apple Silicon Mac the image runs emulated, which is slow. Point `DOCKER_HOST` at any
+  x86-64 Docker host you can reach (for example `ssh://user@host`) and the same task runs there:
+  the source is streamed in and the results copied back, so nothing needs to be mounted. When
+  Docker is not running, `task` starts colima if it is installed. On failure, the screenshot
+  comparisons and test reports are left in `build/gate-out`.
 - `app/src/androidTest/` drives the launcher on a device or emulator with UiAutomator
   (`task test-device`, or `./gradlew connectedDebugAndroidTest`). These tests make the app under test
   the home app and are guarded to run on an emulator only, so don't point them at a phone.

@@ -16,13 +16,43 @@ tasks:
       - ./gradlew assembleDebug
 
   test:
-    desc: ktlint, JVM unit tests, screenshot baseline check and lint
-    # This task is the gate. Plain `test` does not compare screenshots, so verifyRoborazziDebug
-    # runs too. To accept an intended design change, re-record with
-    # `mise exec -- ./gradlew :app:recordRoborazziDebug` and commit the new PNGs.
+    desc: ktlint, JVM unit tests, screenshot baseline check and lint (the gate)
+    # The screenshot check runs in the pinned image in docker/gate, never on the host, so a
+    # baseline means the same here, on a remote Docker host and in CI. To accept an intended design
+    # change, run `task test:record` and commit the PNGs that changed on purpose.
     cmds:
       - task: ktlint
-      - ./gradlew test verifyRoborazziDebug lint
+      - task: gate
+
+  test:fast:
+    desc: JVM unit tests on this machine, without the screenshot check (that needs the image)
+    cmds:
+      - ./gradlew test
+
+  test:record:
+    desc: Re-record the screenshot baselines in the pinned image
+    deps: [docker-up]
+    cmds:
+      - bash scripts/gate.sh record
+
+  gate:
+    internal: true
+    deps: [docker-up]
+    cmds:
+      - bash scripts/gate.sh
+
+  docker-up:
+    desc: Make sure a Docker daemon answers, starting colima when it is the local one
+    # A remote host (DOCKER_HOST=ssh://...) is used as it is. Without one, a stopped colima is
+    # started; any other setup has to provide its own daemon.
+    status:
+      - docker info
+    cmds:
+      - |
+        if command -v colima >/dev/null 2>&1; then colima start; else
+          echo "No Docker daemon is reachable. Start one, or set DOCKER_HOST to a remote host." >&2
+          exit 1
+        fi
 
   test:scripts:
     desc: Run the release-version script tests
