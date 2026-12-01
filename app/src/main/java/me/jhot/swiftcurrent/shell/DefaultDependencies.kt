@@ -120,6 +120,8 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
             null
         }
 
+    override fun browsers() = browsersOf(app.packageManager, app.packageName)
+
     override fun permissionGranted(permission: String) =
         app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 

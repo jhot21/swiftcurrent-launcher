@@ -105,6 +105,9 @@ interface LauncherDependencies {
      */
     fun permissionNeededToStart(intent: Intent): String? = null
 
+    /** Installed browsers an engine can be told to use. Blocking (package manager). */
+    fun browsers(): List<Browser> = emptyList()
+
     /** Re-reads every context source; for broadcasts and for right after a permission is granted. */
     fun refreshContext() {}
 }

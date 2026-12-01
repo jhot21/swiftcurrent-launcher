@@ -25,6 +25,23 @@ object SettingsEdits {
     fun setEngineEnabled(d: LauncherData, bang: String, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(disabledEngines = if (on) d.settings.disabledEngines - bang else d.settings.disabledEngines + bang))
 
+    /** Chooses a built-in engine's browser; null goes back to the default one. */
+    fun setEngineBrowser(d: LauncherData, bang: String, pkg: String?): LauncherData {
+        val browsers = d.settings.engineBrowsers
+        return d.copy(settings = d.settings.copy(engineBrowsers = if (pkg == null) browsers - bang else browsers + (bang to pkg)))
+    }
+
+    /** Drops [pkg] as the browser of the engine asked for by [bang], unless the choice has changed since. */
+    fun forgetBrowser(d: LauncherData, bang: String, pkg: String): LauncherData {
+        val settings = d.settings
+        return d.copy(
+            settings = settings.copy(
+                engineBrowsers = if (settings.engineBrowsers[bang] == pkg) settings.engineBrowsers - bang else settings.engineBrowsers,
+                customEngines = settings.customEngines.map { if (it.bang == bang && it.browser == pkg) it.copy(browser = null) else it },
+            ),
+        )
+    }
+
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 

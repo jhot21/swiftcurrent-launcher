@@ -25,13 +25,23 @@ object Engines {
 
     /** The local scopes, the built-in engines left on, then the owner's. A stored engine with a problem is left out. */
     fun scopes(settings: Settings): List<Scope> {
+        val accepted = usableOwn(settings)
+        return Scopes.local +
+            Scopes.web.filterNot { it.bang in settings.disabledEngines } +
+            accepted.map { Scope.Web(it.bang, it.searchUrl, it.suggestUrl, it.aliases.toSet(), name = it.label) }
+    }
+
+    /** The package of the browser chosen for the engine asked for by [bang], or null for the default browser. */
+    fun browser(settings: Settings, bang: String): String? =
+        if (Scopes.web.any { it.bang == bang }) settings.engineBrowsers[bang]
+        else usableOwn(settings).firstOrNull { it.bang == bang }?.browser
+
+    private fun usableOwn(settings: Settings): List<CustomEngine> {
         val accepted = mutableListOf<CustomEngine>()
         for (engine in settings.customEngines) {
             if (accepted.none { it.id == engine.id } && problems(engine, accepted).isEmpty()) accepted += engine
         }
-        return Scopes.local +
-            Scopes.web.filterNot { it.bang in settings.disabledEngines } +
-            accepted.map { Scope.Web(it.bang, it.searchUrl, it.suggestUrl, it.aliases.toSet(), name = it.label) }
+        return accepted
     }
 
     /** [others] are the owner's other engines; one with the draft's id is the draft as it was, and is passed over. */

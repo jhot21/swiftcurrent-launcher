@@ -194,6 +194,8 @@ data class CustomEngine(
     val aliases: List<String> = emptyList(),
     val searchUrl: String,
     val suggestUrl: String? = null,
+    /** Package of the browser its searches open in; null for the default browser. */
+    val browser: String? = null,
 )
 
 @Serializable
@@ -232,6 +234,8 @@ data class Settings(
     val customEngines: List<CustomEngine> = emptyList(),
     /** Bangs of the built-in engines the owner switched off. Defaulted so older data and backups decode. */
     val disabledEngines: Set<String> = emptySet(),
+    /** Browsers chosen for built-in engines, by bang; the owner's engines hold their own. Defaulted so older data and backups decode. */
+    val engineBrowsers: Map<String, String> = emptyMap(),
 )
 
 @Serializable

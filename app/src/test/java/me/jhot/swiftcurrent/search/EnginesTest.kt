@@ -101,4 +101,33 @@ class EnginesTest {
         assertEquals(emptyList<CustomEngine>(), old.customEngines)
         assertEquals(emptySet<String>(), old.disabledEngines)
     }
+
+    @Test
+    fun a_browser_is_looked_up_by_the_engines_bang() {
+        val settings = Settings(
+            customEngines = listOf(engine("!gh").copy(browser = "org.mozilla.firefox"), engine("!ok")),
+            engineBrowsers = mapOf("!k" to "com.brave.browser"),
+        )
+        assertEquals("com.brave.browser", Engines.browser(settings, "!k"))
+        assertEquals("org.mozilla.firefox", Engines.browser(settings, "!gh"))
+        for (none in listOf("!ddg", "!ok", "!a", "!nope")) assertNull(none, Engines.browser(settings, none))
+    }
+
+    @Test
+    fun a_skipped_engines_browser_is_not_used() {
+        val broken = engine("!gh", id = "broken").copy(searchUrl = "nope", browser = "a.broken")
+        val settings = Settings(customEngines = listOf(broken, engine("!gh").copy(browser = "a.sound")))
+        assertEquals("a.sound", Engines.browser(settings, "!gh"))
+    }
+
+    @Test
+    fun browser_choices_survive_a_backup_and_older_data_has_none() {
+        val data = LauncherData(
+            settings = Settings(customEngines = listOf(engine().copy(browser = "a.b")), engineBrowsers = mapOf("!k" to "c.d")),
+        )
+        assertEquals(data.settings, (Backup.import(Backup.export(data)) as ImportResult.Ok).data.settings)
+        val old = (Backup.import("""{"version":1,"settings":{"customEngines":[{"id":"1","label":"G","bang":"!gh","searchUrl":"u"}]}}""") as ImportResult.Ok).data.settings
+        assertNull(old.customEngines.single().browser)
+        assertEquals(emptyMap<String, String>(), old.engineBrowsers)
+    }
 }

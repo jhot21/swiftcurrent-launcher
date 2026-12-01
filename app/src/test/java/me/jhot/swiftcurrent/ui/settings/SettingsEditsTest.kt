@@ -1,10 +1,12 @@
 package me.jhot.swiftcurrent.ui.settings
 
+import me.jhot.swiftcurrent.core.CustomEngine
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.HiddenContactAction
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
+import me.jhot.swiftcurrent.core.Settings
 import me.jhot.swiftcurrent.core.Target
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,5 +94,30 @@ class SettingsEditsTest {
         val d = me.jhot.swiftcurrent.core.LauncherData()
         assertEquals(0, SettingsEdits.setScrubHaptic(d, -5).settings.scrubHaptic)
         assertEquals(100, SettingsEdits.setGestureHaptic(d, 400).settings.gestureHaptic)
+    }
+
+    @Test
+    fun a_built_ins_browser_is_set_and_cleared() {
+        val set = SettingsEdits.setEngineBrowser(LauncherData(), "!k", "a.b")
+        assertEquals(mapOf("!k" to "a.b"), set.settings.engineBrowsers)
+        assertEquals(emptyMap<String, String>(), SettingsEdits.setEngineBrowser(set, "!k", null).settings.engineBrowsers)
+    }
+
+    @Test
+    fun a_gone_browser_is_forgotten_for_that_engine_only_and_only_if_still_chosen() {
+        val gh = CustomEngine("1", "GitHub", "!gh", searchUrl = "https://github.com/search?q=%s", browser = "a.gone")
+        val other = gh.copy(id = "2", bang = "!ok")
+        val data = LauncherData(
+            settings = Settings(customEngines = listOf(gh, other), engineBrowsers = mapOf("!k" to "a.gone", "!ddg" to "a.gone")),
+        )
+        val builtIn = SettingsEdits.forgetBrowser(data, "!k", "a.gone").settings
+        assertEquals(mapOf("!ddg" to "a.gone"), builtIn.engineBrowsers)
+        assertEquals(data.settings.customEngines, builtIn.customEngines)
+        val own = SettingsEdits.forgetBrowser(data, "!gh", "a.gone").settings
+        assertEquals(listOf(gh.copy(browser = null), other), own.customEngines)
+        assertEquals(data.settings.engineBrowsers, own.engineBrowsers)
+        // Changed since the search was launched: the newer choice stays.
+        assertEquals(data, SettingsEdits.forgetBrowser(data, "!k", "a.older"))
+        assertEquals(data, SettingsEdits.forgetBrowser(data, "!gh", "a.older"))
     }
 }
