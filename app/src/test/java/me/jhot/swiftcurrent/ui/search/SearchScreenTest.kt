@@ -128,6 +128,7 @@ class SearchScreenTest {
     private val tasker = arrayOf(shortcut("ExitNightMode"), shortcut("CreateAlarm"), shortcut("Bedtime"))
 
     private var closed = 0
+    private var time = 0L
     private var rowBodies = 0
 
     /** Each pick reported, as "id|query", with whether the screen had closed yet. */
@@ -155,7 +156,7 @@ class SearchScreenTest {
                 engine, access, onClose = { closed++ },
                 contactsDenied = contactsDenied, refresh = refresh, dispatcher = dispatcher,
                 onOpenSettings = onOpenSettings, onSettings = onSettings, showCursor = showCursor, onHideAction = onHideAction,
-                loadingIndexes = loading, failedIndexes = failed, onRetryIndex = onRetry,
+                loadingIndexes = loading, failedIndexes = failed, onRetryIndex = onRetry, now = { time },
                 onPicked = { r, a, q ->
                     picked += "${r.id}|$q|closed=$closed"
                     pickedActions += "${a.label}|${a.recentId}"
@@ -1003,8 +1004,13 @@ class SearchScreenTest {
     @Test
     fun the_search_key_waits_for_the_new_scopes_answer() {
         val gate = CompletableDeferred<Unit>()
-        show(SearchEngine(listOf(named("Apps", alexApp), named("Contacts", contact, gate = gate))))
-        type("alex !c")
+        val contactBesideApp = contact.copy(label = "Alex Example")
+        show(SearchEngine(listOf(named("Apps", alexApp), named("Contacts", contactBesideApp, gate = gate))))
+        // The unscoped answer for "alex" is on screen, and its text is the same as the scoped question's.
+        type("alex")
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("result-app:alex").fetchSemanticsNodes().isNotEmpty() }
+        field().performTextReplacement("alex !c")
+        compose.waitForIdle()
         searchKey()
         assertTrue("nothing out of scope is opened", launched.isEmpty())
         gate.complete(Unit)
@@ -1054,6 +1060,7 @@ class SearchScreenTest {
         compose.waitForIdle()
         pill("Contacts")
         field().performTextClearance()
+        time += 1_000
         field().performKeyInput { pressKey(Key.Backspace) }
         compose.waitForIdle()
         noPill()
@@ -1398,6 +1405,86 @@ class SearchScreenTest {
         compose.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
         assertTrue("it is cut", layouts.single().isLineEllipsized(0))
         assertTrue("no wider than its glyphs: ${node.size.width} vs ${layouts.single().getLineRight(0)}", node.size.width <= layouts.single().getLineRight(0) + 1f)
+    }
+
+    private fun backspace() {
+        field().performKeyInput { pressKey(Key.Backspace) }
+        compose.waitForIdle()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backspace_held_to_empty_the_field_keeps_the_scope() {
+        show(scopedEngine())
+        type("!c ")
+        type("al")
+        // The repeats of a held key come one after another, past the point where the text is gone.
+        repeat(5) {
+            time += 50
+            backspace()
+        }
+        field().assertTextEquals("")
+        pill("Contacts")
+        // Let go, then press again.
+        time += 600
+        backspace()
+        noPill()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun one_backspace_after_scoping_clears_it_straight_away() {
+        show(scopedEngine())
+        type("!c ")
+        backspace()
+        noPill()
+    }
+
+    @Test
+    fun tapping_the_pill_again_closes_the_menu() {
+        show(scopedEngine())
+        type("!c ")
+        compose.onNodeWithTag("scope-pill").performClick()
+        menu().assertIsDisplayed()
+        compose.onNodeWithTag("scope-pill").performClick()
+        compose.waitForIdle()
+        menu().assertDoesNotExist()
+        pill("Contacts")
+    }
+
+    @Test
+    fun a_tap_outside_the_menu_closes_it_without_opening_what_is_there() {
+        show(scopedEngine())
+        type("!c alex")
+        compose.onNodeWithTag("scope-pill").performClick()
+        compose.onNodeWithTag("search-results").performTouchInput { click(Offset(right - 20f, bottom - 20f)) }
+        compose.waitForIdle()
+        menu().assertDoesNotExist()
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test
+    fun a_slow_drag_on_the_empty_bar_opens_no_menu() {
+        show(scopedEngine())
+        field().performTouchInput {
+            down(center)
+            moveBy(Offset(80f, 0f))
+            advanceEventTime(1_500)
+            up()
+        }
+        compose.waitForIdle()
+        menu().assertDoesNotExist()
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun talkback_can_open_the_scope_menu_from_the_empty_field() {
+        show(scopedEngine())
+        val actions = field().fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        val choose = actions.single { it.label == "Choose search scope" }
+        compose.runOnUiThread { choose.action() }
+        compose.waitForIdle()
+        menu().assertIsDisplayed()
     }
 
     @Test

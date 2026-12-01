@@ -79,7 +79,7 @@ internal fun ScopePill(label: String, onClick: () -> Unit, onClear: () -> Unit, 
 @Composable
 internal fun ScopeMenu(onPick: (Scope) -> Unit, onDismiss: () -> Unit) {
     val below = with(LocalDensity.current) { MENU_DROP.roundToPx() }
-    Popup(offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = false)) {
+    Popup(offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = false, dismissOnClickOutside = false)) {
         Column(Modifier.testTag("scope-menu").width(MENU_WIDTH).clip(Tokens.cardShape).background(Tokens.card).padding(vertical = 4.dp)) {
             Scopes.all.forEach { scope ->
                 Row(

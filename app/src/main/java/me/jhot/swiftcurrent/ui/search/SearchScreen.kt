@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.ui.search
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -64,6 +65,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
@@ -114,6 +116,9 @@ private val CloseDragThreshold = 96.dp
 /** The most of the search bar the scope pill may take; a longer name ends in an ellipsis. */
 private const val SCOPE_PILL_SHARE = 0.4f
 
+/** A delete key sooner than this after the last erasing is the same held press. Repeats come about every 50 ms. */
+private const val KEY_REPEAT_MS = 300L
+
 /**
  * Search over [engine]. Results arrive in the engine's rank order (apps, shortcuts, contacts).
  *
@@ -149,6 +154,8 @@ fun SearchScreen(
     onRetryIndex: (SearchIndex) -> Unit = {},
     // Shared between openings so each starts on the next hint.
     hintCursor: HintCursor = remember { HintCursor() },
+    // Milliseconds on a steady clock, for telling a held key from a new press.
+    now: () -> Long = SystemClock::uptimeMillis,
 ) {
     // The field holds its own text, so an edit to it (taking a bang out) is part of the keystroke that caused it and
     // the keyboard is never working from text the screen has since replaced.
@@ -245,6 +252,10 @@ fun SearchScreen(
         error = null
     }
 
+    // When text was last erased, by the field or by the delete key. A held key goes on past the end of the text,
+    // and must not take the scope with it: only a press after a pause does.
+    val erased = remember { LastErase() }
+
     // Runs inside each edit the keyboard makes. A cursor move is not typing: a bang already in the text is left
     // alone by it.
     val onTyped = remember {
@@ -252,13 +263,15 @@ fun SearchScreen(
             if (originalText.toString() != asCharSequence().toString()) {
                 menuOpen = false
                 error = null
-                Scopes.extract(asCharSequence().toString(), onEnter = false)?.let { take(it, onEnter = false) }
+                val found = Scopes.extract(asCharSequence().toString(), onEnter = false)
+                if (found != null) take(found, onEnter = false) else if (length < originalText.length) erased.at = now()
             }
         }
     }
 
     // With text or a scope there, a long press belongs to the field: it selects and pastes.
     val holdOpensMenu = query.isEmpty() && searchScope == null
+    val chooseScope = stringResource(R.string.search_scope_choose)
 
     // The hint only moves while it is on screen.
     if (query.isEmpty() && searchScope == null) {
@@ -433,9 +446,20 @@ fun SearchScreen(
                                             .fillMaxWidth()
                                             .focusRequester(focus)
                                             .onPreviewKeyEvent {
-                                                val clears = it.key == Key.Backspace && it.type == KeyEventType.KeyDown && field.text.isEmpty() && bang != null
+                                                if (it.key != Key.Backspace || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                                val at = now()
+                                                val held = erased.at?.let { last -> at - last < KEY_REPEAT_MS } == true
+                                                val empty = field.text.isEmpty()
+                                                erased.at = at
+                                                val clears = empty && bang != null && !held
                                                 if (clears) clearScope()
                                                 clears
+                                            }
+                                            // A long press cannot be done with TalkBack on the layer over the bar, so it is offered here.
+                                            .semantics {
+                                                if (holdOpensMenu) {
+                                                    customActions = listOf(CustomAccessibilityAction(chooseScope) { menuOpen = true; true })
+                                                }
                                             }
                                             .testTag("search-field"),
                                     )
@@ -447,8 +471,8 @@ fun SearchScreen(
                         if (holdOpensMenu) {
                             Box(
                                 Modifier.matchParentSize().pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onLongPress = { menuOpen = true },
+                                    tapOrHold(
+                                        onHold = { menuOpen = true },
                                         onTap = {
                                             focus.requestFocus()
                                             keyboard?.show()
@@ -497,6 +521,10 @@ fun SearchScreen(
             }
         }
 
+        // Under the menu's window and over everything else: a tap outside the menu closes it and does nothing more.
+        // The menu does not close itself on outside touches, or a tap on the pill would close and reopen it.
+        if (menuOpen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menuOpen = false } })
+
         pendingHide?.let { (owner, action) ->
             val hideTitle = stringResource(R.string.search_hide_title)
             SheetScaffold(title = hideTitle, onDismiss = { pendingHide = null }) {
@@ -512,6 +540,30 @@ fun SearchScreen(
                 SheetCard(icon = {}, title = stringResource(R.string.search_hide_no), modifier = Modifier.testTag("hide-no"), onClick = { pendingHide = null })
             }
         }
+    }
+}
+
+/** [onTap] for a press let go in time, [onHold] for one held still; a press that moves is neither. */
+private suspend fun PointerInputScope.tapOrHold(onTap: () -> Unit, onHold: () -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown()
+    var tapped = false
+    val decided = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                tapped = true
+                break
+            }
+            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+        }
+    }
+    if (tapped) onTap()
+    if (decided == null) {
+        onHold()
+        do {
+            val event = awaitPointerEvent()
+            event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
     }
 }
 
@@ -549,6 +601,11 @@ private fun FailedNote(index: SearchIndex, onRetry: () -> Unit) {
 
 /** One question to the engine: the same text under another scope is another question. */
 private data class Asked(val text: String, val scope: Scope?)
+
+/** When something was last erased from the field; null until something is. */
+private class LastErase {
+    var at: Long? = null
+}
 
 /** The engine's latest answer, kept to run results from, and which question it answered. */
 private class LatestResults {
