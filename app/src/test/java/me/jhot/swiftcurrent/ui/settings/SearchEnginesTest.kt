@@ -124,6 +124,17 @@ class SearchEnginesTest {
         says("engine-bang-error", "A bang starts with ! and has no spaces")
     }
 
+    @Test
+    fun every_field_keeps_its_name_once_filled() {
+        show(github.copy(aliases = listOf("!git"), suggestUrl = "https://github.com/suggest?q=%s"))
+        tap("engine-1")
+        says("engine-name-label", "Name")
+        says("engine-bang-label", "Bang")
+        says("engine-aliases-label", "Other bangs (optional)")
+        says("engine-search-url-label", "Search address")
+        says("engine-suggest-url-label", "Suggestions address (optional)")
+    }
+
     // Unmerged: the sheet swallows taps with a clickable, which would otherwise take these lines into its own node.
     private fun says(tag: String, text: String) {
         compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsDisplayed().assertTextEquals(text)

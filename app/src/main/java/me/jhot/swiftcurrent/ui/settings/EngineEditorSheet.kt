@@ -2,7 +2,9 @@ package me.jhot.swiftcurrent.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -143,7 +146,12 @@ private fun EngineField(
     onDone: () -> Unit = {},
 ) {
     val label = stringResource(labelId)
-    Field(value = value, onChange = onChange, hint = label, label = label, tag = tag, keyboardType = keyboardType, ime = ime, onDone = onDone)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // A stored engine opens with every field filled, so the name stays above the field, not in it.
+        // Hidden from screen readers: the field is already called this.
+        AppText(label, AppType.label, Modifier.testTag("$tag-label").padding(start = 4.dp).semantics { hideFromAccessibility() }, color = Tokens.dimText)
+        Field(value = value, onChange = onChange, hint = "", label = label, tag = tag, keyboardType = keyboardType, ime = ime, onDone = onDone)
+    }
 }
 
 @Composable
