@@ -35,7 +35,18 @@ sealed interface Scope {
         override val sources: Set<String> get() = emptySet()
         override val kinds: Set<Kind> get() = setOf(Kind.Web)
 
-        fun url(text: String): String = template.replace("%s", URLEncoder.encode(text, "UTF-8"))
+        fun url(text: String): String {
+            val inQuery = URLEncoder.encode(text, "UTF-8")
+            // "+" is a space only in the query. A "+" that was typed is %2B by now, so this changes spaces alone.
+            val elsewhere = inQuery.replace("+", "%20")
+            val query = template.indexOf('?')
+            val fragment = template.indexOf('#').takeIf { it >= 0 } ?: template.length
+            var at = -1
+            return PLACE.replace(template) {
+                at = it.range.first
+                if (query >= 0 && at > query && at < fragment) inQuery else elsewhere
+            }
+        }
     }
 }
 
@@ -44,6 +55,8 @@ sealed interface Scope {
  * it), and [text] is what is left once they and the outer spaces are gone.
  */
 data class Extracted(val scope: Scope, val text: String, val bangs: List<IntRange>)
+
+private val PLACE = Regex("%s")
 
 object Scopes {
     val Apps = Scope.Local("!a", setOf("Apps"), setOf(Kind.App))

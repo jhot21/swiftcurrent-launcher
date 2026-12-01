@@ -129,6 +129,18 @@ class SearchEnginesTest {
         compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsDisplayed().assertTextEquals(text)
     }
 
+    // Short, as the room above a keyboard is: the top of the form is out of sight from its end.
+    @Config(qualifiers = "w411dp-h420dp-xxhdpi")
+    @Test
+    fun a_save_that_fails_from_the_end_of_the_form_brings_the_first_problem_into_view() {
+        show()
+        tap("engine-add")
+        fill("engine-bang", "!x")
+        fill("engine-search-url", "https://example.com/?q=%s")
+        tap("engine-save")
+        compose.onNodeWithTag("engine-name-error", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     @Test
     fun deleting_asks_first() {
         show(github)

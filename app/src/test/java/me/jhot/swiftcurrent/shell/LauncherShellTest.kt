@@ -1669,6 +1669,18 @@ class LauncherShellTest {
     }
 
     @Test
+    fun an_address_typed_with_a_capital_scheme_still_opens() {
+        val engine = me.jhot.swiftcurrent.core.CustomEngine("1", "Caps", "!x", searchUrl = "HTTPS://example.com/?q=%s")
+        val deps = start(LauncherData(favorites = favorites, settings = me.jhot.swiftcurrent.core.Settings(customEngines = listOf(engine))))
+        searchFor(deps, "!x pizza")
+        waitForTag("result-web:!x")
+        compose.onNodeWithTag("result-web:!x").performClick()
+        waitForNoTag("search-field")
+        // Android matches an address's scheme by case, so no browser would take it as typed.
+        assertEquals("https://example.com/?q=pizza", deps.started.single().dataString)
+    }
+
+    @Test
     fun typing_does_not_call_the_catalog_again() {
         val deps = start()
         compose.waitForIdle()

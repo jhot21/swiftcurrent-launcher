@@ -69,4 +69,11 @@ class ScopesTest {
             assertEquals(text, java.net.URLDecoder.decode(query, "UTF-8"))
         }
     }
+
+    @Test
+    fun a_space_in_the_path_is_not_a_plus() {
+        // "+" means a space only in the query; in a path it is a plus sign.
+        val url = Scope.Web("!w", "https://example.com/wiki/%s?from=%s#%s").url("New York+")
+        assertEquals("https://example.com/wiki/New%20York%2B?from=New+York%2B#New%20York%2B", url)
+    }
 }

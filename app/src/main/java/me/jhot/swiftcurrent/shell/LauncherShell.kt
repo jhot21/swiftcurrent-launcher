@@ -818,7 +818,8 @@ private fun SearchHost(
             webRow = { webScope, text ->
                 val engineName = webScope.name ?: resources.getString(labelOf(webScope))
                 webSearchRow(webScope, text, { resources.getString(R.string.search_web_row, engineName, it) }) { url ->
-                    deps.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    // The scheme is matched by case, and an owner's address may be typed with capitals.
+                    deps.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme()))
                 }
             },
         )
