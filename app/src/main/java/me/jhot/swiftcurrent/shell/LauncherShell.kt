@@ -94,6 +94,7 @@ import me.jhot.swiftcurrent.search.sources.ResourceSearchStrings
 import me.jhot.swiftcurrent.search.sources.SearchStrings
 import me.jhot.swiftcurrent.search.sources.ShortcutSource
 import me.jhot.swiftcurrent.search.sources.UserShortcutSource
+import me.jhot.swiftcurrent.search.sources.webSearchRow
 import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
@@ -130,6 +131,7 @@ import me.jhot.swiftcurrent.ui.home.TapAction
 import me.jhot.swiftcurrent.ui.home.homeMetrics
 import me.jhot.swiftcurrent.ui.home.tapAction
 import me.jhot.swiftcurrent.ui.search.SearchScreen
+import me.jhot.swiftcurrent.ui.search.labelOf
 import me.jhot.swiftcurrent.ui.settings.SettingsEdits
 import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
@@ -812,6 +814,12 @@ private fun SearchHost(
             hidden = { model.data.value.settings.hiddenContactActions.mapTo(HashSet()) { ContactHiding.key(it.contact, it.action) } },
             compute = Dispatchers.Default,
             onSourceTiming = ::logSourceTiming,
+            webRow = { webScope, text ->
+                val engineName = resources.getString(labelOf(webScope))
+                webSearchRow(webScope, text, { resources.getString(R.string.search_web_row, engineName, it) }) { url ->
+                    deps.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            },
         )
     }
     // The banner follows the shortcut index. Until its first read it is not shown, which is the common case.
@@ -844,6 +852,8 @@ private fun SearchHost(
             model.update { SettingsEdits.hideContactAction(it, hide) }
         },
         onPicked = { r, action, q ->
+            // What was searched on the web is neither kept in recents nor learned from.
+            if (r.kind == Kind.Web) return@SearchScreen
             when {
                 // Ranking learns the row's owner; the action is kept beside it so recents can offer it again.
                 // A row that has an owner is itself the action's identity when the action names none (a shortcut

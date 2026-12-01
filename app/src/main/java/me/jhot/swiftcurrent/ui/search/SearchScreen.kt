@@ -573,6 +573,8 @@ private data class RowModel(
     val opensOnEnter: Boolean,
     /** An app result has a menu (its shortcuts) a swipe to the right shows. */
     val hasMenu: Boolean,
+    /** The part of [label] between its quotes, which alone gives way when the line is too long. */
+    val quoted: String?,
 ) {
     companion object {
         fun of(r: SearchResult, opensOnEnter: Boolean) = RowModel(
@@ -586,7 +588,21 @@ private data class RowModel(
             recurring = opensOnEnter && r.recurring,
             opensOnEnter = opensOnEnter,
             hasMenu = r.kind == Kind.App,
+            quoted = r.quoted,
         )
+    }
+}
+
+/** One line whose quoted middle ends in an ellipsis when long, so the words around it, closing quote included, stay. */
+@Composable
+private fun QuotedLabel(label: String, quoteAt: Int, quoteLength: Int) {
+    Row {
+        AppText(label.substring(0, quoteAt), style = AppType.body, maxLines = 1, modifier = Modifier.testTag("web-lead"))
+        AppText(
+            label.substring(quoteAt, quoteAt + quoteLength), style = AppType.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).testTag("web-quoted"),
+        )
+        AppText(label.substring(quoteAt + quoteLength), style = AppType.body, maxLines = 1, modifier = Modifier.testTag("web-tail"))
     }
 }
 
@@ -622,7 +638,12 @@ private fun ResultRow(row: RowModel, onPrimary: (String) -> Unit, onAction: (Str
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                AppText(row.label, style = AppType.body, color = Tokens.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val quoteAt = row.quoted?.let(row.label::lastIndexOf) ?: -1
+                if (quoteAt < 0) {
+                    AppText(row.label, style = AppType.body, color = Tokens.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    QuotedLabel(row.label, quoteAt, row.quoted.orEmpty().length)
+                }
                 row.badge?.let {
                     AppText(it, style = AppType.caption, color = Tokens.dimText)
                 }

@@ -1615,6 +1615,47 @@ class LauncherShellTest {
         compose.onNodeWithTag("search-field").performTextInput(text)
     }
 
+    private val kagiRow = "result-web:!k"
+
+    @Test
+    fun a_web_search_opens_the_browser_and_is_not_recorded() {
+        val deps = start()
+        searchFor(deps, "!k best pizza")
+        waitForTag(kagiRow)
+        compose.onNodeWithText("Search Kagi for \u201c", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(kagiRow).performClick()
+        waitForNoTag("search-field")
+        val intent = deps.started.single()
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals("https://kagi.com/search?q=best+pizza", intent.dataString)
+        assertEquals(emptyList<String>(), deps.usage.recents())
+        assertEquals(emptyList<Any>(), storedSelections(deps))
+    }
+
+    @Test
+    fun a_web_search_with_learning_off_is_not_recorded_either() {
+        val deps = start(learningOff)
+        searchFor(deps, "!ddg weather")
+        waitForTag("result-web:!ddg")
+        compose.onNodeWithTag("result-web:!ddg").performClick()
+        waitForNoTag("search-field")
+        assertEquals("https://duckduckgo.com/?q=weather", deps.started.single().dataString)
+        assertEquals(emptyList<String>(), deps.usage.recents())
+        assertEquals(emptyList<Any>(), storedSelections(deps))
+    }
+
+    @Test
+    fun a_web_search_nothing_can_open_says_so() {
+        val deps = start()
+        deps.startOutcome = LaunchOutcome.Failed("No app can open this")
+        searchFor(deps, "!k pizza")
+        waitForTag(kagiRow)
+        compose.onNodeWithTag(kagiRow).performClick()
+        waitForTag("search-error")
+        compose.onNodeWithText("No app can open this").assertIsDisplayed()
+        compose.onNodeWithTag("search-field").assertIsDisplayed()
+    }
+
     @Test
     fun typing_does_not_call_the_catalog_again() {
         val deps = start()

@@ -1302,6 +1302,66 @@ class SearchScreenTest {
         assertEquals(6, labels.size)
     }
 
+    private fun webEngine(vararg sources: SearchSource) = SearchEngine(
+        sources.toList(),
+        webRow = { scope, text ->
+            me.jhot.swiftcurrent.search.sources.webSearchRow(scope, text, { "Search Kagi for \u201c$it\u201d" }) { url ->
+                launched += url
+                LaunchOutcome.Launched
+            }
+        },
+    )
+
+    private fun part(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+
+    private val longSearch = "the very best pizza places that deliver late on a weeknight near the station"
+
+    @Test
+    fun a_long_web_search_keeps_its_closing_quote_on_one_line() {
+        show(webEngine())
+        type("!k $longSearch")
+        part("web-lead").assertTextEquals("Search Kagi for \u201c").assertIsDisplayed()
+        part("web-tail").assertTextEquals("\u201d").assertIsDisplayed()
+        val row = compose.onNodeWithTag("result-web:!k").getBoundsInRoot()
+        assertTrue(part("web-tail").getBoundsInRoot().right <= row.right)
+        assertEquals(part("web-lead").getBoundsInRoot().top, part("web-tail").getBoundsInRoot().top)
+    }
+
+    @Test
+    fun the_search_key_runs_a_trailing_web_bang() {
+        show(webEngine(named("Apps", alexApp)))
+        type("pizza !k")
+        searchKey()
+        compose.waitUntil(5_000) { launched.isNotEmpty() }
+        assertEquals(listOf("https://kagi.com/search?q=pizza"), launched.toList())
+        assertEquals(listOf("web:!k|pizza|closed=0"), picked.toList())
+    }
+
+    @Test
+    fun a_web_scope_shows_no_notes_or_prompts() {
+        show(
+            webEngine(), access = ShortcutAccess.NotDefaultHome, contactsDenied = true,
+            loading = listOf(SearchIndex.Contacts), failed = listOf(SearchIndex.Events),
+        )
+        type("!k pizza")
+        for (tag in listOf("search-loading", "contacts-prompt", "shortcuts-banner")) compose.onNodeWithTag(tag).assertDoesNotExist()
+        compose.onNodeWithText("Couldn\u2019t load events. Tap to retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun search_web() {
+        show(webEngine(), showCursor = false)
+        type("!k best pizza")
+        compose.onRoot().captureRoboImage("src/test/snapshots/search_web.png")
+    }
+
+    @Test
+    fun search_web_long() {
+        show(webEngine(), showCursor = false)
+        type("!k $longSearch")
+        compose.onRoot().captureRoboImage("src/test/snapshots/search_web_long.png")
+    }
+
     @Test
     fun search_results() {
         show(engineOf(app, shortcut("Bedtime"), contact.copy(label = "Bed Alex"), hidden), showCursor = false)

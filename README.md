@@ -68,7 +68,8 @@ longer exists, never matches; the editor outlines it in red.
 No ads, no tracking, and no network permission at all. Contacts and calendar data
 are read on the device, only when a permission is granted, and are never sent
 anywhere. The backup file is the only way your setup leaves the app, and Android's
-own backup deliberately skips it.
+own backup deliberately skips it. A web search (`!k`, `!ddg`) hands what you typed
+to your browser and the engine you chose; the app itself still sends nothing.
 
 ## Build
 
