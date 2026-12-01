@@ -29,6 +29,7 @@ import me.jhot.swiftcurrent.search.sources.ContactSnapshot
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.readShortcuts
+import me.jhot.swiftcurrent.ui.search.HintCursor
 import java.time.Instant
 
 /** How far ahead search looks for events. */
@@ -225,6 +226,9 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     /** Set once the first-run check has run, so a screen lock does not bring setup back; lives with the process. */
     var setupPrompted = false
+
+    /** Which hint search opens on next. */
+    val hintCursor = HintCursor()
 
     private val _loadFailed = MutableStateFlow(false)
 

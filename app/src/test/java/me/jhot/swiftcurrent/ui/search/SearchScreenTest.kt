@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -1104,8 +1105,6 @@ class SearchScreenTest {
         noPill()
     }
 
-    private val hint = "Search  \u00b7  !a !s !c !e"
-
     private fun menu() = compose.onNodeWithTag("scope-menu")
 
     private fun longPressField() {
@@ -1113,18 +1112,79 @@ class SearchScreenTest {
         compose.waitForIdle()
     }
 
-    @Test
-    fun the_empty_hint_lists_the_bangs() {
-        show(scopedEngine())
-        compose.onNodeWithText(hint).assertIsDisplayed()
+    /** The bang the hint is showing; TalkBack is given a plain word instead, so this is read from its own property. */
+    private fun hinted() = compose.onNodeWithTag("search-hint").fetchSemanticsNode().config[ShownHint]
+
+    private fun pass(ms: Long) {
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
     }
 
     @Test
-    fun the_hint_is_plain_while_scoped() {
+    fun the_empty_hint_names_one_bang_and_moves_on_every_five_seconds() {
         show(scopedEngine())
-        type("!c ")
-        compose.onNodeWithText(hint).assertDoesNotExist()
+        assertEquals("!a for Apps", hinted())
+        pass(4_500)
+        assertEquals("!a for Apps", hinted())
+        pass(600)
+        assertEquals("!s for Shortcuts", hinted())
+        pass(5_000)
+        assertEquals("!c for Contacts", hinted())
+        pass(5_000)
+        assertEquals("!e for Events", hinted())
+        pass(5_000)
+        assertEquals("!a for Apps", hinted())
+    }
+
+    @Test
+    fun each_opening_starts_on_the_next_bang() {
+        val cursor = HintCursor()
+        val engine = scopedEngine()
+        var opening by mutableStateOf(0)
+        compose.setContent {
+            key(opening) { SearchScreen(engine, ShortcutAccess.Granted, onClose = {}, dispatcher = Dispatchers.Unconfined, hintCursor = cursor) }
+        }
+        compose.waitForIdle()
+        assertEquals("!a for Apps", hinted())
+        opening++
+        compose.waitForIdle()
+        assertEquals("!s for Shortcuts", hinted())
+        // One that moved on while open is followed by the one after what was last seen.
+        pass(5_100)
+        opening++
+        compose.waitForIdle()
+        assertEquals("!e for Events", hinted())
+    }
+
+    @Test
+    fun recreation_keeps_the_hint_that_was_showing() {
+        val engine = scopedEngine()
+        val restoration = StateRestorationTester(compose)
+        val cursor = HintCursor()
+        restoration.setContent { SearchScreen(engine, ShortcutAccess.Granted, onClose = {}, dispatcher = Dispatchers.Unconfined, hintCursor = cursor) }
+        compose.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals("!a for Apps", hinted())
+    }
+
+    @Test
+    fun there_is_no_bang_hint_while_typing_or_scoped() {
+        show(scopedEngine())
+        type("al")
+        compose.onNodeWithTag("search-hint").assertDoesNotExist()
+        field().performTextReplacement("!c ")
+        compose.waitForIdle()
+        compose.onNodeWithTag("search-hint").assertDoesNotExist()
         compose.onNodeWithText("Search").assertIsDisplayed()
+    }
+
+    @Test
+    fun talkback_reads_the_hint_as_a_plain_word() {
+        show(scopedEngine())
+        compose.onNodeWithTag("search-hint").assertContentDescriptionEquals("Search")
+        pass(5_100)
+        compose.onNodeWithTag("search-hint").assertContentDescriptionEquals("Search")
     }
 
     @Test

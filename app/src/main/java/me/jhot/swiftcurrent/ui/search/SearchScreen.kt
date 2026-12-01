@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
@@ -142,6 +143,8 @@ fun SearchScreen(
     loadingIndexes: List<SearchIndex> = emptyList(),
     failedIndexes: List<SearchIndex> = emptyList(),
     onRetryIndex: (SearchIndex) -> Unit = {},
+    // Shared between openings so each starts on the next hint.
+    hintCursor: HintCursor = remember { HintCursor() },
 ) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     // Held as its bang, which is saveable.
@@ -167,6 +170,9 @@ fun SearchScreen(
 
     BackHandler { close() }
     var menuOpen by remember { mutableStateOf(false) }
+    // Saved, so a rotation shows the same hint rather than moving on as a new opening would.
+    var hintIndex by rememberSaveable { mutableIntStateOf(hintCursor.next) }
+    LaunchedEffect(hintIndex) { hintCursor.next = hintIndex + 1 }
     // Registered after the one above, so back closes the menu first.
     BackHandler(enabled = menuOpen) { menuOpen = false }
 
@@ -234,6 +240,16 @@ fun SearchScreen(
 
     // With text or a scope there, a long press belongs to the field: it selects and pastes.
     val holdOpensMenu = query.isEmpty() && searchScope == null
+
+    // The hint only moves while it is on screen.
+    if (query.isEmpty() && searchScope == null) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(HINT_MS)
+                hintIndex++
+            }
+        }
+    }
 
     fun clearScope() {
         bang = null
@@ -367,10 +383,11 @@ fun SearchScreen(
                                 }
                                 Box(Modifier.weight(1f)) {
                                     if (query.isEmpty()) {
-                                        val word = stringResource(R.string.search_hint)
-                                        // Listed from the scopes themselves, so the hint cannot name a bang that does not work.
-                                        val hint = if (searchScope != null) word else stringResource(R.string.search_hint_scopes, word, Scopes.local.joinToString(" ") { it.bang })
-                                        AppText(hint, style = AppType.body, color = Tokens.dimText, maxLines = 1)
+                                        if (searchScope == null) {
+                                            ScopeHint(hintIndex)
+                                        } else {
+                                            AppText(stringResource(R.string.search_hint), style = AppType.body, color = Tokens.dimText, maxLines = 1)
+                                        }
                                     }
                                     BasicTextField(
                                         value = field,

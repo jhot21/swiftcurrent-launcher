@@ -829,6 +829,7 @@ private fun SearchHost(
         failedIndexes = indexes.filter { it.status == IndexStatus.Failed(hasPrevious = false) }.map { it.index },
         onRetryIndex = { scope.launch { model.retry(it) } },
         engine = engine,
+        hintCursor = model.hintCursor,
         access = access,
         onClose = onClose,
         contactsDenied = contactsDenied,
