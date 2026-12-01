@@ -55,6 +55,10 @@ open class SearchEngine(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The row a web scope lists for the text typed; made by the caller, which has the words and can open it. */
     private val webRow: (Scope.Web, String) -> SearchResult? = { _, _ -> null },
+    /** What completes a web search as it is typed; null lists the typed row alone. */
+    private val suggestions: WebSuggestions? = null,
+    /** The row for one suggestion, made by the caller like [webRow]. */
+    private val suggestionRow: (Scope.Web, String) -> SearchResult? = { _, _ -> null },
 ) {
     // The recents answer for this engine's life (one search open), so clearing the field again asks no source.
     // Collections overlap (a keystroke cancels one while the next starts), so the answer is read and kept under a
@@ -84,10 +88,17 @@ open class SearchEngine(
      */
     open fun results(query: String, scope: Scope? = null): Flow<List<SearchResult>> = channelFlow {
         fun kept(r: SearchResult) = scope == null || r.kind in scope.kinds
-        // A web search is only what was typed: no sources, ranking or recents.
+        // Suggestions already listed belong to a web search that has text; without one they are not brought back.
+        if (scope !is Scope.Web || query.isBlank()) suggestions?.forget()
+        // A web search is only what was typed, and the engine's completions of it: no sources, ranking or recents.
         if (scope is Scope.Web) {
             val text = query.trim()
-            send(listOfNotNull(if (text.isEmpty()) null else webRow(scope, text)))
+            val typed = if (text.isEmpty()) null else webRow(scope, text)
+            if (typed == null || suggestions == null) {
+                send(listOfNotNull(typed))
+            } else {
+                suggestions.follow(scope, text) { found -> send(listOf(typed) + found.mapNotNull { suggestionRow(scope, it) }) }
+            }
             return@channelFlow
         }
         if (query.isEmpty()) {

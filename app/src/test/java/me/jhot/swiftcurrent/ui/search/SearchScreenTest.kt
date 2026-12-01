@@ -73,6 +73,9 @@ import me.jhot.swiftcurrent.search.SearchEngine
 import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
+import me.jhot.swiftcurrent.search.WebSuggestions
+import me.jhot.swiftcurrent.search.sources.webSearchRow
+import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
@@ -1578,6 +1581,24 @@ class SearchScreenTest {
         type("!k pizza")
         for (tag in listOf("search-loading", "contacts-prompt", "shortcuts-banner")) compose.onNodeWithTag(tag).assertDoesNotExist()
         compose.onNodeWithText("Couldn\u2019t load events. Tap to retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_search_key_opens_the_typed_row_with_suggestions_showing() {
+        show(
+            SearchEngine(
+                emptyList(),
+                webRow = { scope, text -> webSearchRow(scope, text, { "Search for $it" }) { launched += "typed:$text"; LaunchOutcome.Launched } },
+                suggestions = WebSuggestions({ listOf("python") }, { true }, pauseMs = 0),
+                suggestionRow = { scope, s -> webSuggestionRow(scope, s) { launched += "suggested:$s"; LaunchOutcome.Launched } },
+            ),
+        )
+        type("!k py")
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("result-web:!k:suggest:python").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("enter-hint", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithTag("search-field").performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("typed:py"), launched.toList())
     }
 
     @Test
