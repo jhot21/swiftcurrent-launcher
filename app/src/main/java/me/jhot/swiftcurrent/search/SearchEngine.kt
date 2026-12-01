@@ -53,6 +53,8 @@ open class SearchEngine(
     private val topLockMs: Long = TOP_LOCK_MS,
     /** Milliseconds on any steady clock; a parameter so virtual-time tests can supply theirs. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** The row a web scope lists for the text typed; made by the caller, which has the words and can open it. */
+    private val webRow: (Scope.Web, String) -> SearchResult? = { _, _ -> null },
 ) {
     // The recents answer for this engine's life (one search open), so clearing the field again asks no source.
     // Collections overlap (a keystroke cancels one while the next starts), so the answer is read and kept under a
@@ -82,6 +84,12 @@ open class SearchEngine(
      */
     open fun results(query: String, scope: Scope? = null): Flow<List<SearchResult>> = channelFlow {
         fun kept(r: SearchResult) = scope == null || r.kind in scope.kinds
+        // A web search is only what was typed: no sources, ranking or recents.
+        if (scope is Scope.Web) {
+            val text = query.trim()
+            send(listOfNotNull(if (text.isEmpty()) null else webRow(scope, text)))
+            return@channelFlow
+        }
         if (query.isEmpty()) {
             val ids = recents()
             val rows = if (ids.isEmpty()) emptyList() else recentsLock.withLock { resolvedRecents ?: recentRows(ids).also { resolvedRecents = it } }

@@ -54,6 +54,8 @@ data class SearchResult(
     val location: String? = null,
     /** For an event: its start in epoch milliseconds, so events that tie on everything else go soonest first. */
     val startMillis: Long? = null,
+    /** The part of [label] that sits between its quotes, which the screen may shorten to keep the rest in view. */
+    val quoted: String? = null,
 ) {
     // Folded on first use and kept with the row: a row a source keeps between keystrokes is then folded
     // once, not by every match, ranking pass and contact fold. Not part of equality or copy().

@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import me.jhot.swiftcurrent.search.sources.webSearchRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -683,5 +684,49 @@ class SearchEngineTest {
         assertEquals(listOf("shortcut:k"), engine.results("", Scopes.Contacts).toList().last().map { it.id })
         // It is still a shortcut, so it stays among those too.
         assertEquals(listOf("shortcut:k", "shortcut:other"), engine.results("", Scopes.Shortcuts).toList().last().map { it.id })
+    }
+
+    /** An engine that makes web rows, noting each text it was handed. */
+    private fun webEngine(handed: MutableList<String>, vararg sources: SearchSource, recents: List<String> = emptyList()) = SearchEngine(
+        sources.toList(),
+        recents = { recents },
+        webRow = { scope, text ->
+            handed += text
+            webSearchRow(scope, text, { "Search for $it." }) { LaunchOutcome.Launched }
+        },
+    )
+
+    @Test
+    fun a_web_scope_asks_no_source_and_lists_one_row() = runTest {
+        val contacts = alex()
+        val out = webEngine(mutableListOf(), contacts).results("alex", Scopes.Kagi).toList()
+        assertEquals(listOf(listOf("web:!k")), out.map { list -> list.map { it.id } })
+        assertEquals(Kind.Web, out.single().single().kind)
+        assertEquals(0, contacts.searches)
+    }
+
+    @Test
+    fun the_engine_hands_on_the_text_trimmed() = runTest {
+        val handed = mutableListOf<String>()
+        webEngine(handed).results("  best pizza ", Scopes.Kagi).toList()
+        assertEquals(listOf("best pizza"), handed)
+    }
+
+    @Test
+    fun a_blank_web_search_lists_nothing_even_with_recents() = runTest {
+        val contacts = alex()
+        val engine = webEngine(mutableListOf(), contacts, recents = listOf("contact:1"))
+        for (text in listOf("", "   ")) assertEquals(listOf(emptyList<SearchResult>()), engine.results(text, Scopes.Kagi).toList())
+        assertEquals(0, contacts.resolves)
+    }
+
+    @Test
+    fun the_web_rows_label_quote_and_url_use_the_same_text() = runTest {
+        val opened = mutableListOf<String>()
+        val row = webSearchRow(Scopes.DuckDuckGo, "a & b", { "Search for $it." }) { url -> opened += url; LaunchOutcome.Launched }
+        assertEquals("Search for a & b.", row.label)
+        assertEquals("a & b", row.quoted)
+        row.primary.perform()
+        assertEquals(listOf("https://duckduckgo.com/?q=a+%26+b"), opened)
     }
 }
