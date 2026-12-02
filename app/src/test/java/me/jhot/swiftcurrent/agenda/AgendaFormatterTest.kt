@@ -238,7 +238,32 @@ class AgendaFormatterTest {
             allDay("Dentist", sunday, sunday),
             timed("Team sync", mt(8, 23), mt(8, 23, 20)),
         )
-        assertEquals("Dentist \u00b7 today +2", f.nextLine(events, now, denver))
+        // The count still takes in the all-day event, though a timed one now leads the line.
+        assertEquals("Team sync \u00b7 11:00 PM +2", f.nextLine(events, now, denver))
+    }
+
+    @Test
+    fun next_line_prefers_a_timed_event_over_an_all_day_one_on_the_same_date() {
+        val sunday = LocalDate.of(2026, 11, 8)
+        val events = listOf(allDay("Holiday", sunday, sunday), timed("Standup", mt(8, 23), mt(8, 23, 30)))
+        assertEquals("Standup \u00b7 11:00 PM +1", f.nextLine(events, now, denver))
+        // A multi-day all-day event already under way does not outrank a timed one today either.
+        val trip = allDay("Trip", sunday.minusDays(2), sunday.plusDays(1))
+        assertEquals("Standup \u00b7 11:00 PM +1", f.nextLine(listOf(trip, events[1]), now, denver))
+    }
+
+    @Test
+    fun next_line_keeps_a_todays_all_day_event_ahead_of_a_later_days_timed_one() {
+        val sunday = LocalDate.of(2026, 11, 8)
+        val events = listOf(allDay("Holiday", sunday, sunday), timed("Standup", mt(9, 9), mt(9, 10)))
+        assertEquals("Holiday \u00b7 today", f.nextLine(events, now, denver))
+    }
+
+    @Test
+    fun days_still_list_all_day_events_first() {
+        val sunday = LocalDate.of(2026, 11, 8)
+        val events = listOf(timed("Standup", mt(8, 23), mt(8, 23, 30)), allDay("Holiday", sunday, sunday))
+        assertEquals(listOf("Holiday", "Standup"), f.days(events, now, denver)[0].events.map { it.title })
     }
 
     @Test

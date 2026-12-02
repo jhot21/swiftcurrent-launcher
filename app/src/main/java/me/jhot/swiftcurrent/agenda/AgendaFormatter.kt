@@ -79,9 +79,15 @@ class AgendaFormatter(private val strings: AgendaStrings, private val locale: Lo
      */
     fun nextLineParts(events: List<AgendaEvent>, now: Instant, zone: ZoneId): AgendaNextLine? {
         val upcoming = upcoming(events, now)
-        val next = upcoming.firstOrNull() ?: return null
+        val first = upcoming.firstOrNull() ?: return null
         val today = now.atZone(zone).toLocalDate()
-        val date = maxOf(next.start.atZone(zone).toLocalDate(), today)
+        val date = maxOf(first.start.atZone(zone).toLocalDate(), today)
+        // An all-day event leads the sheet but not Home: a meeting that day is the more useful headline.
+        val next = if (first.allDay) {
+            upcoming.firstOrNull { !it.allDay && maxOf(it.start.atZone(zone).toLocalDate(), today) == date } ?: first
+        } else {
+            first
+        }
         // Counted over the same pass, rather than building every day just to read one.
         val more = upcoming.count { on(date, it, today, zone) } - 1
         val whenText = if (next.allDay) {
