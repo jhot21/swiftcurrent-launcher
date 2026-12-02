@@ -717,6 +717,9 @@ private const val REPEAT_MARK = "\u21bb"
 /** Between an event's calendar and its date, as in Home's agenda line. */
 private const val DETAIL_SEPARATOR = " \u00b7 "
 
+/** A top result shows this many actions; the rest are behind "More". */
+private const val ACTION_CAP = 6
+
 /** An action (an event's address can be long) never grows past this, so it ends in an ellipsis instead of wrapping. */
 private val ACTION_MAX_WIDTH = 280.dp
 
@@ -732,6 +735,7 @@ private fun ResultRow(row: RowModel, onPrimary: (String) -> Unit, onAction: (Str
     val showMenuLabel = stringResource(R.string.search_show_menu)
     val hideLabel = stringResource(R.string.search_hide_action)
     val repeatsLabel = stringResource(R.string.search_event_repeats)
+    val moreLabel = stringResource(R.string.search_more_actions)
     Column(
         Modifier
             .fillMaxWidth()
@@ -780,8 +784,12 @@ private fun ResultRow(row: RowModel, onPrimary: (String) -> Unit, onAction: (Str
         // Only the top result spells out how to reach it: with several people matching, one line each
         // keeps them easy to tell apart. A contact's actions get their own line, so a long name keeps its width.
         if (row.actions.isNotEmpty()) {
+            // A contact with many numbers and apps would fill the screen, so the rest wait behind "More".
+            var expanded by remember(row.id) { mutableStateOf(false) }
+            val capped = !expanded && row.actions.size > ACTION_CAP
             FlowRow(Modifier.testTag("actions-${row.id}")) {
                 row.actions.forEachIndexed { index, label ->
+                    if (capped && index >= ACTION_CAP) return@forEachIndexed
                     AppText(
                         label, style = AppType.label, color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -789,6 +797,15 @@ private fun ResultRow(row: RowModel, onPrimary: (String) -> Unit, onAction: (Str
                             .testTag("action-${row.id}-$label")
                             .combinedClickable(onLongClick = onHold?.let { hold -> { hold(row.id, index) } }, onClick = { onAction(row.id, index) })
                             .then(if (onHold != null) Modifier.semantics { customActions = listOf(CustomAccessibilityAction(hideLabel) { onHold(row.id, index); true }) } else Modifier)
+                            .padding(end = 20.dp, top = 8.dp, bottom = 8.dp),
+                    )
+                }
+                if (capped) {
+                    AppText(
+                        moreLabel, style = AppType.label, color = Tokens.dimText, maxLines = 1,
+                        modifier = Modifier
+                            .testTag("more-actions-${row.id}")
+                            .clickable(role = Role.Button) { expanded = true }
                             .padding(end = 20.dp, top = 8.dp, bottom = 8.dp),
                     )
                 }

@@ -324,6 +324,36 @@ class SearchScreenTest {
         assertEquals(listOf("contact:1|alex|closed=0"), picked.toList())
     }
 
+    private fun manyActions(count: Int) = contact.copy(secondary = (1..count).map { action("Act$it", "act:$it") })
+
+    @Test
+    fun a_contact_with_many_actions_shows_the_first_few_and_a_more_control() {
+        show(engineOf(manyActions(9)))
+        type("alex")
+        compose.onNodeWithTag("action-contact:1-Act6", useUnmergedTree = true).assertIsDisplayed()
+        compose.onAllNodesWithTag("action-contact:1-Act7", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("more-actions-contact:1", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun more_shows_the_rest_and_a_pick_keeps_its_own_action() {
+        show(engineOf(manyActions(9)))
+        type("alex")
+        compose.onNodeWithTag("more-actions-contact:1", useUnmergedTree = true).performClick()
+        compose.onAllNodesWithTag("more-actions-contact:1", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("action-contact:1-Act9", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("act:9"), launched.toList())
+    }
+
+    @Test
+    fun a_contact_with_few_actions_has_no_more_control() {
+        show(engineOf(manyActions(6)))
+        type("alex")
+        compose.onNodeWithTag("action-contact:1-Act6", useUnmergedTree = true).assertIsDisplayed()
+        compose.onAllNodesWithTag("more-actions-contact:1", useUnmergedTree = true).assertCountEquals(0)
+    }
+
     @Test
     fun picking_a_secondary_action_reports_it_with_the_owner() {
         val keyed = contact.copy(secondary = listOf(action("Call", "call:1").copy(recentId = "contact:1|call|+15550100")))

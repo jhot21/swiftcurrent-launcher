@@ -197,6 +197,7 @@
     <string name="action_sheet_remove_favorite">Remove from favorites</string>
     <string name="applist_show_actions">Show actions</string>
     <string name="search_event_repeats">Repeats</string>
+    <string name="search_more_actions">More</string>
     <string name="search_show_menu">Show menu</string>
     <string name="search_hide_action">Hide this contact method</string>
     <string name="search_hide_title">Hide this contact method?</string>
