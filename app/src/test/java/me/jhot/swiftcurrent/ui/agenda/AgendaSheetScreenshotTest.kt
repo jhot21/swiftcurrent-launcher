@@ -42,9 +42,9 @@ class AgendaSheetScreenshotTest {
 
     @Test
     fun agendaSheet_alarms() {
-        val dentist = AgendaEvent("Dentist", at(8, 0), at(9, 0), true, null, 0x9C27B0, 2)
-        val standup = AgendaEvent("Standup", at(9, 11, 30), at(9, 12), false, null, 0x2E7D32, 1)
-        val sync = AgendaEvent("Team sync", at(9, 18), at(9, 19), false, "Room 4", 0xD50000, 1)
+        val dentist = AgendaEvent("Dentist", at(8, 0), at(9, 0), true, null, 0x9C27B0, 2, eventId = 1)
+        val standup = AgendaEvent("Standup", at(9, 11, 30), at(9, 12), false, null, 0x2E7D32, 1, eventId = 2)
+        val sync = AgendaEvent("Team sync", at(9, 18), at(9, 19), false, "Room 4", 0xD50000, 1, eventId = 3)
         val days = listOf(
             AgendaDay(LocalDate.of(2026, 11, 8), "today", listOf(dentist)),
             AgendaDay(LocalDate.of(2026, 11, 9), "tomorrow", listOf(standup, sync)),

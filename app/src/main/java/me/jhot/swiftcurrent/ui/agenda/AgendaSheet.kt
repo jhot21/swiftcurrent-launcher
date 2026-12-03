@@ -222,9 +222,12 @@ private fun DroppedAlarmMark() {
 private fun AlarmGlyph(description: String, dropped: Boolean) {
     Canvas(Modifier.size(14.dp).semantics { contentDescription = description }) {
         val w = 1.5.dp.toPx()
-        val r = size.minDimension / 2 - w
+        val r = size.minDimension / 2 - w * 2
         val c = center
         drawCircle(Tokens.dimText, radius = r, center = c, style = Stroke(w))
+        // The two bells; without them the mark reads as a plain clock.
+        drawLine(Tokens.dimText, Offset(0f, size.height * 0.25f), Offset(size.width * 0.25f, 0f), w)
+        drawLine(Tokens.dimText, Offset(size.width * 0.75f, 0f), Offset(size.width, size.height * 0.25f), w)
         drawLine(Tokens.dimText, c, Offset(c.x, c.y - r * 0.55f), w)
         drawLine(Tokens.dimText, c, Offset(c.x + r * 0.45f, c.y), w)
         if (dropped) drawLine(Tokens.dimText, Offset(0f, size.height), Offset(size.width, 0f), w)
