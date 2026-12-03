@@ -1,0 +1,266 @@
+package me.jhot.swiftcurrent.ui.agenda
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.alarms.AlarmRule
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi", sdk = [34])
+class EventAlarmSheetsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val zone = ZoneId.of("America/Denver")
+    private fun at(d: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 11, d, h, m, 0, 0, zone).toInstant()
+
+    // Sunday 8 November, 22:23: the default hour before an event tomorrow is still ahead.
+    private val now = at(8, 22, 23)
+    private fun event(title: String, start: Instant, allDay: Boolean = false, id: Long = 1) =
+        AgendaEvent(title, start, start.plusSeconds(if (allDay) 86_400 else 1_800), allDay, null, 0x2E7D32, 1, eventId = id)
+
+    private val standup = event("Standup", at(9, 11, 30), id = 11)
+    private val holiday = event("Holiday", at(12, 0), allDay = true, id = 12)
+    private val early = event("Early", at(8, 23), id = 13)
+    private val soon = event("Soon", at(8, 23, 40), id = 14)
+    private val conference = event("Conference", at(12, 11, 30), id = 15)
+
+    private fun showMenu(
+        hasAlarm: Boolean = false,
+        onCreate: () -> Unit = {},
+        onChange: () -> Unit = {},
+        onRemove: () -> Unit = {},
+        onDismiss: () -> Unit = {},
+    ) = compose.setContent {
+        EventMenuSheet("Standup", hasAlarm, onCreate, onChange, onRemove, onDismiss)
+    }
+
+    private fun showSheet(
+        event: AgendaEvent = standup,
+        warnNotHome: Boolean = false,
+        pickTime: (LocalTime, (LocalTime) -> Unit) -> Unit = { _, _ -> },
+        onSave: (AlarmRule) -> Unit = {},
+        onDismiss: () -> Unit = {},
+    ) = compose.setContent {
+        EventAlarmSheet(event, now, zone, warnNotHome, onSave, onDismiss, pickTime)
+    }
+
+    @Test
+    fun the_menu_without_an_alarm_offers_only_create() {
+        var created = 0
+        var changed = 0
+        var removed = 0
+        showMenu(onCreate = { created++ }, onChange = { changed++ }, onRemove = { removed++ })
+
+        compose.onNodeWithText("Create alarm").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Change alarm").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Remove alarm").fetchSemanticsNodes().size)
+
+        compose.onNodeWithText("Create alarm").performClick()
+        assertEquals(1, created)
+        assertEquals(0, changed)
+        assertEquals(0, removed)
+    }
+
+    @Test
+    fun the_menu_with_an_alarm_offers_change_and_remove() {
+        var created = 0
+        var changed = 0
+        var removed = 0
+        showMenu(hasAlarm = true, onCreate = { created++ }, onChange = { changed++ }, onRemove = { removed++ })
+
+        assertEquals(0, compose.onAllNodesWithText("Create alarm").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Change alarm").performClick()
+        compose.onNodeWithText("Remove alarm").performClick()
+        assertEquals(1, changed)
+        assertEquals(1, removed)
+        assertEquals(0, created)
+    }
+
+    @Test
+    fun both_sheets_dismiss_with_back() {
+        var dismissed = 0
+        showMenu(onDismiss = { dismissed++ })
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun a_timed_event_offers_the_minute_chips_with_sixty_selected_and_shows_the_result() {
+        showSheet()
+
+        for (minutes in listOf(15, 30, 45, 60, 90)) {
+            compose.onNodeWithTag("alarm-chip-$minutes").assertIsDisplayed()
+        }
+        compose.onNodeWithTag("alarm-chip-custom").assertIsDisplayed()
+        compose.onNodeWithTag("alarm-chip-60").assertIsSelected()
+        // The event start and the time the alarm would ring.
+        compose.onNodeWithText("11:30 AM", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("10:30 AM", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun save_reports_the_default_sixty_minutes_before_the_start() {
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(onSave = { saved += it })
+
+        compose.onNodeWithTag("alarm-save").performClick()
+        assertEquals(listOf<AlarmRule>(AlarmRule.BeforeStart(60)), saved)
+    }
+
+    @Test
+    fun another_chip_changes_the_resulting_time_and_the_saved_rule() {
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(onSave = { saved += it })
+
+        compose.onNodeWithTag("alarm-chip-15").performClick()
+        compose.onNodeWithTag("alarm-chip-15").assertIsSelected()
+        compose.onNodeWithText("11:15 AM", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithTag("alarm-save").performClick()
+        assertEquals(listOf<AlarmRule>(AlarmRule.BeforeStart(15)), saved)
+    }
+
+    @Test
+    fun custom_accepts_one_to_1440_minutes() {
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(event = conference, onSave = { saved += it })
+
+        compose.onNodeWithTag("alarm-chip-custom").performClick()
+        compose.onNodeWithTag("alarm-custom").performTextClearance()
+        compose.onNodeWithTag("alarm-custom").performTextInput("1440")
+        compose.onNodeWithTag("alarm-save").assertIsEnabled().performClick()
+        assertEquals(listOf<AlarmRule>(AlarmRule.BeforeStart(1440)), saved)
+
+        compose.onNodeWithTag("alarm-custom").performTextClearance()
+        compose.onNodeWithTag("alarm-custom").performTextInput("0")
+        compose.onNodeWithTag("alarm-save").assertIsNotEnabled()
+
+        compose.onNodeWithTag("alarm-custom").performTextClearance()
+        compose.onNodeWithTag("alarm-custom").performTextInput("1441")
+        compose.onNodeWithTag("alarm-save").assertIsNotEnabled()
+
+        compose.onNodeWithTag("alarm-custom").performTextClearance()
+        compose.onNodeWithTag("alarm-custom").performTextInput("1")
+        compose.onNodeWithTag("alarm-save").assertIsEnabled().performClick()
+        assertEquals(AlarmRule.BeforeStart(1), saved.last())
+    }
+
+    @Test
+    fun at_a_time_opens_the_picker_an_hour_before_the_start_and_saves_that_instant() {
+        val initials = mutableListOf<LocalTime>()
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(
+            pickTime = { initial, onPicked ->
+                initials += initial
+                onPicked(LocalTime.of(9, 15))
+            },
+            onSave = { saved += it },
+        )
+
+        compose.onNodeWithTag("alarm-mode-at").performClick()
+        compose.onNodeWithTag("alarm-mode-at").assertIsSelected()
+        assertEquals(listOf(LocalTime.of(10, 30)), initials)
+        compose.onNodeWithText("9:15 AM", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithTag("alarm-save").performClick()
+        assertEquals(listOf<AlarmRule>(AlarmRule.At(at(9, 9, 15))), saved)
+    }
+
+    @Test
+    fun at_a_time_without_a_pick_defaults_to_an_hour_before_the_start() {
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(pickTime = { _, _ -> }, onSave = { saved += it })
+
+        compose.onNodeWithTag("alarm-mode-at").performClick()
+        compose.onNodeWithTag("alarm-save").performClick()
+        assertEquals(listOf<AlarmRule>(AlarmRule.At(at(9, 10, 30))), saved)
+    }
+
+    @Test
+    fun an_all_day_event_chooses_its_day_or_the_evening_before() {
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(event = holiday, onSave = { saved += it })
+
+        assertEquals(0, compose.onAllNodesWithTag("alarm-mode-before").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Before start").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("alarm-mode-that-day").assertIsSelected()
+        compose.onNodeWithText("8:00 AM", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("alarm-save").performClick()
+        assertEquals(listOf<AlarmRule>(AlarmRule.At(at(12, 8, 0))), saved)
+
+        compose.onNodeWithTag("alarm-mode-evening-before").performClick()
+        compose.onNodeWithTag("alarm-mode-evening-before").assertIsSelected()
+        compose.onNodeWithText("8:00 PM", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("alarm-save").performClick()
+        assertEquals(AlarmRule.At(at(11, 20, 0)), saved.last())
+    }
+
+    @Test
+    fun a_time_that_has_already_passed_cannot_be_saved() {
+        showSheet(event = early)
+
+        compose.onNodeWithTag("alarm-save").assertIsNotEnabled()
+        // Fifteen minutes before its start is still ahead, so it can be saved again.
+        compose.onNodeWithTag("alarm-chip-15").performClick()
+        compose.onNodeWithTag("alarm-save").assertIsEnabled()
+    }
+
+    @Test
+    fun an_alarm_more_than_two_hours_away_warns_when_swiftcurrent_is_not_home() {
+        showSheet(warnNotHome = true)
+        compose.onNodeWithText(NOT_HOME).assertIsDisplayed()
+    }
+
+    @Test
+    fun an_alarm_within_two_hours_does_not_warn() {
+        showSheet(event = soon, warnNotHome = true)
+        assertEquals(0, compose.onAllNodesWithText(NOT_HOME).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun being_home_needs_no_warning_even_far_ahead() {
+        showSheet(warnNotHome = false)
+        assertEquals(0, compose.onAllNodesWithText(NOT_HOME).fetchSemanticsNodes().size)
+    }
+
+    private companion object {
+        const val NOT_HOME = "Swiftcurrent isn't your home app, so this alarm won't be set."
+    }
+
+    // An hour before a 00:30 start is the evening before; the picked-time default stays on the event's date.
+    @Test
+    fun at_a_time_for_an_event_just_after_midnight_does_not_default_to_after_it() {
+        val saved = mutableListOf<AlarmRule>()
+        showSheet(event("Flight", at(10, 0, 30), id = 16), onSave = { saved += it })
+
+        compose.onNodeWithTag("alarm-mode-at").performClick()
+        compose.onNodeWithTag("alarm-save").performClick()
+
+        assertEquals(listOf<AlarmRule>(AlarmRule.At(at(10, 0, 0))), saved)
+    }
+}

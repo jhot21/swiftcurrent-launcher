@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.Screen
@@ -25,6 +26,12 @@ sealed interface Overlay {
     /** The rename sheet for a Home item; the editor shows its own for its rows. */
     data class Rename(val entry: Entry) : Overlay
     data object Agenda : Overlay
+
+    /** The long-press menu for an agenda event: create its alarm, or change or remove the one it has. */
+    data class EventMenu(val event: AgendaEvent) : Overlay
+
+    /** The create-or-change alarm sheet for an agenda event. */
+    data class EventAlarm(val event: AgendaEvent) : Overlay
 }
 
 /** What the editor screen is editing; held by the shell while [me.jhot.swiftcurrent.lock.Screen.Editor] shows. */
@@ -102,6 +109,14 @@ class ShellState {
 
     fun openAgenda() {
         _overlay.value = Overlay.Agenda
+    }
+
+    fun openEventMenu(event: AgendaEvent) {
+        _overlay.value = Overlay.EventMenu(event)
+    }
+
+    fun openEventAlarm(event: AgendaEvent) {
+        _overlay.value = Overlay.EventAlarm(event)
     }
 
     fun dismissOverlay() {

@@ -1,0 +1,315 @@
+package me.jhot.swiftcurrent.ui.agenda
+
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.alarms.AlarmRule
+import me.jhot.swiftcurrent.alarms.AlarmRules
+import me.jhot.swiftcurrent.ui.design.AppText
+import me.jhot.swiftcurrent.ui.design.AppType
+import me.jhot.swiftcurrent.ui.design.SheetCard
+import me.jhot.swiftcurrent.ui.design.SheetScaffold
+import me.jhot.swiftcurrent.ui.design.Tokens
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+private const val DEFAULT_MINUTES = 60
+private const val CUSTOM_LEAST = 1
+private const val CUSTOM_MOST = 1440
+private const val CUSTOM_DIGITS = 4
+private val MORNING = LocalTime.of(8, 0)
+private val EVENING = LocalTime.of(20, 0)
+
+/**
+ * The long-press menu for an agenda event: one way to make an alarm, or [hasAlarm] the two ways to change or remove it.
+ * [title] is the event's name, exactly as the row showed it.
+ */
+@Composable
+fun EventMenuSheet(
+    title: String,
+    hasAlarm: Boolean,
+    onCreate: () -> Unit,
+    onChange: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SheetScaffold(title = title, onDismiss = onDismiss) {
+        if (hasAlarm) {
+            SheetCard(
+                icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_change),
+                onClick = onChange, modifier = Modifier.testTag("event-menu-change"),
+            )
+            SheetCard(
+                icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_remove),
+                onClick = onRemove, modifier = Modifier.testTag("event-menu-remove"),
+            )
+        } else {
+            SheetCard(
+                icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_create),
+                onClick = onCreate, modifier = Modifier.testTag("event-menu-create"),
+            )
+        }
+    }
+}
+
+/**
+ * Places an alarm for [event]: minutes before a timed event's start, a picked time on its date, or, for an all-day
+ * event, a picked time on that day or the evening before. The alarm's own instant decides whether Save is offered, and
+ * [warnNotHome] with more than [AlarmRules.LEAD] to go explains that the launcher cannot hand it to Clock.
+ *
+ * [pickTime] is the platform dialog in the app and a fake in tests.
+ */
+@Composable
+fun EventAlarmSheet(
+    event: AgendaEvent,
+    now: Instant,
+    zone: ZoneId,
+    warnNotHome: Boolean,
+    onSave: (AlarmRule) -> Unit,
+    onDismiss: () -> Unit,
+    pickTime: (initial: LocalTime, onPicked: (LocalTime) -> Unit) -> Unit = rememberPlatformTimePicker(),
+) {
+    val locale = LocalLocale.current.platformLocale
+    val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
+    val dateFormat = remember(locale) {
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale)
+    }
+    val eventDate = event.start.atZone(zone).toLocalDate()
+    // An hour before, but never back across midnight: a picked time is placed on the event's own date.
+    val defaultAtTime = maxOf(event.start.minus(Duration.ofHours(1)), eventDate.atStartOfDay(zone).toInstant())
+        .atZone(zone).toLocalTime()
+
+    var byMinutes by remember(event) { mutableStateOf(!event.allDay) }
+    var minutes by remember(event) { mutableStateOf(DEFAULT_MINUTES) }
+    var custom by remember(event) { mutableStateOf(false) }
+    var customText by remember(event) { mutableStateOf("") }
+    var pickedAt by remember(event) { mutableStateOf<Instant?>(null) }
+    var eveningBefore by remember(event) { mutableStateOf(false) }
+    var allDayTime by remember(event) { mutableStateOf<LocalTime?>(null) }
+
+    val minutesValue = if (custom) customText.toIntOrNull() else minutes
+    val minutesValid = minutesValue != null && minutesValue in CUSTOM_LEAST..CUSTOM_MOST
+    val beforeStart = minutesValue?.takeIf { it in CUSTOM_LEAST..CUSTOM_MOST }
+        ?.let { AlarmRules.alarmAt(AlarmRule.BeforeStart(it), event.start) }
+    val atInstant = pickedAt ?: LocalDateTime.of(eventDate, defaultAtTime).atZone(zone).toInstant()
+    val allDayDate = if (eveningBefore) eventDate.minusDays(1) else eventDate
+    val allDayTimeNow = allDayTime ?: if (eveningBefore) EVENING else MORNING
+    val allDayInstant = LocalDateTime.of(allDayDate, allDayTimeNow).atZone(zone).toInstant()
+
+    val at = when {
+        event.allDay -> allDayInstant
+        byMinutes -> beforeStart
+        else -> atInstant
+    }
+    val canSave = at != null && AlarmRules.canSave(at, now)
+    val warn = warnNotHome && at != null && Duration.between(now, at) > AlarmRules.LEAD
+
+    fun pick(initial: LocalTime, onPicked: (LocalTime) -> Unit) = pickTime(initial) { onPicked(it) }
+
+    SheetScaffold(
+        title = event.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.alarm_untitled),
+        onDismiss = onDismiss,
+    ) {
+        Box(Modifier.testTag("event-alarm-sheet"))
+        if (event.allDay) {
+            OptionRow {
+                OptionChip(stringResource(R.string.alarm_that_day), !eveningBefore, "alarm-mode-that-day") { eveningBefore = false }
+                OptionChip(stringResource(R.string.alarm_evening_before), eveningBefore, "alarm-mode-evening-before") {
+                    eveningBefore = true
+                }
+            }
+            TimeChoiceCard(
+                title = stringResource(R.string.alarm_at_time, timeFormat.text(allDayInstant, zone)),
+                description = dateFormat.format(allDayDate),
+                onClick = { pick(allDayTimeNow) { allDayTime = it } },
+            )
+        } else {
+            OptionRow {
+                OptionChip(stringResource(R.string.alarm_before_start), byMinutes, "alarm-mode-before") { byMinutes = true }
+                OptionChip(stringResource(R.string.alarm_at_a_time), !byMinutes, "alarm-mode-at") {
+                    byMinutes = false
+                    pick(defaultAtTime) { pickedAt = onDate(eventDate, it, zone) }
+                }
+            }
+            if (byMinutes) {
+                OptionRow {
+                    for (m in listOf(15, 30, 45, 60, 90)) {
+                        OptionChip(stringResource(R.string.alarm_minutes_option, m), !custom && minutes == m, "alarm-chip-$m") {
+                            custom = false
+                            minutes = m
+                        }
+                    }
+                    OptionChip(stringResource(R.string.alarm_custom), custom, "alarm-chip-custom") {
+                        custom = true
+                        if (customText.isBlank()) customText = minutes.toString()
+                    }
+                }
+                if (custom) CustomMinutesField(customText) { customText = it }
+                AppText(
+                    stringResource(R.string.alarm_starts, dateFormat.format(event.start.atZone(zone)) + ", " + timeFormat.text(event.start, zone)),
+                    AppType.label, color = Tokens.dimText,
+                )
+                beforeStart?.let { AppText(stringResource(R.string.alarm_at_time, timeFormat.text(it, zone)), AppType.body) }
+            } else {
+                TimeChoiceCard(
+                    title = stringResource(R.string.alarm_at_time, timeFormat.text(atInstant, zone)),
+                    description = dateFormat.format(eventDate),
+                    onClick = { pick(atInstant.atZone(zone).toLocalTime()) { pickedAt = onDate(eventDate, it, zone) } },
+                )
+            }
+        }
+        if (warn) {
+            AppText(stringResource(R.string.alarm_not_home), AppType.label, Modifier.testTag("alarm-warn-not-home"), color = Tokens.dimText)
+        }
+        SaveButton(canSave) {
+            val rule = when {
+                event.allDay -> AlarmRule.At(allDayInstant)
+                byMinutes -> minutesValue?.takeIf { it in CUSTOM_LEAST..CUSTOM_MOST }?.let { AlarmRule.BeforeStart(it) }
+                else -> AlarmRule.At(atInstant)
+            }
+            if (rule != null) onSave(rule)
+        }
+    }
+}
+
+private fun onDate(date: LocalDate, time: LocalTime, zone: ZoneId): Instant =
+    LocalDateTime.of(date, time).atZone(zone).toInstant()
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OptionRow(content: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        content()
+    }
+}
+
+/** One of a set of mutually exclusive choices; selected fills in and reports itself as selected to accessibility. */
+@Composable
+private fun OptionChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(Tokens.pillShape)
+            .background(if (selected) Tokens.dot else Tokens.card)
+            .testTag(tag)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    ) {
+        AppText(label, AppType.label, color = if (selected) Tokens.black else Tokens.text)
+    }
+}
+
+/** The chosen time, with its date; a tap asks for another through the platform picker. */
+@Composable
+private fun TimeChoiceCard(title: String, description: String, onClick: () -> Unit) {
+    SheetCard(
+        icon = { AlarmGlyph() }, title = title, description = description,
+        onClick = onClick, modifier = Modifier.testTag("alarm-time"),
+    )
+}
+
+@Composable
+private fun CustomMinutesField(text: String, onChange: (String) -> Unit) {
+    Column {
+        AppText(stringResource(R.string.alarm_custom_minutes), AppType.label, color = Tokens.dimText)
+        Box(Modifier.fillMaxWidth().background(Tokens.card, Tokens.cardShape).padding(horizontal = 20.dp, vertical = 14.dp)) {
+            BasicTextField(
+                value = text,
+                onValueChange = { onChange(it.filter(Char::isDigit).take(CUSTOM_DIGITS)) },
+                singleLine = true,
+                textStyle = AppType.body.copy(color = Tokens.text),
+                cursorBrush = SolidColor(Tokens.text),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().testTag("alarm-custom"),
+            )
+        }
+    }
+}
+
+/** The save pill, dimmed and inert until the chosen time can still ring. */
+@Composable
+private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().testTag("alarm-save").alpha(if (enabled) 1f else 0.4f)
+            .background(Tokens.text, Tokens.pillShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { AppText(stringResource(R.string.alarm_save), AppType.body, color = Tokens.black) }
+}
+
+/** A small alarm clock, drawn like the agenda's mark. */
+@Composable
+private fun AlarmGlyph() {
+    Canvas(Modifier.size(20.dp)) {
+        val w = 1.6.dp.toPx()
+        val r = size.minDimension / 2 - w * 2
+        val c = center
+        drawCircle(Tokens.text, radius = r, center = c, style = Stroke(w))
+        drawLine(Tokens.text, c, Offset(c.x, c.y - r * 0.55f), w)
+        drawLine(Tokens.text, c, Offset(c.x + r * 0.45f, c.y), w)
+        // The two bells, as short strokes either side of the top.
+        drawLine(Tokens.text, Offset(r * 0.25f, 0f), Offset(r * 0.75f, r * 0.45f), w)
+        drawLine(Tokens.text, Offset(size.width - r * 0.25f, 0f), Offset(size.width - r * 0.75f, r * 0.45f), w)
+    }
+}
+
+/** The platform's own time dialog, themed like the rest of the launcher; tests pass their own. */
+@Composable
+private fun rememberPlatformTimePicker(): (LocalTime, (LocalTime) -> Unit) -> Unit {
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
+    return remember(context, is24Hour) {
+        { initial: LocalTime, onPicked: (LocalTime) -> Unit ->
+            TimePickerDialog(
+                context,
+                android.R.style.Theme_Material_Dialog,
+                { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
+                initial.hour,
+                initial.minute,
+                is24Hour,
+            ).show()
+        }
+    }
+}
+
+private fun DateTimeFormatter.text(at: Instant, zone: ZoneId): String =
+    format(at.atZone(zone)).replace('\u202f', ' ').replace('\u00a0', ' ')

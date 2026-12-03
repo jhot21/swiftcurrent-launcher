@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -130,6 +131,21 @@ class ShellStateTest {
         s.onHomePressed(session)
         assertEquals(Overlay.None, s.overlay.value)
         assertEquals(Screen.Home, session.screen.value)
+    }
+
+    @Test
+    fun the_alarm_sheets_replace_the_agenda_and_returning_shows_it_again() {
+        val start = java.time.Instant.parse("2026-11-08T11:30:00Z")
+        val event = AgendaEvent("Standup", start, start.plusSeconds(1800), false, null, 0x2E7D32, 1, eventId = 21)
+        val s = ShellState()
+
+        s.openAgenda()
+        s.openEventMenu(event)
+        assertEquals(Overlay.EventMenu(event), s.overlay.value)
+        s.openEventAlarm(event)
+        assertEquals(Overlay.EventAlarm(event), s.overlay.value)
+        s.openAgenda()
+        assertEquals(Overlay.Agenda, s.overlay.value)
     }
 
     @Test

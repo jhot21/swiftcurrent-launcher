@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.BuildConfig
@@ -55,6 +57,10 @@ import me.jhot.swiftcurrent.agenda.CalendarAccess
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
+import me.jhot.swiftcurrent.alarms.AlarmState
+import me.jhot.swiftcurrent.alarms.CreateResult
+import me.jhot.swiftcurrent.alarms.EventAlarm
+import me.jhot.swiftcurrent.alarms.RemovalReason
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
 import me.jhot.swiftcurrent.context.DefaultMeldModes
@@ -110,6 +116,10 @@ import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
 import me.jhot.swiftcurrent.shortcuts.withoutShortcut
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
+import me.jhot.swiftcurrent.ui.agenda.AlarmMark
+import me.jhot.swiftcurrent.ui.agenda.EventAlarmSheet
+import me.jhot.swiftcurrent.ui.agenda.EventMenuSheet
+import me.jhot.swiftcurrent.ui.agenda.RemovalLine
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -141,6 +151,8 @@ import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 import me.jhot.swiftcurrent.ui.settings.SetupChecklist
 import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** How far ahead the agenda looks. */
 private const val AGENDA_DAYS = 14
@@ -337,6 +349,33 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     }
     val agendaFormatter = rememberAgendaFormatter()
     val agendaZone = remember(agendaNow) { deps.zone() }
+
+    // The alarms the launcher holds, as the agenda marks them: their times in the locale's short format, and the
+    // clock alarms still to be dismissed as whole lines.
+    val alarmRows by remember(deps) { deps.eventAlarms?.all ?: emptyFlow<List<EventAlarm>>() }.collectAsState(emptyList())
+    val locale = LocalLocale.current.platformLocale
+    val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
+    fun alarmTime(at: Instant): String =
+        alarmTimeFormat.format(at.atZone(agendaZone)).replace('\u202f', ' ').replace('\u00a0', ' ')
+    val untitledAlarm = stringResource(R.string.alarm_untitled)
+    val cancelledLine = stringResource(R.string.alarm_removal_cancelled)
+    val movedLine = stringResource(R.string.alarm_removal_moved)
+    val alarmMarks = remember(alarmRows, agendaZone, alarmTimeFormat, untitledAlarm) {
+        alarmRows.mapNotNull { row ->
+            when (row.state) {
+                AlarmState.WAITING, AlarmState.IN_CLOCK -> row.key to AlarmMark(alarmTime(row.at))
+                AlarmState.DROPPED -> row.key to AlarmMark(alarmTime(row.at), dropped = true)
+                AlarmState.REMOVE -> null
+            }
+        }.toMap()
+    }
+    val alarmRemovals = remember(alarmRows, agendaZone, alarmTimeFormat, untitledAlarm, cancelledLine, movedLine) {
+        alarmRows.filter { it.state == AlarmState.REMOVE }.map { row ->
+            val name = row.title?.takeIf { it.isNotBlank() } ?: untitledAlarm
+            val template = if (row.reason == RemovalReason.MOVED) movedLine else cancelledLine
+            RemovalLine(row.id, String.format(template, name, alarmTime(row.at)))
+        }
+    }
     // One pass gives the whole line and the part after the title, so Home can cut only the title.
     val nextLine = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone, calendarOk) {
         if (calendarOk) agendaFormatter.nextLineParts(agendaEvents, agendaNow, agendaZone) else null
@@ -624,6 +663,58 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     now = agendaNow,
                     zone = agendaZone,
                     onEvent = { e -> state.dismissOverlay(); start(AgendaIntents.view(e, agendaZone)) },
+                    alarms = alarmMarks,
+                    removals = alarmRemovals,
+                    // Without the alarm logic (a fake with no clock) a hold has nothing to open.
+                    onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
+                    onRemoveNow = { id -> scope.launch { withContext(io) { deps.eventAlarms?.remove(id) } } },
+                )
+            }
+            is Overlay.EventMenu -> {
+                val alarms = deps.eventAlarms
+                EventMenuSheet(
+                    title = agendaFormatter.title(o.event),
+                    hasAlarm = alarmRows.any {
+                        it.key == o.event.key && (it.state == AlarmState.WAITING || it.state == AlarmState.IN_CLOCK)
+                    },
+                    onCreate = { state.openEventAlarm(o.event) },
+                    onChange = { state.openEventAlarm(o.event) },
+                    onRemove = {
+                        state.openAgenda()
+                        // Only the alarms this occurrence still has: a dropped or pending-removal row is not one.
+                        val ids = alarmRows
+                            .filter { it.key == o.event.key && (it.state == AlarmState.WAITING || it.state == AlarmState.IN_CLOCK) }
+                            .map { it.id }
+                        if (alarms != null && ids.isNotEmpty()) {
+                            scope.launch { withContext(io) { ids.forEach { alarms.remove(it) } } }
+                        }
+                    },
+                    onDismiss = state::openAgenda,
+                )
+            }
+            is Overlay.EventAlarm -> {
+                val alarms = deps.eventAlarms
+                // The home role is a binder call, so it is read off the main thread. No warning until the answer is
+                // in: it would otherwise flash for the many who do have the launcher as home.
+                val warnNotHome by produceIo(false, io, o.event) { alarms?.isHome == false }
+                val noClock = stringResource(R.string.alarm_no_clock)
+                EventAlarmSheet(
+                    event = o.event,
+                    now = agendaNow,
+                    zone = agendaZone,
+                    warnNotHome = warnNotHome,
+                    onSave = { rule ->
+                        state.openAgenda()
+                        if (alarms != null) {
+                            scope.launch {
+                                when (withContext(io) { alarms.create(o.event, rule) }) {
+                                    CreateResult.NO_CLOCK -> state.showMessage(ShellMessage.Notice(noClock))
+                                    CreateResult.SAVED, CreateResult.PAST -> Unit
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = state::openAgenda,
                 )
             }
             is Overlay.Rename -> {

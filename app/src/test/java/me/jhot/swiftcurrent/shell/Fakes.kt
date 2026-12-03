@@ -15,6 +15,10 @@ import me.jhot.swiftcurrent.agenda.AgendaMapper
 import me.jhot.swiftcurrent.agenda.CalendarAccess
 import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.agenda.CalendarRepository
+import me.jhot.swiftcurrent.alarms.AlarmPlatform
+import me.jhot.swiftcurrent.alarms.AlarmRules
+import me.jhot.swiftcurrent.alarms.EventAlarms
+import me.jhot.swiftcurrent.alarms.RoomEventAlarmStore
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
@@ -191,10 +195,11 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
 
     /** Counts as an older version left them in DataStore; the given data's counts start here, as on an upgrade. */
     @Volatile var legacyCounts: Map<String, Int>? = data.launchCounts.ifEmpty { null }
-    val usageDao = androidx.room.Room.inMemoryDatabaseBuilder(
+    private val database = androidx.room.Room.inMemoryDatabaseBuilder(
         androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(),
         SwiftcurrentDatabase::class.java,
-    ).build().usage()
+    ).build()
+    val usageDao = database.usage()
     override val usage = RoomUsageStore(
         usageDao,
         object : LegacyCounts {
@@ -219,6 +224,17 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     )
     val fakeCalendar = FakeCalendar()
     override val calendar: CalendarRepository = fakeCalendar
+
+    val fakeAlarmPlatform = FakeAlarmPlatform()
+
+    /** Real alarm logic over the in-memory database, the fake calendar and a fake platform, so the sheet's calls really run. */
+    override val eventAlarms = EventAlarms(
+        RoomEventAlarmStore(database.eventAlarms()),
+        fakeCalendar,
+        fakeAlarmPlatform,
+        { java.time.Instant.ofEpochMilli(nowMillis) },
+        { zone() },
+    ) { title, start -> AlarmRules.label(title, start, zone(), java.util.Locale.US, false, "Event") }
 
     /** The phone's contacts, one row per way to reach them. */
     @Volatile var contactRows: List<ContactRow> = emptyList()
@@ -332,6 +348,30 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         override fun modes() = meldModeNames
         override fun active(): List<String>? = null
     }
+}
+
+/** Records Clock and wake-up requests; [takesAlarms] false stands for a phone with no clock app. */
+internal class FakeAlarmPlatform : AlarmPlatform {
+    @Volatile var home = true
+
+    @Volatile var foreground = true
+
+    @Volatile var screen = true
+
+    @Volatile var takesAlarms = true
+
+    val sets = CopyOnWriteArrayList<java.time.Instant>()
+    val dismissals = CopyOnWriteArrayList<String>()
+    val scheduled = CopyOnWriteArrayList<java.time.Instant?>()
+
+    override fun canLaunch() = foreground || home
+    override fun screenOn() = screen
+    override fun isHome() = home
+    override fun set(at: java.time.Instant, label: String): Boolean = takesAlarms.also { if (it) sets += at }
+    override fun dismiss(label: String): Boolean = takesAlarms.also { if (it) dismissals += label }
+    override suspend fun settle() {}
+    override fun returnHome() {}
+    override fun schedule(at: java.time.Instant?) { scheduled += at }
 }
 
 /** What the launcher asked the vibrator for, so a test can tell which tick fired and how strong. */

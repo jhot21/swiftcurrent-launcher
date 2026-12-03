@@ -279,6 +279,65 @@ class LauncherShellTest {
     }
 
     @Test
+    fun long_press_opens_the_event_menu_and_saving_an_alarm_returns_to_the_agenda_with_the_mark() {
+        startWithAgenda(listOf(teamSync))
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+
+        compose.onNodeWithTag("alarm-save").performClick()
+        // Saving closes the sheet and lands back on the agenda, where the row now shows the alarm's time.
+        waitForTag("agenda-sheet")
+        waitForTag("agenda-alarm")
+        compose.onNodeWithText("10:30 AM").assertIsDisplayed()
+    }
+
+    @Test
+    fun removing_an_alarm_from_the_menu_returns_to_the_agenda_without_the_mark() {
+        startWithAgenda(listOf(teamSync))
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForTag("agenda-alarm")
+
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-remove")
+        compose.onNodeWithText("Remove alarm").performClick()
+        waitForTag("agenda-sheet")
+        compose.waitUntil(5_000) { !exists("agenda-alarm") }
+    }
+
+    @Test
+    fun an_alarm_no_clock_app_took_says_so_and_leaves_the_agenda_open() {
+        val deps = startWithAgenda(listOf(teamSync))
+        deps.fakeAlarmPlatform.takesAlarms = false
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-save").performClick()
+
+        waitForTag("shell-message")
+        compose.onNodeWithText("No clock app took the alarm.").assertIsDisplayed()
+        waitForTag("agenda-sheet")
+        assertTrue(!exists("agenda-alarm"))
+    }
+
+    @Test
     fun new_event_and_event_taps_open_the_calendar_app() {
         val deps = startWithAgenda(listOf(teamSync))
         waitForTag("event")
