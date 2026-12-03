@@ -23,6 +23,26 @@ data class LaunchCountRow(
     val count: Int,
 )
 
+/**
+ * One alarm the launcher is looking after, as stored. A rule is either [ruleMinutes] before the start or the fixed
+ * [ruleAt]; times are epoch millis.
+ */
+@Entity(tableName = "event_alarm")
+data class EventAlarmRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val seriesId: Long,
+    val instanceMs: Long?,
+    val calendarId: Long,
+    val title: String?,
+    val eventStart: Long,
+    val ruleMinutes: Int?,
+    val ruleAt: Long?,
+    val at: Long,
+    val label: String,
+    val state: String,
+    val reason: String?,
+)
+
 object PickSource {
     const val SEARCH = "search"
 

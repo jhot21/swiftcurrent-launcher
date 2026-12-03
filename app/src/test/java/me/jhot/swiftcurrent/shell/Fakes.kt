@@ -142,7 +142,11 @@ internal class FakeCalendar(var events: List<AgendaEvent> = emptyList(), var inf
 
     /** What the alarm reconcile sees; null is a read that failed. */
     @Volatile var alarmRows: List<AgendaEvent>? = null
-    override fun alarmEvents(from: java.time.Instant, to: java.time.Instant): List<AgendaEvent>? = alarmRows
+    val alarmReads = java.util.concurrent.atomic.AtomicInteger()
+    override fun alarmEvents(from: java.time.Instant, to: java.time.Instant): List<AgendaEvent>? {
+        alarmReads.incrementAndGet()
+        return alarmRows
+    }
 
     @Volatile var changesFlow: Flow<Unit> = emptyFlow()
     override val changes: Flow<Unit> get() = changesFlow

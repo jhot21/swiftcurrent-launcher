@@ -40,4 +40,20 @@ class MigrationTest {
             assertEquals(3, c.getInt(1))
         }
     }
+
+    @Test
+    fun migrating_2_to_3_keeps_usage_rows_and_adds_event_alarms() {
+        helper.createDatabase("migration-3", 2).apply {
+            execSQL("INSERT INTO launch_count (component, count) VALUES ('a/.A', 3)")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate("migration-3", 3, true)
+
+        db.query("SELECT component, count FROM launch_count").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(3, c.getInt(1))
+        }
+        db.query("SELECT * FROM event_alarm").use { c -> assertEquals(0, c.count) }
+    }
 }
