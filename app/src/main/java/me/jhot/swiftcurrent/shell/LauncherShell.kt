@@ -698,6 +698,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 // in: it would otherwise flash for the many who do have the launcher as home.
                 val warnNotHome by produceIo(false, io, o.event) { alarms?.isHome == false }
                 val noClock = stringResource(R.string.alarm_no_clock)
+                val past = stringResource(R.string.alarm_past)
                 EventAlarmSheet(
                     event = o.event,
                     now = agendaNow,
@@ -709,7 +710,9 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                             scope.launch {
                                 when (withContext(io) { alarms.create(o.event, rule) }) {
                                     CreateResult.NO_CLOCK -> state.showMessage(ShellMessage.Notice(noClock))
-                                    CreateResult.SAVED, CreateResult.PAST -> Unit
+                                    // The sheet judges "past" by a time that can be a minute old.
+                                    CreateResult.PAST -> state.showMessage(ShellMessage.Notice(past))
+                                    CreateResult.SAVED -> Unit
                                 }
                             }
                         }

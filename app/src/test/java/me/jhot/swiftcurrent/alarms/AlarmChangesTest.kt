@@ -309,4 +309,26 @@ class AlarmChangesTest {
 
         assertEquals(listOf(alarm), AlarmChanges.apply(alarm, event(), at(10, 9), ::labelOf))
     }
+
+    @Test
+    fun a_series_split_by_this_and_following_is_found_by_calendar_title_and_date() {
+        val stored = alarm(key = OccurrenceKey(7, at(12, 9).toEpochMilli()), state = AlarmState.WAITING)
+        val moved = event(start = at(12, 10), key = OccurrenceKey(8, at(12, 10).toEpochMilli()))
+        assertEquals(moved, AlarmChanges.match(stored, listOf(moved), zone))
+    }
+
+    @Test
+    fun the_series_split_rule_ignores_other_calendars_titles_dates_and_one_offs() {
+        val stored = alarm(key = OccurrenceKey(7, at(12, 9).toEpochMilli()), state = AlarmState.WAITING)
+        val key = OccurrenceKey(8, 1)
+        val others = listOf(
+            event(start = at(12, 10), key = key, calendarId = 2),
+            event(start = at(12, 10), key = key, title = "Retro"),
+            event(start = at(13, 10), key = key),
+            event(start = at(12, 10), key = OccurrenceKey(9, null)),
+        )
+        assertNull(AlarmChanges.match(stored, others, zone))
+        // A deleted one-off must not adopt a namesake.
+        assertNull(AlarmChanges.match(alarm(state = AlarmState.WAITING), listOf(event(start = at(12, 10), key = key)), zone))
+    }
 }

@@ -32,15 +32,19 @@ class EventAlarms(
     val isHome: Boolean get() = platform.isHome()
 
     suspend fun reconcile() = locked {
-        deleteExpired()
-        if (store.read().isNotEmpty()) {
-            followCalendar()
-            if (platform.canLaunch()) {
-                if (!platform.screenOn()) removePending()
-                handOverDue()
+        // The wake-up that got us here is used up, so the next one is scheduled even when something below throws.
+        try {
+            deleteExpired()
+            if (store.read().isNotEmpty()) {
+                followCalendar()
+                if (platform.canLaunch()) {
+                    if (!platform.screenOn()) removePending()
+                    handOverDue()
+                }
             }
+        } finally {
+            scheduleNext()
         }
-        scheduleNext()
     }
 
     /** Replaces whatever alarm this occurrence had. */

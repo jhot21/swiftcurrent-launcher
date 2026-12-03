@@ -279,6 +279,7 @@
     <string name="alarm_at_time">Alarm at %1$s</string>
     <string name="alarm_not_home">Swiftcurrent isn\'t your home app, so this alarm won\'t be set.</string>
     <string name="alarm_save">Save</string>
+    <string name="alarm_past">That time has already passed.</string>
     <string name="alarm_no_clock">No clock app took the alarm.</string>
     <string name="calendar_access_needed">Allow calendar access to see your agenda</string>
     <string name="calendar_access_grant">Grant</string>

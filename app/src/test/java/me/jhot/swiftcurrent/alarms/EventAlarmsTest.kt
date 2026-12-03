@@ -269,4 +269,13 @@ class EventAlarmsTest {
         b.await()
         assertEquals(listOf("set label:Standup"), platform.calls)
     }
+
+    @Test
+    fun a_reconcile_that_fails_still_schedules_the_next_wake() {
+        seed(row())
+        calendar.alarmFailure = IllegalStateException("provider died")
+        val failure = runCatching { reconcile() }.exceptionOrNull()
+        assertEquals("provider died", failure?.message)
+        assertEquals(at(10, 9), platform.wake)
+    }
 }

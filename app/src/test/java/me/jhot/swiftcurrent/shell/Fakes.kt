@@ -147,8 +147,11 @@ internal class FakeCalendar(var events: List<AgendaEvent> = emptyList(), var inf
     /** What the alarm reconcile sees; null is a read that failed. */
     @Volatile var alarmRows: List<AgendaEvent>? = null
     val alarmReads = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile var alarmFailure: RuntimeException? = null
     override fun alarmEvents(from: java.time.Instant, to: java.time.Instant): List<AgendaEvent>? {
         alarmReads.incrementAndGet()
+        alarmFailure?.let { throw it }
         return alarmRows
     }
 

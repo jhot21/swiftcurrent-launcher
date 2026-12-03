@@ -318,6 +318,23 @@ class LauncherShellTest {
     }
 
     @Test
+    fun saving_a_time_that_passed_while_the_sheet_was_open_says_so() {
+        val deps = startWithAgenda(listOf(teamSync))
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        deps.nowMillis = teamSync.start.toEpochMilli() - 60_000
+        compose.onNodeWithTag("alarm-save").performClick()
+
+        waitForTag("shell-message")
+        compose.onNodeWithText("That time has already passed.").assertIsDisplayed()
+    }
+
+    @Test
     fun an_alarm_no_clock_app_took_says_so_and_leaves_the_agenda_open() {
         val deps = startWithAgenda(listOf(teamSync))
         deps.fakeAlarmPlatform.takesAlarms = false

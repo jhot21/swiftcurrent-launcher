@@ -9,7 +9,8 @@ import java.time.ZoneId
 object AlarmChanges {
     /**
      * The occurrence [alarm] belongs to, or null when it is gone. A moved one-off keeps its key; a moved series
-     * occurrence is found again on the same local date; a re-synced id is found by calendar, title and start.
+     * occurrence is found again on the same local date; a re-synced id is found by calendar, title and start;
+     * a split series by calendar, title and date.
      */
     fun match(alarm: EventAlarm, events: List<AgendaEvent>, zone: ZoneId): AgendaEvent? {
         events.firstOrNull { it.key == alarm.key }?.let { return it }
@@ -20,9 +21,18 @@ object AlarmChanges {
         }
         sameSeriesAndDate.minByOrNull { Duration.between(alarm.eventStart, it.start).abs() }?.let { return it }
 
-        return events.firstOrNull {
+        events.firstOrNull {
             it.calendarId == alarm.calendarId && it.title == alarm.title && it.start == alarm.eventStart
-        }
+        }?.let { return it }
+
+        // "This and following" ends the series and starts another under a new id, possibly at a new time.
+        if (alarm.key.instanceMs == null) return null
+        return events
+            .filter {
+                it.key.instanceMs != null && it.calendarId == alarm.calendarId && it.title == alarm.title &&
+                    it.start.atZone(zone).toLocalDate() == storedDate
+            }
+            .minByOrNull { Duration.between(alarm.eventStart, it.start).abs() }
     }
 
     /** The rows that replace [alarm]; empty deletes it. A new row has id 0. */
