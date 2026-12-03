@@ -128,7 +128,7 @@ class EventAlarmsTest {
         calendar.alarmRows = null
         reconcile()
         assertEquals(listOf(AlarmState.IN_CLOCK), rows().map { it.state })
-        assertEquals(listOf("set label:Standup"), platform.calls)
+        assertEquals(listOf("set label:Standup", "settle"), platform.calls)
     }
 
     @Test
@@ -198,7 +198,7 @@ class EventAlarmsTest {
     fun create_within_two_hours_sets_at_once() {
         runBlocking { alarms.create(event(start = at(10, 10)), AlarmRule.BeforeStart(60)) }
         assertEquals(listOf(AlarmState.IN_CLOCK), rows().map { it.state })
-        assertEquals(listOf("set label:Standup"), platform.calls)
+        assertEquals(listOf("set label:Standup", "settle"), platform.calls)
         assertEquals(at(10, 8, 50), platform.wake)
     }
 
@@ -267,7 +267,7 @@ class EventAlarmsTest {
         val b = async { alarms.reconcile() }
         a.await()
         b.await()
-        assertEquals(listOf("set label:Standup"), platform.calls)
+        assertEquals(listOf("set label:Standup", "settle"), platform.calls)
     }
 
     @Test
@@ -286,5 +286,15 @@ class EventAlarmsTest {
         runBlocking { alarms.removeFor(OccurrenceKey(7, null)) }
         assertEquals(listOf(OccurrenceKey(8, null)), rows().map { it.key })
         assertEquals(listOf("dismiss label:old", "settle", "home"), platform.calls)
+    }
+
+    @Test
+    fun the_clock_gets_time_to_finish_each_alarm_before_the_next() {
+        // Google Clock ignores a second request while its handler is still up with the first.
+        seed(row(label = "a"), row(id = 8, label = "b"))
+        now = at(10, 9, 30)
+        calendar.alarmRows = null
+        reconcile()
+        assertEquals(listOf("set a", "settle", "set b", "settle"), platform.calls)
     }
 }

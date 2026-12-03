@@ -71,7 +71,6 @@ class EventAlarms(
         if (platform.canLaunch() && AlarmRules.isDue(at, now(), zone())) {
             if (handOver(alarm)) {
                 held.forEach { store.delete(it.id) }
-                if (dismissed) platform.settle()
             } else {
                 result = CreateResult.NO_CLOCK
             }
@@ -158,7 +157,11 @@ class EventAlarms(
     /** True when the clock took it; otherwise the row is put back as it was (or not kept at all if it was new). */
     private suspend fun handOver(alarm: EventAlarm): Boolean {
         val id = store.save(alarm.copy(state = AlarmState.IN_CLOCK))
-        if (platform.set(alarm.at, alarm.label)) return true
+        if (platform.set(alarm.at, alarm.label)) {
+            // The clock drops a request that arrives while it is still handling the one before.
+            platform.settle()
+            return true
+        }
         if (alarm.id == 0L) store.delete(id) else store.save(alarm)
         return false
     }
