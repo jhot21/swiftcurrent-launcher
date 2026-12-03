@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -113,8 +114,9 @@ class CalendarRepositoryTest {
 class FakeCalendarProvider : ContentProvider() {
     override fun onCreate() = true
 
-    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor {
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? {
         if (revoked) throw SecurityException("READ_CALENDAR denied")
+        if (nullCursor) return null
         val cols = projection ?: emptyArray()
         val rows = if (uri.path.orEmpty().contains("instances")) instanceRows else calendarRows
         return MatrixCursor(cols).also { c -> rows.forEach { row -> c.addRow(cols.map { row[it] }) } }
@@ -127,6 +129,9 @@ class FakeCalendarProvider : ContentProvider() {
 
     companion object {
         @Volatile var revoked = false
+
+        /** Answers every query with no cursor, as a provider that gave up does. */
+        @Volatile var nullCursor = false
 
         @Volatile var instanceRows: List<Map<String, Any?>> = emptyList()
 
@@ -235,6 +240,76 @@ class CalendarRepositoryProviderTest {
     fun occurrences_are_empty_when_permission_is_denied() {
         FakeCalendarProvider.revoked = true
         assertEquals(emptyList<EventOccurrence>(), repo().occurrences(now, 365, null))
+    }
+
+    @Test
+    fun a_one_off_event_is_keyed_by_its_id_alone() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        FakeCalendarProvider.instanceRows = listOf(row(7, "Dentist", now.toEpochMilli() + 600_000, 1))
+        val event = (repo().load(now, 14, null) as CalendarAccess.Granted).events.single()
+        assertEquals(OccurrenceKey(7, null), event.key)
+    }
+
+    @Test
+    fun a_repeating_occurrence_is_keyed_by_series_and_begin() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        val begin = now.toEpochMilli() + 600_000
+        FakeCalendarProvider.instanceRows = listOf(
+            searchRow(7, "Standup", begin, 1, mapOf(CalendarContract.Instances.RRULE to "FREQ=DAILY")),
+        )
+        val event = (repo().load(now, 14, null) as CalendarAccess.Granted).events.single()
+        assertEquals(OccurrenceKey(7, begin), event.key)
+    }
+
+    @Test
+    fun an_edited_occurrence_is_keyed_by_the_original_series_and_instance() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        val originalInstance = now.toEpochMilli() + 600_000
+        FakeCalendarProvider.instanceRows = listOf(
+            searchRow(
+                9, "Moved", originalInstance + 60_000, 1,
+                mapOf(
+                    CalendarContract.Instances.ORIGINAL_ID to 7L,
+                    CalendarContract.Instances.ORIGINAL_INSTANCE_TIME to originalInstance,
+                ),
+            ),
+        )
+        val event = repo().occurrences(now, 14, null).single().event
+        assertEquals(OccurrenceKey(7, originalInstance), event.key)
+    }
+
+    @Test
+    fun alarm_read_drops_cancelled_and_keeps_declined() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        val t = now.toEpochMilli()
+        FakeCalendarProvider.instanceRows = listOf(
+            searchRow(1, "Standup", t + 600_000, 1),
+            searchRow(
+                2, "Lunch", t + 1_200_000, 1,
+                mapOf(CalendarContract.Instances.SELF_ATTENDEE_STATUS to CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED),
+            ),
+            searchRow(
+                3, "Trip", t + 1_800_000, 1,
+                mapOf(CalendarContract.Instances.STATUS to CalendarContract.Events.STATUS_CANCELED),
+            ),
+        )
+        val events = repo().alarmEvents(now, now.plusSeconds(86_400))
+        assertEquals(listOf("Standup", "Lunch"), events?.map { it.title })
+    }
+
+    @Test
+    fun alarm_read_is_null_when_refused_or_the_cursor_is_null() {
+        FakeCalendarProvider.nullCursor = false
+        FakeCalendarProvider.revoked = true
+        assertNull(repo().alarmEvents(now, now.plusSeconds(86_400)))
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = true
+        assertNull(repo().alarmEvents(now, now.plusSeconds(86_400)))
+        FakeCalendarProvider.nullCursor = false
     }
 
     @Test

@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
+import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -26,6 +27,11 @@ data class AgendaEvent(
     val calendarColor: Int,
     val calendarId: Long,
     val eventId: Long = 0,
+    /**
+     * Which occurrence this is. A one-off is known by its event id alone; a repeating one, or an edited occurrence
+     * of a series, by its series and the instance start the series gave it.
+     */
+    val key: OccurrenceKey = OccurrenceKey(eventId, null),
 )
 
 /** A calendar the owner can switch on or off in settings. */
@@ -49,6 +55,12 @@ interface CalendarRepository {
      * empty when the permission is missing.
      */
     fun occurrences(now: Instant, days: Int, enabled: Set<Long>?): List<EventOccurrence> = emptyList()
+
+    /**
+     * Every occurrence between [from] and [to] in every calendar, for the alarm reconcile: cancelled rows are left
+     * out and declined ones kept. Blocking, like [load]; null means the read failed and nothing should be changed.
+     */
+    fun alarmEvents(from: Instant, to: Instant): List<AgendaEvent>? = null
 
     /** Emits whenever the calendar provider says something changed. */
     val changes: Flow<Unit> get() = emptyFlow()
@@ -74,6 +86,10 @@ object AgendaMapper {
         color: Int,
         calendarId: Long,
         zone: ZoneId,
+        originalId: Long? = null,
+        originalInstanceMs: Long? = null,
+        rrule: String? = null,
+        rdate: String? = null,
     ): AgendaEvent {
         var start = Instant.ofEpochMilli(beginMs)
         var end = Instant.ofEpochMilli(endMs)
@@ -88,7 +104,26 @@ object AgendaMapper {
             start = start, end = end, allDay = allDay,
             location = location?.takeIf { it.isNotBlank() },
             calendarColor = color, calendarId = calendarId, eventId = eventId,
+            key = key(eventId, beginMs, originalId, originalInstanceMs, rrule, rdate),
         )
+    }
+
+    /**
+     * Which occurrence a row is. A repeating series, including an instance edited on its own, keeps its series id and
+     * the start the series gave it, so a move still matches; a one-off is known by its id alone. All-day rows key on
+     * the raw BEGIN, not the local midnight [fromRow] anchors them to.
+     */
+    @Suppress("LongParameterList")
+    private fun key(
+        eventId: Long,
+        beginMs: Long,
+        originalId: Long?,
+        originalInstanceMs: Long?,
+        rrule: String?,
+        rdate: String?,
+    ): OccurrenceKey {
+        val repeating = originalId != null || !rrule.isNullOrBlank() || !rdate.isNullOrBlank()
+        return if (repeating) OccurrenceKey(originalId ?: eventId, originalInstanceMs ?: beginMs) else OccurrenceKey(eventId, null)
     }
 
     /** The search view of a row: the event plus the flags [EventOccurrences.select] chooses by. */
@@ -148,6 +183,20 @@ class ContentResolverCalendarRepository(
         emptyList()
     }
 
+    override fun alarmEvents(from: Instant, to: Instant): List<AgendaEvent>? = try {
+        // STATUS is needed to drop cancellations, so this reads the search columns; the extras are ignored.
+        instances(from.toEpochMilli(), to.toEpochMilli(), null, SEARCH_COLUMNS)?.use { c ->
+            val z = zone()
+            val rows = mutableListOf<AgendaEvent>()
+            while (c.moveToNext()) {
+                if (c.getInt(13) != CalendarContract.Events.STATUS_CANCELED) rows += event(c, z)
+            }
+            rows
+        }
+    } catch (e: SecurityException) {
+        null
+    }
+
     override val changes: Flow<Unit> = callbackFlow {
         // No handler: the callback runs on the notifying thread, which is all trySend needs.
         val observer = object : ContentObserver(null) {
@@ -171,26 +220,32 @@ class ContentResolverCalendarRepository(
         if (enabled != null && enabled.isEmpty()) return emptyList()
         // A day of slack before now: an all-day event's UTC midnights can fall outside a tight window in
         // negative-offset zones, and in-progress events must come back.
-        val from = now.minus(1, ChronoUnit.DAYS).toEpochMilli()
-        val to = now.plus(days.toLong(), ChronoUnit.DAYS).toEpochMilli()
-        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
-            .appendPath(from.toString()).appendPath(to.toString()).build()
         val z = zone()
         val rows = mutableListOf<T>()
-        resolver.query(uri, columns, AgendaMapper.selection(enabled), null, CalendarContract.Instances.BEGIN)
+        instances(now.minus(1, ChronoUnit.DAYS).toEpochMilli(), now.plus(days.toLong(), ChronoUnit.DAYS).toEpochMilli(), enabled, columns)
             ?.use { c -> while (c.moveToNext()) rows += map(c, z) }
         return rows
+    }
+
+    /** The Instances cursor for a millisecond window, or null when the provider has none. Throws [SecurityException]. */
+    private fun instances(fromMs: Long, toMs: Long, enabled: Set<Long>?, columns: Array<String>): Cursor? {
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath(fromMs.toString()).appendPath(toMs.toString()).build()
+        return resolver.query(uri, columns, AgendaMapper.selection(enabled), null, CalendarContract.Instances.BEGIN)
     }
 
     private fun event(c: Cursor, zone: ZoneId) = AgendaMapper.fromRow(
         eventId = c.getLong(0), title = c.getString(1), beginMs = c.getLong(2), endMs = c.getLong(3),
         allDay = c.getInt(4) != 0, location = c.getString(5), color = c.getInt(6), calendarId = c.getLong(7),
         zone = zone,
+        originalId = if (c.isNull(8)) null else c.getLong(8),
+        originalInstanceMs = if (c.isNull(9)) null else c.getLong(9),
+        rrule = c.getString(10), rdate = c.getString(11),
     )
 
     private fun occurrence(c: Cursor, zone: ZoneId) = AgendaMapper.occurrence(
-        event = event(c, zone), calendarName = c.getString(8), originalId = if (c.isNull(9)) null else c.getLong(9),
-        rrule = c.getString(10), rdate = c.getString(11), status = c.getInt(12), selfStatus = c.getInt(13),
+        event = event(c, zone), calendarName = c.getString(12), originalId = if (c.isNull(8)) null else c.getLong(8),
+        rrule = c.getString(10), rdate = c.getString(11), status = c.getInt(13), selfStatus = c.getInt(14),
     )
 
     override fun calendars(): List<CalendarInfo> = try {
@@ -209,12 +264,14 @@ class ContentResolverCalendarRepository(
             CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.CALENDAR_COLOR, CalendarContract.Instances.CALENDAR_ID,
+            CalendarContract.Instances.ORIGINAL_ID, CalendarContract.Instances.ORIGINAL_INSTANCE_TIME,
+            CalendarContract.Instances.RRULE, CalendarContract.Instances.RDATE,
         )
 
-        // Indices 8 and up are read by occurrence() only.
+        // Indices 12 and up are read by occurrence() and alarmEvents() only.
         val SEARCH_COLUMNS = INSTANCE_COLUMNS + arrayOf(
-            CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.ORIGINAL_ID, CalendarContract.Instances.RRULE,
-            CalendarContract.Instances.RDATE, CalendarContract.Instances.STATUS, CalendarContract.Instances.SELF_ATTENDEE_STATUS,
+            CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.SELF_ATTENDEE_STATUS,
         )
         val CALENDAR_COLUMNS = arrayOf(
             CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,

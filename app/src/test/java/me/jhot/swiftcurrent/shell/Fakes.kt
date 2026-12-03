@@ -140,6 +140,10 @@ internal class FakeCalendar(var events: List<AgendaEvent> = emptyList(), var inf
         return occurrences.filter { enabled == null || it.event.calendarId in enabled }
     }
 
+    /** What the alarm reconcile sees; null is a read that failed. */
+    @Volatile var alarmRows: List<AgendaEvent>? = null
+    override fun alarmEvents(from: java.time.Instant, to: java.time.Instant): List<AgendaEvent>? = alarmRows
+
     @Volatile var changesFlow: Flow<Unit> = emptyFlow()
     override val changes: Flow<Unit> get() = changesFlow
 }
