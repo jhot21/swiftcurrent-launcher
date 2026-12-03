@@ -352,7 +352,12 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
 
     // The alarms the launcher holds, as the agenda marks them: their times in the locale's short format, and the
     // clock alarms still to be dismissed as whole lines.
-    val alarmRows by remember(deps) { deps.eventAlarms?.all ?: emptyFlow<List<EventAlarm>>() }.collectAsState(emptyList())
+    val storedAlarms by remember(deps) { deps.eventAlarms?.all ?: emptyFlow<List<EventAlarm>>() }.collectAsState(emptyList())
+    // A rung alarm's row lasts until the next reconcile; showing it would claim an alarm that is no longer set.
+    // A dropped one is past by definition and stays to be explained.
+    val alarmRows = remember(storedAlarms, agendaNow) {
+        storedAlarms.filter { it.state == AlarmState.DROPPED || it.at.isAfter(agendaNow) }
+    }
     val locale = LocalLocale.current.platformLocale
     val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
     fun alarmTime(at: Instant): String =

@@ -287,7 +287,10 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     override fun zone(): java.time.ZoneId = java.time.ZoneId.of("UTC")
     val calendarChecks = java.util.concurrent.atomic.AtomicInteger()
     override fun calendarGranted() = calendarGranted.also { calendarChecks.incrementAndGet() }
-    override fun minuteTicks() = flowOf(nowMillis)
+
+    /** Set before composing to drive more than the one tick. */
+    var minutes: kotlinx.coroutines.flow.Flow<Long>? = null
+    override fun minuteTicks() = minutes ?: flowOf(nowMillis)
     override fun clockText() = flowOf("8:40")
     override fun dateText() = flowOf("Sun, Nov 8")
 

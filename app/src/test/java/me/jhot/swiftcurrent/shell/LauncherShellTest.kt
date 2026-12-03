@@ -186,8 +186,10 @@ class LauncherShellTest {
         data: LauncherData = LauncherData(favorites = favorites),
         calendarGranted: Boolean = true,
         loadDelayMs: Long = 0,
+        minutes: kotlinx.coroutines.flow.Flow<Long>? = null,
     ): FakeDependencies {
         val deps = FakeDependencies(data, apps)
+        deps.minutes = minutes
         deps.fakeCalendar.loadDelayMs = loadDelayMs
         deps.nowMillis = agendaNow.toEpochMilli()
         deps.calendarGranted = calendarGranted
@@ -332,6 +334,29 @@ class LauncherShellTest {
 
         waitForTag("shell-message")
         compose.onNodeWithText("That time has already passed.").assertIsDisplayed()
+    }
+
+    @Test
+    fun an_alarm_whose_time_has_passed_is_no_longer_marked_or_offered() {
+        val ticks = kotlinx.coroutines.flow.MutableStateFlow(agendaNow.toEpochMilli())
+        val deps = startWithAgenda(listOf(teamSync), minutes = ticks)
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForTag("agenda-alarm")
+
+        // It has rung: the row is still stored, since nothing has reconciled.
+        val rung = teamSync.start.toEpochMilli() - 59 * 60_000
+        deps.nowMillis = rung
+        ticks.value = rung
+        compose.waitUntil(5_000) { !exists("agenda-alarm") }
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
     }
 
     @Test
