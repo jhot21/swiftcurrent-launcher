@@ -681,13 +681,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     onChange = { state.openEventAlarm(o.event) },
                     onRemove = {
                         state.openAgenda()
-                        // Only the alarms this occurrence still has: a dropped or pending-removal row is not one.
-                        val ids = alarmRows
-                            .filter { it.key == o.event.key && (it.state == AlarmState.WAITING || it.state == AlarmState.IN_CLOCK) }
-                            .map { it.id }
-                        if (alarms != null && ids.isNotEmpty()) {
-                            scope.launch { withContext(io) { ids.forEach { alarms.remove(it) } } }
-                        }
+                        if (alarms != null) scope.launch { withContext(io) { alarms.removeFor(o.event.key) } }
                     },
                     onDismiss = state::openAgenda,
                 )

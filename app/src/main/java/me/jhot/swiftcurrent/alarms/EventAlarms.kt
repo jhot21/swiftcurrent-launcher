@@ -97,6 +97,23 @@ class EventAlarms(
         scheduleNext()
     }
 
+    /**
+     * The owner's removal from the event's menu. By occurrence and under the lock, so a reconcile that replaced the
+     * rows since the menu was drawn cannot leave the replacement behind.
+     */
+    suspend fun removeFor(key: OccurrenceKey) = locked {
+        var dismissed = false
+        for (alarm in store.read().filter { it.key == key }) {
+            if (alarm.state == AlarmState.IN_CLOCK || alarm.state == AlarmState.REMOVE) {
+                if (dismiss(alarm)) dismissed = true
+            } else {
+                store.delete(alarm.id)
+            }
+        }
+        if (dismissed) platform.returnHome()
+        scheduleNext()
+    }
+
     // Not cancellable: stopping between a clock request and its record would leave the two disagreeing.
     private suspend fun <T> locked(block: suspend () -> T): T = lock.withLock { withContext(NonCancellable) { block() } }
 

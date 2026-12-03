@@ -278,4 +278,13 @@ class EventAlarmsTest {
         assertEquals("provider died", failure?.message)
         assertEquals(at(10, 9), platform.wake)
     }
+
+    @Test
+    fun removing_an_events_alarm_takes_every_row_it_has_by_then() {
+        // What a move leaves behind: the old clock alarm awaiting removal and its replacement, under new ids.
+        seed(row(AlarmState.REMOVE, label = "label:old"), row(AlarmState.WAITING), row(id = 8))
+        runBlocking { alarms.removeFor(OccurrenceKey(7, null)) }
+        assertEquals(listOf(OccurrenceKey(8, null)), rows().map { it.key })
+        assertEquals(listOf("dismiss label:old", "settle", "home"), platform.calls)
+    }
 }
