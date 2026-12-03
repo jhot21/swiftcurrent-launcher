@@ -39,4 +39,24 @@ class AgendaSheetScreenshotTest {
         compose.setContent { ScreenshotBackdrop { AgendaSheet(days, {}, {}, at(8, 22, 23), zone) } }
         compose.onRoot().captureRoboImage("src/test/snapshots/agendaSheet_days.png")
     }
+
+    @Test
+    fun agendaSheet_alarms() {
+        val dentist = AgendaEvent("Dentist", at(8, 0), at(9, 0), true, null, 0x9C27B0, 2)
+        val standup = AgendaEvent("Standup", at(9, 11, 30), at(9, 12), false, null, 0x2E7D32, 1)
+        val sync = AgendaEvent("Team sync", at(9, 18), at(9, 19), false, "Room 4", 0xD50000, 1)
+        val days = listOf(
+            AgendaDay(LocalDate.of(2026, 11, 8), "today", listOf(dentist)),
+            AgendaDay(LocalDate.of(2026, 11, 9), "tomorrow", listOf(standup, sync)),
+        )
+        val alarms = mapOf(
+            standup.key to AlarmMark("10:45 AM"),
+            sync.key to AlarmMark("5:30 PM", dropped = true),
+        )
+        val removals = listOf(RemovalLine(1, "Standup moved, alarm still set for 8:00"))
+        compose.setContent {
+            ScreenshotBackdrop { AgendaSheet(days, {}, {}, at(8, 22, 23), zone, alarms = alarms, removals = removals) }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/agendaSheet_alarms.png")
+    }
 }

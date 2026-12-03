@@ -7,6 +7,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +55,13 @@ class AgendaSheetTest {
         onNewEvent: (LocalDate) -> Unit = {},
         onEvent: (AgendaEvent) -> Unit = {},
         onDismiss: () -> Unit = {},
-    ) = compose.setContent { AgendaSheet(days, onNewEvent, onDismiss, now, zone, onEvent) }
+        alarms: Map<OccurrenceKey, AlarmMark> = emptyMap(),
+        removals: List<RemovalLine> = emptyList(),
+        onEventHold: (AgendaEvent) -> Unit = {},
+        onRemoveNow: (Long) -> Unit = {},
+    ) = compose.setContent {
+        AgendaSheet(days, onNewEvent, onDismiss, now, zone, onEvent, alarms, removals, onEventHold, onRemoveNow)
+    }
 
     @Test
     fun the_sheet_shows_days_events_ranges_and_how_soon_they_start() {
@@ -122,5 +132,76 @@ class AgendaSheetTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun a_long_press_reports_the_event_and_a_tap_still_opens_it() {
+        val opened = mutableListOf<AgendaEvent>()
+        val held = mutableListOf<AgendaEvent>()
+        show(onEvent = { opened += it }, onEventHold = { held += it })
+
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        assertEquals(listOf(sync), held)
+        assertEquals(emptyList<AgendaEvent>(), opened)
+
+        compose.onNodeWithText("Team sync").performClick()
+        assertEquals(listOf(sync), opened)
+    }
+
+    @Test
+    fun an_event_with_an_alarm_shows_its_time() {
+        show(alarms = mapOf(standup.key to AlarmMark("10:45 AM")))
+        compose.onNodeWithTag("agenda-alarm", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Alarm", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("10:45 AM").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_dropped_mark_is_struck_through_and_explains_itself() {
+        val dropped = AlarmMark("10:45 AM", dropped = true)
+        val retro = standup.copy(title = "Retro", eventId = 15)
+        val days = listOf(
+            AgendaDay(LocalDate.of(2026, 11, 8), "today", listOf(standup)),
+            AgendaDay(LocalDate.of(2026, 11, 9), "tomorrow", listOf(retro)),
+        )
+        val opened = mutableListOf<AgendaEvent>()
+        val held = mutableListOf<AgendaEvent>()
+        show(
+            days,
+            alarms = mapOf(standup.key to dropped, retro.key to dropped),
+            onEvent = { opened += it },
+            onEventHold = { held += it },
+        )
+
+        assertEquals(2, compose.onAllNodesWithTag("agenda-alarm-dropped").fetchSemanticsNodes().size)
+        // A dropped mark has no time of its own to show.
+        assertEquals(0, compose.onAllNodesWithText("10:45 AM").fetchSemanticsNodes().size)
+
+        compose.onAllNodesWithTag("agenda-alarm-dropped").onFirst().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(DROPPED).fetchSemanticsNodes().size == 1 }
+
+        compose.onAllNodesWithTag("agenda-alarm-dropped").onLast().performTouchInput { longClick() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(DROPPED).fetchSemanticsNodes().size == 2 }
+
+        assertEquals(emptyList<AgendaEvent>(), opened)
+        assertEquals(emptyList<AgendaEvent>(), held)
+    }
+
+    @Test
+    fun a_pending_removal_shows_its_line_and_remove_button() {
+        val removed = mutableListOf<Long>()
+        show(
+            emptyList(),
+            removals = listOf(RemovalLine(7, "Standup was cancelled, alarm still set for 8:00")),
+            onRemoveNow = { removed += it },
+        )
+
+        compose.onNodeWithText("Standup was cancelled, alarm still set for 8:00").assertIsDisplayed()
+        compose.onNodeWithText("Remove").performClick()
+        assertEquals(listOf(7L), removed)
+    }
+
+    private companion object {
+        const val DROPPED = "Alarm dropped: the event moved and its alarm time had passed"
     }
 }

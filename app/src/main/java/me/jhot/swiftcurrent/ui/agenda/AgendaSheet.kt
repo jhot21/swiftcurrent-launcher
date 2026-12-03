@@ -4,8 +4,10 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.BasicTooltipBox
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +45,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
+import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
+import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
@@ -55,10 +60,19 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/** An event's alarm as the agenda shows it: [time] when it rings, or a [dropped] mark when a move put that time in the past. */
+data class AlarmMark(val time: String, val dropped: Boolean = false)
+
+/** A clock alarm still to be dismissed, and the sentence that explains why. The caller builds the whole [text]. */
+data class RemovalLine(val id: Long, val text: String)
+
 /**
  * "Your agenda": days with their events, a colored bar per calendar, the time range with how soon it
  * starts, the location, and a plus button in the header for a new event. Which calendars show is a setting, not
  * a control here. [now] and [zone] are passed in so the sheet shows exactly what the shell computed.
+ *
+ * [alarms] marks the events that have one, [removals] are clock alarms to dismiss before the days, a tap opens an
+ * event and a hold reports it as [onEventHold] so the shell can change its alarm.
  */
 @Composable
 fun AgendaSheet(
@@ -68,6 +82,10 @@ fun AgendaSheet(
     now: Instant = Instant.now(),
     zone: ZoneId = ZoneId.systemDefault(),
     onEvent: (AgendaEvent) -> Unit = {},
+    alarms: Map<OccurrenceKey, AlarmMark> = emptyMap(),
+    removals: List<RemovalLine> = emptyList(),
+    onEventHold: (AgendaEvent) -> Unit = {},
+    onRemoveNow: (Long) -> Unit = {},
 ) {
     val formatter = rememberAgendaFormatter()
     val locale = LocalLocale.current.platformLocale
@@ -79,6 +97,7 @@ fun AgendaSheet(
         action = { NewEventButton { onNewEvent(LocalDate.ofInstant(now, zone)) } },
     ) {
         Column(Modifier.testTag("agenda-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            removals.forEach { line -> RemovalRow(line, onRemoveNow) }
             if (days.none { it.events.isNotEmpty() }) {
                 AppText(stringResource(R.string.agenda_empty), AppType.body, Modifier.padding(start = 4.dp), color = Tokens.dimText)
             }
@@ -92,18 +111,38 @@ fun AgendaSheet(
                     if (day.label != null) AppText(day.label, AppType.label, color = Tokens.dimText)
                 }
                 day.events.forEach { e ->
-                    EventRow(e, formatter.title(e), formatter.detail(e, now, zone)) { onEvent(e) }
+                    EventRow(
+                        e, formatter.title(e), formatter.detail(e, now, zone), alarms[e.key],
+                        onClick = { onEvent(e) }, onHold = { onEventHold(e) },
+                    )
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EventRow(event: AgendaEvent, title: String, detail: String?, onClick: () -> Unit) {
+private fun EventRow(
+    event: AgendaEvent,
+    title: String,
+    detail: String?,
+    mark: AlarmMark?,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().testTag("agenda-event").clickable(role = Role.Button, onClick = onClick).height(IntrinsicSize.Min),
+        Modifier.fillMaxWidth().testTag("agenda-event")
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.agenda_open_event),
+                onLongClickLabel = stringResource(R.string.alarm_hold),
+                onClick = onClick,
+                onLongClick = onHold,
+            )
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier.padding(start = 4.dp).width(6.dp).fillMaxHeight()
@@ -118,6 +157,96 @@ private fun EventRow(event: AgendaEvent, title: String, detail: String?, onClick
                     AppText(event.location, AppType.label, color = Tokens.dimText)
                 }
             }
+        }
+        if (mark != null) {
+            if (mark.dropped) DroppedAlarmMark() else AlarmMarkBadge(mark.time)
+        }
+    }
+}
+
+/** The alarm's glyph and time at the end of its event's row. */
+@Composable
+private fun AlarmMarkBadge(time: String) {
+    Row(
+        Modifier.testTag("agenda-alarm").padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AlarmGlyph(stringResource(R.string.alarm_icon), dropped = false)
+        AppText(time, AppType.label, color = Tokens.dimText)
+    }
+}
+
+/**
+ * A dropped alarm keeps its own 48dp target so a tap or hold explains it instead of opening the event. The
+ * explanation is a tooltip rather than a second line, since the mark has no time left to show.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DroppedAlarmMark() {
+    val label = stringResource(R.string.alarm_why_dropped)
+    val message = stringResource(R.string.alarm_dropped)
+    // Each mark gets its own mutex: the shared default would let one open explanation block another mark's.
+    val state = rememberBasicTooltipState(isPersistent = false, mutatorMutex = remember { MutatorMutex() })
+    val scope = rememberCoroutineScope()
+    val edge = with(LocalDensity.current) { 16.dp.roundToPx() }
+    BasicTooltipBox(
+        positionProvider = remember(edge) { BelowAnchorPositionProvider(edge) },
+        state = state,
+        tooltip = {
+            AppText(
+                message, AppType.label,
+                Modifier.background(Tokens.card, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        },
+        enableUserInput = false,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).testTag("agenda-alarm-dropped")
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = label,
+                    onLongClickLabel = label,
+                    onClick = { scope.launch { state.show() } },
+                    onLongClick = { scope.launch { state.show() } },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlarmGlyph(stringResource(R.string.alarm_icon), dropped = true)
+        }
+    }
+}
+
+/** An alarm clock, struck through when the alarm was dropped. */
+@Composable
+private fun AlarmGlyph(description: String, dropped: Boolean) {
+    Canvas(Modifier.size(14.dp).semantics { contentDescription = description }) {
+        val w = 1.5.dp.toPx()
+        val r = size.minDimension / 2 - w
+        val c = center
+        drawCircle(Tokens.dimText, radius = r, center = c, style = Stroke(w))
+        drawLine(Tokens.dimText, c, Offset(c.x, c.y - r * 0.55f), w)
+        drawLine(Tokens.dimText, c, Offset(c.x + r * 0.45f, c.y), w)
+        if (dropped) drawLine(Tokens.dimText, Offset(0f, size.height), Offset(size.width, 0f), w)
+    }
+}
+
+/** A clock alarm to dismiss: its whole sentence, and a Remove button that does it now. */
+@Composable
+private fun RemovalRow(line: RemovalLine, onRemoveNow: (Long) -> Unit) {
+    val remove = stringResource(R.string.alarm_remove)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp).testTag("agenda-removal-${line.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppText(line.text, AppType.label, Modifier.weight(1f), color = Tokens.dimText)
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClickLabel = remove, onClick = { onRemoveNow(line.id) })
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+        ) {
+            AppText(remove, AppType.label)
         }
     }
 }

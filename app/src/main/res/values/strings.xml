@@ -256,7 +256,15 @@
     <string name="agenda_new_event">New event</string>
     <string name="agenda_empty">Nothing coming up</string>
     <string name="agenda_location">Location</string>
+    <string name="agenda_open_event">Open event</string>
     <string name="alarm_untitled">Event</string>
+    <string name="alarm_icon">Alarm</string>
+    <string name="alarm_hold">Hold to change its alarm</string>
+    <string name="alarm_dropped">Alarm dropped: the event moved and its alarm time had passed</string>
+    <string name="alarm_why_dropped">Why the alarm was dropped</string>
+    <string name="alarm_remove">Remove</string>
+    <string name="alarm_removal_cancelled">%1$s was cancelled, alarm still set for %2$s</string>
+    <string name="alarm_removal_moved">%1$s moved, alarm still set for %2$s</string>
     <string name="calendar_access_needed">Allow calendar access to see your agenda</string>
     <string name="calendar_access_grant">Grant</string>
     <string name="calendar_filter_title">Calendars</string>
