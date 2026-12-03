@@ -5,8 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.util.Log
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.context.BLUETOOTH_CHANGE_ACTIONS
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -32,10 +36,35 @@ open class SwiftcurrentApp : Application() {
      */
     val shellData: ShellData by lazy { ShellData(dependencies, Dispatchers.IO) }
 
+    private val alarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Brings the stored alarms up to date; [done] runs when that has finished, however it went. */
+    fun reconcileAlarms(done: () -> Unit = {}) {
+        alarmScope.launch {
+            try {
+                dependencies.eventAlarms?.reconcile()
+            } catch (e: Exception) {
+                // An alarm that could not be looked after must not take the launcher down with it.
+                Log.e("EventAlarms", "reconcile failed", e)
+            } finally {
+                done()
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // App lifetime: never unregistered, so any screen-off resets the launcher.
         registerReceiver(ScreenResetReceiver(session), ScreenResetReceiver.filter(), Context.RECEIVER_NOT_EXPORTED)
+
+        // A removal waits for the screen to go off, so that the clock app is never seen.
+        registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = reconcileAlarms()
+            },
+            ScreenResetReceiver.filter(),
+            Context.RECEIVER_NOT_EXPORTED,
+        )
 
         // Context changes are nudges to re-read, never state themselves. Registered here, for the process,
         // since Meld delivers only to runtime receivers and one tied to an activity would miss changes.
@@ -60,5 +89,7 @@ open class SwiftcurrentApp : Application() {
         )
         // A stopped process missed every broadcast, so read once at start.
         dependencies.refreshContext()
+        // Also what re-arms the wake-up after a reboot: as home app, this process starts with the phone.
+        reconcileAlarms()
     }
 }

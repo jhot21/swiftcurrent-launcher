@@ -63,6 +63,10 @@ class LauncherSession {
         if (nowMs - at < LIST_RETURN_WINDOW_MS) _screen.value = Screen.AppList
     }
 
+    /** Set by the activity while it is started; with the home role, one of the two ways it may open other apps. */
+    @Volatile
+    var launcherVisible = false
+
     fun onScreenOff() {
         listLaunchAt = null
         _screen.value = Screen.Home

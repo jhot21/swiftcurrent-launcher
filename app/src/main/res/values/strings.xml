@@ -256,6 +256,7 @@
     <string name="agenda_new_event">New event</string>
     <string name="agenda_empty">Nothing coming up</string>
     <string name="agenda_location">Location</string>
+    <string name="alarm_untitled">Event</string>
     <string name="calendar_access_needed">Allow calendar access to see your agenda</string>
     <string name="calendar_access_grant">Grant</string>
     <string name="calendar_filter_title">Calendars</string>

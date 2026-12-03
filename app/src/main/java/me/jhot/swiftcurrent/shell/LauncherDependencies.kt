@@ -5,6 +5,7 @@ import android.net.Uri
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import me.jhot.swiftcurrent.agenda.CalendarRepository
+import me.jhot.swiftcurrent.alarms.EventAlarms
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
 import me.jhot.swiftcurrent.context.BluetoothDevices
@@ -42,6 +43,9 @@ interface LauncherDependencies {
     val userShortcuts: UserShortcuts
     val contacts: ContactReader
     val calendar: CalendarRepository
+
+    /** Event alarms; null where there are none, so fakes need not provide them. */
+    val eventAlarms: EventAlarms? get() = null
     val appLauncher: AppLauncher
     val lock: LockController
     val session: LauncherSession

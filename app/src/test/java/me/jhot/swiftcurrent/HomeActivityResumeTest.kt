@@ -1,7 +1,9 @@
 package me.jhot.swiftcurrent
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.jhot.swiftcurrent.alarms.ClockIntents
 import me.jhot.swiftcurrent.core.LauncherData
+import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.shell.FakeDependencies
 import me.jhot.swiftcurrent.shell.LauncherDependencies
 import org.junit.Assert.assertEquals
@@ -36,5 +38,25 @@ class HomeActivityResumeTest {
         controller.pause().stop().restart().start().resume()
 
         assertEquals(afterFirstResume + 1, fake.contextRefreshes.get())
+    }
+
+    // The launcher covers the clock app again after a dismissal; that is no Home press and no return from an app.
+    @Test
+    fun the_return_from_clock_neither_opens_search_nor_navigates() {
+        for (stopped in listOf(false, true)) {
+            val controller = Robolectric.buildActivity(HomeActivity::class.java).setup()
+            val app = controller.get().application as FakeDependenciesApp
+            app.session.navigate(Screen.AppList)
+            if (stopped) controller.pause().stop().restart().start()
+
+            controller.newIntent(ClockIntents.returnHome(app))
+            if (stopped) controller.resume()
+
+            assertEquals(Screen.AppList, app.session.screen.value)
+            app.session.navigate(Screen.Home)
+            controller.newIntent(ClockIntents.returnHome(app))
+            assertEquals(Screen.Home, app.session.screen.value)
+            controller.pause().stop().destroy()
+        }
     }
 }

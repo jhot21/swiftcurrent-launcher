@@ -26,6 +26,10 @@ import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.agenda.ContentResolverCalendarRepository
+import me.jhot.swiftcurrent.alarms.AlarmRules
+import me.jhot.swiftcurrent.alarms.AndroidAlarmPlatform
+import me.jhot.swiftcurrent.alarms.EventAlarms
+import me.jhot.swiftcurrent.alarms.RoomEventAlarmStore
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.LauncherAppsCatalog
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
@@ -103,6 +107,15 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     override fun packagesChanged() = connectedApps.clear()
     override val calendar: CalendarRepository = ContentResolverCalendarRepository(app)
+    override val eventAlarms = EventAlarms(
+        RoomEventAlarmStore(database.eventAlarms()),
+        calendar,
+        AndroidAlarmPlatform(app, { session.launcherVisible }, ::zone),
+        { Instant.ofEpochMilli(nowMs()) },
+        ::zone,
+    ) { title, start ->
+        AlarmRules.label(title, start, zone(), Locale.getDefault(), DateFormat.is24HourFormat(app), app.getString(R.string.alarm_untitled))
+    }
     override val lock: LockController = AccessibilityLockController()
     override val setupEnv: SetupEnv = AndroidSetupEnv(app)
     override val haptics: HapticPlayer = VibratorHaptics(app)

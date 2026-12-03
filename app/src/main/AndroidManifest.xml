@@ -13,6 +13,10 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- CALL_PHONE implies a telephony radio to the store; the launcher runs without one. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Normal permission: event alarms are made and dismissed in the clock app. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Granted at install: an event alarm is handed to the clock app at a set time, also in Doze. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
          search's pill is sent, to that engine. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -97,6 +101,11 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
             </intent-filter>
         </activity>
+
+        <!-- The one wake-up for event alarms. -->
+        <receiver
+            android:name=".alarms.AlarmWakeReceiver"
+            android:exported="false" />
 
         <service
             android:name=".lock.LockService"
