@@ -188,6 +188,17 @@ class AgendaSheetTest {
     }
 
     @Test
+    fun the_dropped_explanation_stays_until_dismissed() {
+        show(alarms = mapOf(standup.key to AlarmMark("10:45 AM", dropped = true)))
+        compose.onNodeWithTag("agenda-alarm-dropped").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(DROPPED).fetchSemanticsNodes().size == 1 }
+
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.waitForIdle()
+        compose.onNodeWithText(DROPPED).assertIsDisplayed()
+    }
+
+    @Test
     fun a_pending_removal_shows_its_line_and_remove_button() {
         val removed = mutableListOf<Long>()
         show(

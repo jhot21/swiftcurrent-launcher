@@ -187,7 +187,7 @@ private fun DroppedAlarmMark() {
     val label = stringResource(R.string.alarm_why_dropped)
     val message = stringResource(R.string.alarm_dropped)
     // Each mark gets its own mutex: the shared default would let one open explanation block another mark's.
-    val state = rememberBasicTooltipState(isPersistent = false, mutatorMutex = remember { MutatorMutex() })
+    val state = rememberBasicTooltipState(isPersistent = true, mutatorMutex = remember { MutatorMutex() })
     val scope = rememberCoroutineScope()
     val edge = with(LocalDensity.current) { 16.dp.roundToPx() }
     BasicTooltipBox(
