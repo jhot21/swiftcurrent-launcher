@@ -67,24 +67,20 @@ object AlarmRules {
         at.truncatedTo(ChronoUnit.MINUTES).isAfter(now.truncatedTo(ChronoUnit.MINUTES))
 
     /**
-     * Whether the clock should ring [at] now: it must be savable, inside [LEAD], and the next time the wall clock
-     * shows its local time must be that exact instant. In a fall-back overlap the local time happens twice, so
-     * only the earlier occurrence is the one a clock set for that time would ring.
+     * Whether [at] should be handed to the clock now: it must be savable, inside [LEAD], and the next ring of its
+     * local time must be that day. Where a fall-back repeats the local time, the clock rings the second instant, so
+     * the first is accepted too while still ahead: it rings an hour late, which beats not at all.
      */
     fun isDue(at: Instant, now: Instant, zone: ZoneId): Boolean {
         if (!canSave(at, now) || Duration.between(now, at) > LEAD) return false
         val from = now.truncatedTo(ChronoUnit.MINUTES)
         val localTime = at.atZone(zone).toLocalTime()
         val today = from.atZone(zone).toLocalDate()
-        // atZone picks the earlier offset in an overlap and shifts forward across a gap, so this is the first
-        // instant after the current minute that shows the alarm's local time.
-        val firstMatch = LocalDateTime.of(today, localTime).atZone(zone).toInstant()
-        val next = if (firstMatch.isAfter(from)) {
-            firstMatch
-        } else {
-            LocalDateTime.of(today.plusDays(1), localTime).atZone(zone).toInstant()
+        var rings = LocalDateTime.of(today, localTime).atZone(zone).withLaterOffsetAtOverlap()
+        if (!rings.toInstant().isAfter(from)) {
+            rings = LocalDateTime.of(today.plusDays(1), localTime).atZone(zone).withLaterOffsetAtOverlap()
         }
-        return next == at
+        return at == rings.toInstant() || (at == rings.withEarlierOffsetAtOverlap().toInstant() && at.isAfter(from))
     }
 
     /** The alarm's label in the clock app, which is also what a dismissal searches for: "Standup (Thu, Dec 10, 9:00)", or [untitled] when the event has no name. */

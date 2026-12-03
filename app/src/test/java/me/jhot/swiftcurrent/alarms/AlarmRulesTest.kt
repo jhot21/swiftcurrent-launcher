@@ -52,13 +52,17 @@ class AlarmRulesTest {
     }
 
     @Test
-    fun a_repeated_local_hour_is_due_only_for_the_instant_clock_would_ring() {
+    fun both_instants_of_a_repeated_local_hour_are_handed_over() {
         // DST ends at 02:00 on 1 Nov 2026, so 01:30 happens twice: 07:30Z (MDT) and 08:30Z (MST).
         val now = ZonedDateTime.of(2026, 11, 1, 0, 50, 0, 0, zone).toInstant()
         val first = ZonedDateTime.of(2026, 11, 1, 1, 30, 0, 0, zone).toInstant()
         val second = first.plus(Duration.ofHours(1))
+        // Google Clock rings the second one (seen on the emulator), so that one is exact.
+        assertTrue(AlarmRules.isDue(second, now, zone))
+        assertTrue(AlarmRules.isDue(second, first.plusSeconds(600), zone))
+        // The first one cannot be asked for; it is still handed over, to ring an hour late rather than never.
         assertTrue(AlarmRules.isDue(first, now, zone))
-        assertFalse(AlarmRules.isDue(second, now, zone))
+        assertFalse(AlarmRules.isDue(first, first.plusSeconds(600), zone))
     }
 
     @Test
