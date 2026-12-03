@@ -10,8 +10,10 @@ import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.LazyIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 private class FakeReader(var rows: List<ContactRow>) : ContactReader {
@@ -432,7 +434,8 @@ class ContactSourceTest {
             val reader = FakeReader(matt)
             val source = source(reader, dispatcher = executor.asCoroutineDispatcher())
             assertEquals(1, runBlocking { source.resolve(setOf("contact:7")) }.size)
-            assertTrue(reader.threads.single().name == "contacts-thread")
+            // By identity: coroutine debug mode renames the thread while it works and restores the name later.
+            assertSame(executor.submit(Callable { Thread.currentThread() }).get(), reader.threads.single())
         } finally {
             executor.shutdown()
         }
