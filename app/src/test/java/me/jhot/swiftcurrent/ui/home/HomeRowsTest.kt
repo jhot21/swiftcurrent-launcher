@@ -7,12 +7,12 @@ import org.junit.Test
 
 class HomeRowsTest {
     @Test
-    fun custom_label_wins_and_only_apps_can_be_missing() {
+    fun rows_are_named_by_the_resolver_and_only_apps_can_be_missing() {
         val app = Entry("a", Target.App("p/.A"), customLabel = "Browser")
         val shortcut = Entry("s", Target.Shortcut("k"))
         val folder = Entry("f", Target.Folder)
         val rows = HomeRows.build(listOf(app, shortcut, folder), installed = { false }, labelFor = { "fallback-${it.id}" })
-        assertEquals(listOf("Browser", "fallback-s", "fallback-f"), rows.map { it.label })
+        assertEquals(listOf("fallback-a", "fallback-s", "fallback-f"), rows.map { it.label })
         assertEquals(listOf(true, false, false), rows.map { it.missing })
     }
 

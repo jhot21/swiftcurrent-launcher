@@ -208,6 +208,15 @@ class SettingsShellTest {
     }
 
     @Test
+    fun a_blank_folder_name_in_settings_reads_new_folder() {
+        val blank = Entry("f1", Target.Folder, customLabel = " ", popup = Popup(emptyList()))
+        start(LauncherData(folders = listOf(blank)))
+        open(R.string.settings_apps, "settings-apps")
+        open(R.string.settings_apps_folders, "settings-folders")
+        compose.onNodeWithText(res(R.string.editor_new_folder), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun the_calendar_filter_lists_real_calendars_and_persists_a_toggle() {
         val deps = start(LauncherData()) { it.fakeCalendar.infos = listOf(CalendarInfo(1, "Personal", 0x2E7D32, "me"), CalendarInfo(2, "Work", 0xD50000, "me")) }
         open(R.string.settings_home, "settings-home")

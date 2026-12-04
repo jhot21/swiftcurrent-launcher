@@ -30,6 +30,8 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarFilter
 import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.core.HomeSpacing
+import me.jhot.swiftcurrent.core.LabelFallbacks
+import me.jhot.swiftcurrent.core.Labels
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
@@ -186,6 +188,8 @@ fun SettingsHost(
     val historyFileName = stringResource(R.string.search_history_file_name)
 
     val newFolder = stringResource(R.string.editor_new_folder)
+    val unknownApp = stringResource(R.string.label_unknown_app)
+    val unknownShortcut = stringResource(R.string.label_unknown_shortcut)
 
     Box(Modifier.fillMaxSize()) {
         when (route) {
@@ -230,7 +234,8 @@ fun SettingsHost(
             )
             SettingsRoute.PopupFolders -> PopupFoldersPage(
                 folders = data.folders,
-                labelOf = { it.customLabel ?: newFolder },
+                // Only folders are named here, so there are no apps or shortcuts to look in.
+                labelOf = Labels(data, emptyMap(), emptyMap(), LabelFallbacks(unknownApp, unknownShortcut, newFolder))::of,
                 onDelete = { f -> edit { SettingsEdits.deleteFolder(it, f.id) } },
             )
             SettingsRoute.Search -> {

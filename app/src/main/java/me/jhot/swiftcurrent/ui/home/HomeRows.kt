@@ -18,7 +18,7 @@ object HomeRows {
         val target = e.target
         HomeRow(
             entry = e,
-            label = e.customLabel ?: labelFor(e),
+            label = labelFor(e),
             missing = target is Target.App && !installed(target.component),
             archived = target is Target.App && archived(target.component),
         )

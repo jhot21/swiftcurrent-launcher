@@ -1247,6 +1247,24 @@ class LauncherShellTest {
         compose.onNodeWithText("Old Name", useUnmergedTree = true).assertExists()
     }
 
+    private fun home(favorite: Entry, names: Map<String, String> = emptyMap()) {
+        compose.setContent { LauncherShell(FakeDependencies(LauncherData(favorites = listOf(favorite), appNames = names), apps)) }
+        waitForTag("favorite-${favorite.id}")
+    }
+
+    @Test
+    fun home_shows_the_app_wide_name_over_an_entrys_leftover_label() {
+        home(Entry("fav-alpha", Target.App(ALPHA), customLabel = "Leftover"), mapOf(ALPHA to "Chosen"))
+        assertTrue(compose.onAllNodesWithText("Leftover", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Chosen", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun a_blank_label_on_home_falls_back_to_the_name() {
+        home(Entry("fav-blank", Target.Folder, customLabel = " ", popup = Popup(emptyList())))
+        compose.onNodeWithText(res(R.string.editor_new_folder), useUnmergedTree = true).assertExists()
+    }
+
     @Test
     fun a_hidden_favorite_keeps_its_name_in_the_editor() {
         val deps = FakeDependencies(LauncherData(favorites = favorites, hiddenApps = setOf(ALPHA)), apps)
