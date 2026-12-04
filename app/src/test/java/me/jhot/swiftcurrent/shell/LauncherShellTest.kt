@@ -17,6 +17,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import me.jhot.swiftcurrent.R
@@ -62,6 +66,7 @@ import me.jhot.swiftcurrent.ui.editor.EditorSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1180,9 +1185,13 @@ class LauncherShellTest {
         compose.onNodeWithText(res(R.string.action_sheet_rename)).performClick()
         waitForTag("rename-field")
         compose.onNodeWithTag("rename-field").performTextReplacement("Zed")
+        // The write is held, so the sheet can only be gone if closing does not wait for it.
+        val gate = CompletableDeferred<Unit>().also { deps.fakeStore.gate = it }
         compose.onNodeWithTag("rename-save").performClick()
-        compose.waitUntil(5_000) { deps.fakeStore.data.appNames[ALPHA] == "Zed" }
         waitForNoTag("rename-field")
+        assertNull(deps.fakeStore.data.appNames[ALPHA])
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { deps.fakeStore.data.appNames[ALPHA] == "Zed" }
     }
 
     @Test
@@ -1197,9 +1206,12 @@ class LauncherShellTest {
         openSheetOf("favorite-fav-alpha")
         compose.onNodeWithText(res(R.string.action_sheet_rename)).performClick()
         waitForTag("rename-reset")
+        val gate = CompletableDeferred<Unit>().also { deps.fakeStore.gate = it }
         compose.onNodeWithTag("rename-reset").performClick()
-        compose.waitUntil(5_000) { ALPHA !in deps.fakeStore.data.appNames }
         waitForNoTag("rename-field")
+        assertEquals("Zed", deps.fakeStore.data.appNames[ALPHA])
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { ALPHA !in deps.fakeStore.data.appNames }
     }
 
     private fun editFavorites(data: LauncherData) {
@@ -1275,6 +1287,8 @@ class LauncherShellTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText(res(R.string.label_unknown_app), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        // The editor's own row: Home, still composed behind it, shows the name too.
+        compose.onNode(hasText("Alpha") and hasAnyAncestor(hasTestTag("sel-fav-alpha")), useUnmergedTree = true).assertExists()
     }
 
     @Test
