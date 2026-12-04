@@ -269,6 +269,7 @@
     <string name="alarm_menu_change">Change alarm</string>
     <string name="alarm_menu_remove">Remove alarm</string>
     <string name="event_menu_create_task">Create task</string>
+    <string name="event_menu_create_memo">Create memo</string>
     <string name="event_menu_open_link">Open link</string>
     <string name="event_menu_open_maps">Open in maps</string>
     <string name="alarm_before_start">Before start</string>

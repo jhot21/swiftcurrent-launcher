@@ -115,4 +115,48 @@ class EventMenuActionsTest {
     fun an_intent_without_a_target_leaves_the_package_open() {
         assertNull(EventMenuActions.intent(ShareSpec("subject", "text", null)).`package`)
     }
+
+    private fun memoOf(title: String = "Holiday gathering", location: String? = "123 Main St", description: String? = "Bring a side dish.") =
+        java.time.ZoneId.of("UTC").let { zone ->
+            val start = java.time.Instant.parse("2026-12-12T18:00:00Z")
+            val event = AgendaEvent(title, start, start.plusSeconds(3 * 3600), false, location, 0, 1)
+            EventMenuActions.memo(event, title, description, zone, java.util.Locale.US)
+        }
+
+    private fun pinLine(location: String) = memoOf(location = location).text.lines().single { it.startsWith("\uD83D\uDCCD") }
+
+    @Test
+    fun a_memo_is_markdown_ending_in_an_empty_checklist_item() {
+        val memo = memoOf()
+        assertEquals(
+            "### Holiday gathering\nSat, Dec 12, 2026 · 6:00 PM–9:00 PM\n" +
+                "📍 [123 Main St](<https://www.google.com/maps/search/?api=1&query=123%20Main%20St>)\n\n" +
+                "Bring a side dish.\n\n#event\n\n- [ ] ",
+            memo.text,
+        )
+        assertEquals("Holiday gathering", memo.subject)
+        assertEquals("me.mudkip.moememos", memo.targetPackage)
+    }
+
+    @Test
+    fun a_memo_leaves_out_what_the_event_does_not_have() {
+        assertEquals(
+            "### T\nSat, Dec 12, 2026 · 6:00 PM–9:00 PM\n\n#event\n\n- [ ] ",
+            memoOf(title = "T", location = null, description = null).text,
+        )
+    }
+
+    @Test
+    fun a_memo_location_is_a_link_that_survives_markdown() {
+        assertEquals("📍 [https://example.com/r](<https://example.com/r>)", pinLine("https://example.com/r"))
+        assertEquals(
+            """📍 [Room \[2\] \\ B](<https://www.google.com/maps/search/?api=1&query=Room%20%5B2%5D%20%5C%20B>)""",
+            pinLine("""Room [2] \ B"""),
+        )
+        assertEquals(
+            "📍 [1 Main St Springfield](<https://www.google.com/maps/search/?api=1&query=1%20Main%20St%20Springfield>)",
+            pinLine("1 Main St\nSpringfield"),
+        )
+        assertEquals("### Big party", memoOf(title = "Big\nparty").text.lines().first())
+    }
 }

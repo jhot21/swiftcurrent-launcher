@@ -690,6 +690,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val openMaps = stringResource(R.string.event_menu_open_maps)
                 val hasTasks by produceIo(false, io) { deps.isInstalled(EventMenuActions.TASKS) }
                 val createTask = stringResource(R.string.event_menu_create_task)
+                val hasMemos by produceIo(false, io) { deps.isInstalled(EventMenuActions.MEMOS) }
+                val createMemo = stringResource(R.string.event_menu_create_memo)
                 val title = agendaFormatter.title(o.event)
 
                 // The description is read again inside the launch, so a tap before it first arrived still sends it.
@@ -702,6 +704,13 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         add(
                             EventMenuItem("event-menu-task", createTask) {
                                 send { EventMenuActions.task(o.event, title, it, agendaZone, locale) }
+                            },
+                        )
+                    }
+                    if (hasMemos) {
+                        add(
+                            EventMenuItem("event-menu-memo", createMemo) {
+                                send { EventMenuActions.memo(o.event, title, it, agendaZone, locale) }
                             },
                         )
                     }

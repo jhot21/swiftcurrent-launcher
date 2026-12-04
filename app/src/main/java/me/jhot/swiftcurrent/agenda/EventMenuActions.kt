@@ -16,6 +16,7 @@ data class ShareSpec(val subject: String, val text: String, val targetPackage: S
 /** What an event offers to open: its location, or a meeting link in its description. */
 object EventMenuActions {
     const val TASKS = "org.tasks"
+    const val MEMOS = "me.mudkip.moememos"
 
     private const val VIEW = "android.intent.action.VIEW"
 
@@ -40,6 +41,26 @@ object EventMenuActions {
         val due = dueFormat.format(event.start.atZone(zone).toLocalDate())
         return ShareSpec("($due) $title", EventText.details(event, title, description, zone, locale), TASKS)
     }
+
+    /**
+     * A markdown memo that ends in an empty checklist item, last so the cursor can start there. An address links to
+     * the web maps search, which a markdown viewer can open; its geo: form it could not.
+     */
+    fun memo(event: AgendaEvent, title: String, description: String?, zone: ZoneId, locale: Locale): ShareSpec {
+        val place = event.location?.let { location ->
+            LocationIntents.specs(location).lastOrNull()?.let { "\uD83D\uDCCD [${label(oneLine(location))}](<${it.uri}>)" }
+        }
+        val head = listOfNotNull("### ${oneLine(title)}", EventText.whenLine(event, zone, locale), place).joinToString("\n")
+        val body = EventText.plain(description).takeIf { it.isNotEmpty() }
+        val text = listOfNotNull(head, body, "#event", "- [ ] ").joinToString("\n\n")
+        return ShareSpec(title, text, MEMOS)
+    }
+
+    private val whitespace = Regex("""\s+""")
+
+    private fun oneLine(text: String) = text.trim().replace(whitespace, " ")
+
+    private fun label(text: String) = text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
     fun intent(spec: ShareSpec): Intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

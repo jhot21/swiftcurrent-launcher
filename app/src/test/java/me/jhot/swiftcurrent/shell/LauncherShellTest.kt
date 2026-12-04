@@ -344,6 +344,15 @@ class LauncherShellTest {
     }
 
     @Test
+    fun create_memo_sends_the_event_to_moe_memos() {
+        val deps = holdEvent(teamSync, installed = setOf("me.mudkip.moememos"))
+        val sent = tapItemAndAwaitStart(deps, "event-menu-memo")
+        assertEquals("me.mudkip.moememos", sent.`package`)
+        assertTrue(sent.getStringExtra(android.content.Intent.EXTRA_TEXT).orEmpty().startsWith("### Team sync\n"))
+        assertTrue(!exists("event-menu-task"))
+    }
+
+    @Test
     fun the_event_menu_sits_over_the_agenda() {
         holdTeamSync()
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
