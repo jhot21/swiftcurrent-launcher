@@ -280,6 +280,39 @@ class LauncherShellTest {
         waitForNoTag("agenda-sheet")
     }
 
+    private fun holdTeamSync() {
+        startWithAgenda(listOf(teamSync))
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+    }
+
+    @Test
+    fun the_event_menu_sits_over_the_agenda() {
+        holdTeamSync()
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun the_alarm_sheet_sits_over_the_agenda() {
+        holdTeamSync()
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun back_from_the_menu_leaves_the_agenda_open() {
+        holdTeamSync()
+        back()
+        waitForNoTag("event-menu-create")
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+        back()
+        waitForNoTag("agenda-sheet")
+    }
+
     @Test
     fun long_press_opens_the_event_menu_and_saving_an_alarm_returns_to_the_agenda_with_the_mark() {
         startWithAgenda(listOf(teamSync))

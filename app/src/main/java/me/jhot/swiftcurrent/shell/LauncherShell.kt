@@ -628,6 +628,25 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             }
         }
 
+        // One call for the agenda and the sheets opened from it, so it stays visible under them and keeps its scroll.
+        if (overlay == Overlay.Agenda || overlay is Overlay.EventMenu || overlay is Overlay.EventAlarm) {
+            val days = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone) {
+                agendaFormatter.days(agendaEvents, agendaNow, agendaZone)
+            }
+            AgendaSheet(
+                days = days,
+                onNewEvent = { date -> state.dismissOverlay(); start(AgendaIntents.newEvent(date, agendaZone)) },
+                onDismiss = state::dismissOverlay,
+                now = agendaNow,
+                zone = agendaZone,
+                onEvent = { e -> state.dismissOverlay(); start(AgendaIntents.view(e, agendaZone)) },
+                alarms = alarmMarks,
+                removals = alarmRemovals,
+                // Without the alarm logic (a fake with no clock) a hold has nothing to open.
+                onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
+                onRemoveNow = { id -> scope.launch { withContext(io) { deps.eventAlarms?.remove(id) } } },
+            )
+        }
         when (val o = overlay) {
             Overlay.None -> Unit
             is Overlay.Popup -> {
@@ -657,24 +676,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     }
                 }
             }
-            Overlay.Agenda -> {
-                val days = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone) {
-                    agendaFormatter.days(agendaEvents, agendaNow, agendaZone)
-                }
-                AgendaSheet(
-                    days = days,
-                    onNewEvent = { date -> state.dismissOverlay(); start(AgendaIntents.newEvent(date, agendaZone)) },
-                    onDismiss = state::dismissOverlay,
-                    now = agendaNow,
-                    zone = agendaZone,
-                    onEvent = { e -> state.dismissOverlay(); start(AgendaIntents.view(e, agendaZone)) },
-                    alarms = alarmMarks,
-                    removals = alarmRemovals,
-                    // Without the alarm logic (a fake with no clock) a hold has nothing to open.
-                    onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
-                    onRemoveNow = { id -> scope.launch { withContext(io) { deps.eventAlarms?.remove(id) } } },
-                )
-            }
+            // Drawn above, under whatever is opened from it.
+            Overlay.Agenda -> Unit
             is Overlay.EventMenu -> {
                 val alarms = deps.eventAlarms
                 EventMenuSheet(
