@@ -353,6 +353,16 @@ class LauncherShellTest {
     }
 
     @Test
+    fun share_is_always_offered_and_comes_last() {
+        val deps = holdEvent(teamSync.copy(location = "123 Main St"), installed = setOf("org.tasks", "me.mudkip.moememos"))
+        listOf("event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share").forEach(::waitForTag)
+        val tops = listOf("event-menu-create", "event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share")
+            .map { compose.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        assertEquals(android.content.Intent.ACTION_CHOOSER, tapItemAndAwaitStart(deps, "event-menu-share").action)
+    }
+
+    @Test
     fun the_event_menu_sits_over_the_agenda() {
         holdTeamSync()
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()

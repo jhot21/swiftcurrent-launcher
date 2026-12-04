@@ -62,7 +62,17 @@ object EventMenuActions {
 
     private fun label(text: String) = text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
-    fun intent(spec: ShareSpec): Intent = Intent(Intent.ACTION_SEND).apply {
+    /** The event's details for whoever the owner picks on the share sheet. */
+    fun share(event: AgendaEvent, title: String, description: String?, zone: ZoneId, locale: Locale) =
+        ShareSpec(title, EventText.details(event, title, description, zone, locale), null)
+
+    /** Sent straight to the target when there is one, otherwise through the system's share sheet. */
+    fun intent(spec: ShareSpec): Intent {
+        val send = send(spec)
+        return if (spec.targetPackage == null) Intent.createChooser(send, null) else send
+    }
+
+    private fun send(spec: ShareSpec) = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, spec.subject)
         putExtra(Intent.EXTRA_TEXT, spec.text)

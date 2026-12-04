@@ -111,11 +111,6 @@ class EventMenuActionsTest {
         assertEquals("org.tasks", intent.`package`)
     }
 
-    @Test
-    fun an_intent_without_a_target_leaves_the_package_open() {
-        assertNull(EventMenuActions.intent(ShareSpec("subject", "text", null)).`package`)
-    }
-
     private fun memoOf(title: String = "Holiday gathering", location: String? = "123 Main St", description: String? = "Bring a side dish.") =
         java.time.ZoneId.of("UTC").let { zone ->
             val start = java.time.Instant.parse("2026-12-12T18:00:00Z")
@@ -158,5 +153,20 @@ class EventMenuActionsTest {
             pinLine("1 Main St\nSpringfield"),
         )
         assertEquals("### Big party", memoOf(title = "Big\nparty").text.lines().first())
+    }
+
+    @Test
+    fun share_has_no_target_and_asks_who_to_send_to() {
+        val zone = ZoneId.of("UTC")
+        val start = Instant.parse("2026-12-12T18:00:00Z")
+        val event = AgendaEvent("T", start, start.plusSeconds(3600), false, "123 Main St", 0, 1)
+        val spec = EventMenuActions.share(event, "T", null, zone, Locale.US)
+        assertEquals(ShareSpec("T", EventText.details(event, "T", null, zone, Locale.US), null), spec)
+
+        val chooser = EventMenuActions.intent(spec)
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals(Intent.ACTION_SEND, send.action)
+        assertEquals(spec.text, send.getStringExtra(Intent.EXTRA_TEXT))
     }
 }

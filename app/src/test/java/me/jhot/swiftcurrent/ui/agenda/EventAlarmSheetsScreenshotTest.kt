@@ -35,7 +35,13 @@ class EventAlarmSheetsScreenshotTest {
     @Test
     fun eventMenu_alarm() {
         compose.setContent {
-            ScreenshotBackdrop { EventMenuSheet("Standup", hasAlarm = true, onCreate = {}, onChange = {}, onRemove = {}, onDismiss = {}) }
+            ScreenshotBackdrop {
+                EventMenuSheet(
+                    "Standup", hasAlarm = true, onCreate = {}, onChange = {}, onRemove = {}, onDismiss = {},
+                    extras = listOf("Create task", "Create memo", "Open link", "Open in maps", "Share")
+                        .map { EventMenuItem(it, it) {} },
+                )
+            }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/eventMenu_alarm.png")
     }

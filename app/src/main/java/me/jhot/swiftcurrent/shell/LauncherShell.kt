@@ -692,6 +692,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val createTask = stringResource(R.string.event_menu_create_task)
                 val hasMemos by produceIo(false, io) { deps.isInstalled(EventMenuActions.MEMOS) }
                 val createMemo = stringResource(R.string.event_menu_create_memo)
+                val shareLabel = stringResource(R.string.event_menu_share)
                 val title = agendaFormatter.title(o.event)
 
                 // The description is read again inside the launch, so a tap before it first arrived still sends it.
@@ -724,7 +725,10 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         }
                     }
                 }
-                val extras = sends + links
+                val share = EventMenuItem("event-menu-share", shareLabel) {
+                    send { EventMenuActions.share(o.event, title, it, agendaZone, locale) }
+                }
+                val extras = sends + links + share
                 EventMenuSheet(
                     title = title,
                     hasAlarm = alarmRows.any {
