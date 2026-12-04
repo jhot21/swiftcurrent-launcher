@@ -303,7 +303,14 @@ private fun SelectedRow(
             .onSizeChanged { heightPx = it.height }
             .zIndex(if (dragging) 1f else 0f)
             // The dragged row follows the finger; the rows it passes step aside, so the drop is previewed live.
-            .graphicsLayer { translationY = if (dragging) dragY else stepAside }
+            .graphicsLayer {
+                // With the drag over, the offset must be gone in the same frame the list reorders; the snap lands a frame late.
+                translationY = when {
+                    dragging -> dragY
+                    live == null -> 0f
+                    else -> stepAside
+                }
+            }
             // Lifted while held: a card behind it, so it reads as separate from the rows it slides over.
             .then(if (dragging) Modifier.background(Tokens.card, Tokens.cardShape) else Modifier)
             .alpha(if (beyond || dimmed) 0.5f else 1f)
