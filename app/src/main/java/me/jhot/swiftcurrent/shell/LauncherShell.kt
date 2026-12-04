@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -53,18 +52,10 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
 import me.jhot.swiftcurrent.agenda.AgendaIntents
-import me.jhot.swiftcurrent.agenda.EventLink
-import me.jhot.swiftcurrent.agenda.EventMenuActions
-import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
-import me.jhot.swiftcurrent.agenda.LocationIntents
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
-import me.jhot.swiftcurrent.agenda.send.EventDetails
-import me.jhot.swiftcurrent.agenda.send.EventSendAction
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
-import me.jhot.swiftcurrent.alarms.AlarmState
-import me.jhot.swiftcurrent.alarms.CreateResult
 import me.jhot.swiftcurrent.alarms.EventAlarm
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
@@ -111,20 +102,20 @@ import me.jhot.swiftcurrent.search.sources.ShortcutSource
 import me.jhot.swiftcurrent.search.sources.UserShortcutSource
 import me.jhot.swiftcurrent.search.sources.webSearchRow
 import me.jhot.swiftcurrent.search.sources.webSuggestionRow
+import me.jhot.swiftcurrent.shell.overlays.ActionSheetOverlay
+import me.jhot.swiftcurrent.shell.overlays.EventAlarmOverlay
+import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
+import me.jhot.swiftcurrent.shell.overlays.PopupOverlay
+import me.jhot.swiftcurrent.shell.overlays.RenameOverlay
 import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import me.jhot.swiftcurrent.shortcuts.ShortcutFilter
 import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.userShortcutAppLabel
-import me.jhot.swiftcurrent.shortcuts.userShortcutId
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
-import me.jhot.swiftcurrent.shortcuts.withoutShortcut
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
-import me.jhot.swiftcurrent.ui.agenda.EventAlarmSheet
-import me.jhot.swiftcurrent.ui.agenda.EventMenuItem
-import me.jhot.swiftcurrent.ui.agenda.EventMenuSheet
 import me.jhot.swiftcurrent.ui.agenda.RemovalTemplates
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
 import me.jhot.swiftcurrent.ui.agenda.removalLines
@@ -139,16 +130,12 @@ import me.jhot.swiftcurrent.ui.editor.Mode
 import me.jhot.swiftcurrent.ui.editor.ShortcutCandidate
 import me.jhot.swiftcurrent.ui.editor.rememberEditorStrings
 import me.jhot.swiftcurrent.ui.home.ActionSheet
-import me.jhot.swiftcurrent.ui.home.ActionSheetCallbacks
-import me.jhot.swiftcurrent.ui.home.FavoriteAction
 import me.jhot.swiftcurrent.ui.home.HomeGestureHost
 import me.jhot.swiftcurrent.ui.home.HomeGestureTargets
 import me.jhot.swiftcurrent.ui.home.HomeRows
 import me.jhot.swiftcurrent.ui.home.HomeScreen
 import me.jhot.swiftcurrent.ui.home.HomeUiState
-import me.jhot.swiftcurrent.ui.home.PopupHost
 import me.jhot.swiftcurrent.ui.home.RenameSheet
-import me.jhot.swiftcurrent.ui.home.ShortcutRowModel
 import me.jhot.swiftcurrent.ui.home.TapAction
 import me.jhot.swiftcurrent.ui.home.homeMetrics
 import me.jhot.swiftcurrent.ui.home.tapAction
@@ -349,6 +336,30 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     }
     val launcher = remember(deps, model) {
         Launcher(deps, gate, { model.data.value.userShortcuts }, { model.data.value.settings.learnFromPicks }, { currentFailedText })
+    }
+
+    val itemActions = remember(deps, model) {
+        ItemActions(
+            scope = scope,
+            io = { currentIo },
+            update = model::update,
+            userShortcuts = deps.userShortcuts,
+            shortcuts = deps.shortcuts,
+            readShortcuts = { model.shortcuts().entries },
+            invalidateShortcuts = { model.shortcutIndex.invalidate() },
+            onNotice = { currentState.showMessage(ShellMessage.Notice(it)) },
+        )
+    }
+    val eventActions = remember(deps, model, launcher) {
+        EventOverlayActions(
+            scope = scope,
+            io = { currentIo },
+            alarms = deps.eventAlarms,
+            launcher = launcher,
+            description = { deps.calendar.description(it) },
+            startActivity = { deps.startActivity(it) },
+            onNotice = { currentState.showMessage(ShellMessage.Notice(it)) },
+        )
     }
 
     val gestureTargets = remember { HomeGestureTargets() }
@@ -579,221 +590,72 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 removals = removals,
                 // Without the alarm logic (a fake with no clock) a hold has nothing to open.
                 onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
-                onRemoveNow = { id -> scope.launch { withContext(io) { deps.eventAlarms?.remove(id) } } },
+                onRemoveNow = eventActions::remove,
             )
         }
         when (val o = overlay) {
             Overlay.None -> Unit
-            is Overlay.Popup -> {
-                // A stack shows every sheet, the one opened last on top; Back and the scrim close only that one.
-                generateSequence(o) { it.below }.toList().asReversed().forEach { frame ->
-                    key(frame) {
-                        val shortcutEntries by produceIo(emptyList<ShortcutEntry>(), io, frame) { model.shortcuts().entries }
-                        PopupHost(
-                            entry = frame.entry,
-                            anchor = frame.anchor,
-                            onDismiss = state::dismissTop,
-                            ownShortcuts = { pkg ->
-                                shortcutEntries.filter { it.packageName == pkg }.map { ShortcutRowModel(it.key, it.label) }
-                            },
-                            labelOf = labels::of,
-                            // A folder opens over this sheet, lined up with its line; anything else launches.
-                            onEntry = { e, bounds -> if (e.target is Target.Folder) state.openPopup(e, bounds) else activate(e) },
-                            // An app's own menu over this one: its pop-up if it is a favorite, else its shortcuts.
-                            onEntrySwipe = { e, bounds -> gestureTick(); openAppMenu(e, bounds) },
-                            onShortcut = { s -> state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(s.id) } },
-                            // A favorite and any app have a pop-up to edit (an app that is no favorite keeps it in appPopups);
-                            // a folder opened inside another pop-up does not.
-                            onEdit = if (frame.entry.target is Target.App || data.favorites.any { it.id == frame.entry.id }) {
-                                { openEditor(EditorTarget.Popup(frame.entry.id)) }
-                            } else null,
-                        )
-                    }
-                }
-            }
+            is Overlay.Popup -> PopupOverlay(
+                overlay = o,
+                data = data,
+                io = io,
+                readShortcuts = { model.shortcuts().entries },
+                labelOf = labels::of,
+                onDismiss = state::dismissTop,
+                // A folder opens over this sheet, lined up with its line; anything else launches.
+                onEntry = { e, bounds -> if (e.target is Target.Folder) state.openPopup(e, bounds) else activate(e) },
+                // An app's own menu over this one: its pop-up if it is a favorite, else its shortcuts.
+                onEntrySwipe = { e, bounds -> gestureTick(); openAppMenu(e, bounds) },
+                onShortcut = { shortcut -> state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(shortcut.id) } },
+                onEdit = ::openEditor,
+            )
             // Drawn above, under whatever is opened from it.
             Overlay.Agenda -> Unit
-            is Overlay.EventMenu -> {
-                val alarms = deps.eventAlarms
-                val description by produceIo<String?>(null, io, o.event) { deps.calendar.description(o.event.eventId) }
-                val openLink = stringResource(R.string.event_menu_open_link)
-                val openMaps = stringResource(R.string.event_menu_open_maps)
-                val title = agendaFormatter.title(o.event)
-
-                fun item(action: EventSendAction, label: String) = EventMenuItem("event-menu-${action.id}", label, action.icon) {
-                    state.dismissOverlay()
-                    // The description is read again inside the launch, so a tap before it first arrived still sends it.
-                    launcher.run {
-                        val details = EventDetails(o.event, title, deps.calendar.description(o.event.eventId), agendaZone, locale)
-                        deps.startActivity(action.intent(details))
-                    }
-                }
-                val sends = EventSendActions.apps.filter { it.isAvailable(sendTargets) }.map { item(it, stringResource(it.label)) }
-                val links = EventMenuActions.links(o.event.location, description).map { link ->
-                    val maps = link.kind == EventLink.Kind.MAPS
-                    EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink, if (maps) EventMenuIcon.MAP else EventMenuIcon.LINK) {
-                        state.dismissOverlay()
-                        launcher.run {
-                            LocationIntents.perform(link.specs) { deps.startActivity(Intent(it.action, Uri.parse(it.uri))) }
-                        }
-                    }
-                }
-                val share = EventSendActions.share
-                val extras = sends + links + item(share, stringResource(share.label))
-                EventMenuSheet(
-                    title = title,
-                    hasAlarm = alarmRows.any {
-                        it.key == o.event.key && (it.state == AlarmState.WAITING || it.state == AlarmState.IN_CLOCK)
-                    },
-                    onCreate = { state.openEventAlarm(o.event) },
-                    onChange = { state.openEventAlarm(o.event) },
-                    onRemove = {
-                        state.openAgenda()
-                        if (alarms != null) scope.launch { withContext(io) { alarms.removeFor(o.event.key) } }
-                    },
-                    onDismiss = state::openAgenda,
-                    extras = extras,
-                )
-            }
-            is Overlay.EventAlarm -> {
-                val alarms = deps.eventAlarms
-                // The home role is a binder call, so it is read off the main thread. No warning until the answer is
-                // in: it would otherwise flash for the many who do have the launcher as home.
-                val warnNotHome by produceIo(false, io, o.event) { alarms?.isHome == false }
-                val noClock = stringResource(R.string.alarm_no_clock)
-                val past = stringResource(R.string.alarm_past)
-                EventAlarmSheet(
-                    event = o.event,
-                    now = agendaNow,
-                    zone = agendaZone,
-                    warnNotHome = warnNotHome,
-                    onSave = { rule ->
-                        state.openAgenda()
-                        if (alarms != null) {
-                            scope.launch {
-                                when (withContext(io) { alarms.create(o.event, rule) }) {
-                                    CreateResult.NO_CLOCK -> state.showMessage(ShellMessage.Notice(noClock))
-                                    // The sheet judges "past" by a time that can be a minute old.
-                                    CreateResult.PAST -> state.showMessage(ShellMessage.Notice(past))
-                                    CreateResult.SAVED -> Unit
-                                }
-                            }
-                        }
-                    },
-                    onDismiss = state::openAgenda,
-                )
-            }
-            is Overlay.Rename -> {
-                val default = labels.defaultOf(o.entry)
-                // The stored label, not the snapshot the overlay was opened with.
-                val appComponent = (o.entry.target as? Target.App)?.component
-                val current = (appComponent?.let { Renames.appNameOf(data, it) } ?: Renames.customLabelOf(data, o.entry.id)) ?: default
-                fun rename(text: String) {
-                    state.dismissOverlay()
-                    scope.launch {
-                        model.update {
-                            // An app is named once, whether or not it is a favorite; shortcuts and folders per entry.
-                            if (appComponent != null) Renames.setAppName(it, appComponent, text)
-                            else Renames.apply(it, o.entry.id, text, isFolder = o.entry.target is Target.Folder)
-                        }
-                    }
-                }
-                // Only a top-level favorite can carry conditions; an entry inside a pop-up, or an app that is no favorite, cannot.
-                val favoriteId = o.entry.id.takeIf { id -> data.favorites.any { it.id == id } }
-                val askPermission = rememberConditionPermission(deps, permissions, state::showMessage)
-                RenameSheet(
-                    currentLabel = current,
-                    defaultLabel = default,
-                    // Naming it what it is already called is a reset, so a language change still follows.
-                    onSave = { rename(if (Renames.sanitize(it) == default) "" else it) },
-                    onReset = { rename("") },
-                    onDismiss = state::dismissOverlay,
-                    conditions = favoriteId?.let { id -> data.favorites.first { it.id == id }.conditions },
-                    context = ctx,
-                    onConditionsChange = { list ->
-                        state.dismissOverlay()
-                        scope.launch {
-                            // The favorite only: a folder's library entry never carries conditions.
-                            model.update { d -> d.copy(favorites = d.favorites.map { if (it.id == favoriteId) it.copy(conditions = list) else it }) }
-                        }
-                    },
-                    loadPairedDevices = { deps.bluetooth.paired() },
-                    loadModes = { deps.meldModes.modes() },
-                    requestPermission = askPermission,
-                    io = io,
-                )
-            }
-            is Overlay.ActionSheet -> {
-                val component = (o.entry.target as? Target.App)?.component
-                // From the list the entry is a stand-in for the app; whether it is a favorite only matters for add/remove.
-                val favorite = if (o.fromList && component != null) Favorites.entryFor(data, component) else null
-                val shown = o.entry
-                val shortcutKey = (o.entry.target as? Target.Shortcut)?.key
-                val userId = shortcutKey?.let(::userShortcutId)
-                // Only a shortcut this launcher pinned is the owner's to delete; the index says which ones are.
-                val pinned by produceIo(false, io, o.entry) {
-                    if (shortcutKey == null || userId != null) return@produceIo false
-                    // Read afresh: Delete is offered on this answer, and the pin may be newer than the last read.
-                    model.shortcutIndex.invalidate()
-                    model.shortcuts().entries.any { it.key == shortcutKey && it.pinned }
-                }
-                ActionSheet(
-                    entry = o.entry,
-                    onDismiss = state::dismissOverlay,
-                    label = labels.of(shown),
-                    callbacks = ActionSheetCallbacks(
-                        showEditFavorites = !o.fromList,
-                        canRename = true,
-                        favorite = if (o.fromList && component != null) {
-                            FavoriteAction(isFavorite = favorite != null) {
-                                state.dismissOverlay()
-                                scope.launch {
-                                    model.update { if (favorite == null) Favorites.add(it, component) else Favorites.remove(it, component) }
-                                }
-                            }
-                        } else null,
-                        onEditFavorites = { openEditor(EditorTarget.Favorites) },
-                        onRename = { state.openRename(shown) },
-                        onDelete = when {
-                            shortcutKey == null -> null
-                            userId != null -> (
-                                {
-                                    state.dismissOverlay()
-                                    scope.launch {
-                                        deps.userShortcuts.delete(userId, model::update)
-                                    }
-                                }
-                                )
-                            pinned -> (
-                                {
-                                    state.dismissOverlay()
-                                    scope.launch {
-                                        when (val r = withContext(io) { deps.shortcuts.unpin(shortcutKey) }.also { model.shortcutIndex.invalidate() }) {
-                                            LaunchOutcome.Launched -> {
-                                                model.update { it.withoutShortcut(shortcutKey) }
-                                            }
-                                            is LaunchOutcome.Failed -> state.showMessage(ShellMessage.Notice(r.message))
-                                        }
-                                    }
-                                }
-                                )
-                            else -> null
-                        },
-                        onAppInfo = {
-                            state.dismissOverlay()
-                            if (component != null) launcher.intent(appDetails(component.substringBefore('/')))
-                        },
-                        onHide = {
-                            state.dismissOverlay()
-                            if (component != null) {
-                                scope.launch {
-                                    model.update { it.copy(hiddenApps = it.hiddenApps + component) }
-                                }
-                            }
-                        },
-                    ),
-                )
-            }
+            is Overlay.EventMenu -> EventMenuOverlay(
+                overlay = o,
+                io = io,
+                readDescription = { deps.calendar.description(it) },
+                actions = eventActions,
+                sendTargets = sendTargets,
+                title = agendaFormatter.title(o.event),
+                alarmRows = alarmRows,
+                zone = agendaZone,
+                locale = locale,
+                onLaunching = state::dismissOverlay,
+                onAlarmSheet = { state.openEventAlarm(o.event) },
+                onShowAgenda = state::openAgenda,
+            )
+            is Overlay.EventAlarm -> EventAlarmOverlay(
+                overlay = o,
+                io = io,
+                isNotHome = { deps.eventAlarms?.isHome == false },
+                actions = eventActions,
+                now = agendaNow,
+                zone = agendaZone,
+                onShowAgenda = state::openAgenda,
+            )
+            is Overlay.Rename -> RenameOverlay(
+                overlay = o,
+                data = data,
+                default = labels.defaultOf(o.entry),
+                actions = itemActions,
+                context = ctx,
+                deps = deps,
+                io = io,
+                requestPermission = rememberConditionPermission(deps, permissions, state::showMessage),
+                onDismiss = state::dismissOverlay,
+            )
+            is Overlay.ActionSheet -> ActionSheetOverlay(
+                overlay = o,
+                data = data,
+                label = labels.of(o.entry),
+                actions = itemActions,
+                io = io,
+                onDismiss = state::dismissOverlay,
+                onEditFavorites = { openEditor(EditorTarget.Favorites) },
+                onRename = { state.openRename(it) },
+                onAppInfo = { launcher.intent(appDetails(it.substringBefore('/'))) },
+            )
         }
 
         message?.let { m ->
@@ -1204,7 +1066,7 @@ private fun EditorHost(
  * before the favorite is saved; a denial says why nothing was added.
  */
 @Composable
-private fun rememberConditionPermission(
+internal fun rememberConditionPermission(
     deps: LauncherDependencies,
     permissions: PermissionRequesterFactory,
     onMessage: (ShellMessage) -> Unit,
