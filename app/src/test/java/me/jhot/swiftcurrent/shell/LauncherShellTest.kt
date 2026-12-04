@@ -27,10 +27,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.agenda.AgendaEvent
@@ -492,6 +494,25 @@ class LauncherShellTest {
         compose.waitUntil(5_000) { !exists("agenda-alarm") }
         compose.onNodeWithText("Team sync").performTouchInput { longClick() }
         waitForTag("event-menu-create")
+    }
+
+    @Test
+    fun removing_now_from_the_agenda_drops_the_removal_line() {
+        val deps = holdEvent(teamSync)
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForTag("agenda-alarm")
+        // The event is cancelled, so the alarm the clock holds is now one to be dismissed.
+        deps.fakeCalendar.alarmRows = emptyList()
+        val id = kotlinx.coroutines.runBlocking {
+            deps.eventAlarms.reconcile()
+            deps.eventAlarms.all.first().single().id
+        }
+        waitForTag("agenda-removal-$id")
+        compose.onNodeWithText(res(R.string.alarm_remove)).performClick()
+        waitForNoTag("agenda-removal-$id")
+        waitForTag("agenda-sheet")
     }
 
     @Test
@@ -1149,6 +1170,35 @@ class LauncherShellTest {
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
         assertEquals("package:pkg.alpha", intent.dataString)
         compose.waitUntil(5_000) { compose.onAllNodesWithText(res(R.string.action_sheet_app_info)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun renaming_from_the_home_sheet_stores_the_name() {
+        val deps = start()
+        openSheetOf("favorite-fav-alpha")
+        compose.onNodeWithText(res(R.string.action_sheet_rename)).performClick()
+        waitForTag("rename-field")
+        compose.onNodeWithTag("rename-field").performTextReplacement("Zed")
+        compose.onNodeWithTag("rename-save").performClick()
+        compose.waitUntil(5_000) { deps.fakeStore.data.appNames[ALPHA] == "Zed" }
+        waitForNoTag("rename-field")
+    }
+
+    @Test
+    fun reset_from_the_home_sheet_restores_the_default() {
+        val deps = start()
+        openSheetOf("favorite-fav-alpha")
+        compose.onNodeWithText(res(R.string.action_sheet_rename)).performClick()
+        waitForTag("rename-field")
+        compose.onNodeWithTag("rename-field").performTextReplacement("Zed")
+        compose.onNodeWithTag("rename-save").performClick()
+        compose.waitUntil(5_000) { deps.fakeStore.data.appNames[ALPHA] == "Zed" }
+        openSheetOf("favorite-fav-alpha")
+        compose.onNodeWithText(res(R.string.action_sheet_rename)).performClick()
+        waitForTag("rename-reset")
+        compose.onNodeWithTag("rename-reset").performClick()
+        compose.waitUntil(5_000) { ALPHA !in deps.fakeStore.data.appNames }
+        waitForNoTag("rename-field")
     }
 
     @Test
