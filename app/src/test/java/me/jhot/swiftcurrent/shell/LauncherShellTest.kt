@@ -54,6 +54,7 @@ import me.jhot.swiftcurrent.search.sources.ContactSource
 import me.jhot.swiftcurrent.search.sources.ShortcutSource
 import me.jhot.swiftcurrent.search.sources.UserShortcutSource
 import me.jhot.swiftcurrent.shortcuts.Creator
+import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.applist.scrubTag
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -1199,6 +1200,51 @@ class LauncherShellTest {
         compose.onNodeWithTag("rename-reset").performClick()
         compose.waitUntil(5_000) { ALPHA !in deps.fakeStore.data.appNames }
         waitForNoTag("rename-field")
+    }
+
+    private fun editFavorites(data: LauncherData) {
+        val deps = FakeDependencies(data, apps)
+        compose.setContent { LauncherShell(deps) }
+        waitForTag("favorite-fav-alpha")
+        openSheetOf("favorite-fav-alpha")
+        compose.onNodeWithText(res(R.string.action_sheet_edit_favorites)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+    }
+
+    private fun assertResetOffers(id: String, name: String) {
+        compose.onNodeWithTag("rename-$id", useUnmergedTree = true).performClick()
+        waitForTag("rename-reset")
+        compose.onNodeWithText(res(R.string.rename_reset, name)).assertExists()
+    }
+
+    @Test
+    fun a_turned_off_shortcut_keeps_its_default_name_in_the_editor() {
+        val key = "$TASKER/work"
+        val entry = Entry("fav-off", Target.Shortcut(key), customLabel = "Sleep")
+        editFavorites(LauncherData(favorites = favorites + entry, settings = AppSettings(disabledShortcuts = setOf(key))))
+        assertResetOffers("fav-off", "Work")
+    }
+
+    @Test
+    fun a_user_shortcut_of_a_gone_app_keeps_its_default_name_in_the_editor() {
+        val own = UserShortcut("u1", "pkg.gone", "Timer", "intent:#Intent;end")
+        val entry = Entry("fav-own", Target.Shortcut(userShortcutKey("u1")), customLabel = "Mine")
+        editFavorites(LauncherData(favorites = favorites + entry, userShortcuts = listOf(own)))
+        assertResetOffers("fav-own", "Timer")
+    }
+
+    @Test
+    fun the_editor_finds_a_missing_apps_name_kept_on_another_entry() {
+        val gone = Target.App("pkg.lost/.Main")
+        val inFolder = Popup(listOf(PopupRow.Item(Entry("in", gone, customLabel = "Old Name"))))
+        editFavorites(
+            LauncherData(
+                favorites = favorites + Entry("fav-lost", gone),
+                folders = listOf(Entry("folder-1", Target.Folder, popup = inFolder)),
+            ),
+        )
+        compose.onNodeWithText("Old Name", useUnmergedTree = true).assertExists()
     }
 
     @Test

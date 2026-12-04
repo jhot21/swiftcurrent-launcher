@@ -10,6 +10,8 @@ import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.Entry
+import me.jhot.swiftcurrent.core.LabelFallbacks
+import me.jhot.swiftcurrent.core.Labels
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
@@ -59,10 +61,8 @@ class ItemEditorState(
     private val isMissing: (Entry) -> Boolean = { false },
     /** True for an entry whose conditions are not met right now, so home is not showing it. */
     private val isInactive: (Entry) -> Boolean = { false },
-    /** The owner's app names by component, for an app that is no longer installed (the candidates only carry installed ones). */
-    private val appNames: Map<String, String> = emptyMap(),
-    /** Every installed app, so one that is not on offer (hidden) still has its name. */
-    knownApps: List<AppInfo> = emptyList(),
+    /** What entries are called. The host passes one over every app and shortcut, not only the ones on offer. */
+    labels: Labels? = null,
     private val newId: () -> String = { "folder-" + UUID.randomUUID() },
     private val onChange: (List<PopupRow>) -> Unit = {},
 ) {
@@ -78,8 +78,12 @@ class ItemEditorState(
     var ownShortcutsHidden by mutableStateOf(ownShortcutsApp != null && ownShortcutsIndex == null)
         private set
 
-    private val appLabels: Map<String, AppInfo> =
-        (knownApps + candidates.apps.flatMap { it.apps } + candidates.suggestions).associateBy { it.component }
+    private val labels: Labels = labels ?: Labels(
+        LauncherData(),
+        (candidates.apps.flatMap { it.apps } + candidates.suggestions).associateBy { it.component },
+        emptyMap(),
+        LabelFallbacks(strings.unknownApp, strings.unknownShortcut, strings.newFolder),
+    )
 
     init {
         slots.addAll(selected.map { PopupRow.Item(it) })
@@ -168,17 +172,16 @@ class ItemEditorState(
     fun labelOf(e: Entry): String = when (val t = e.target) {
         is Target.App -> {
             val renamed = renamedApps[t.component]
-            if (renamed != null) renamed.ifBlank { null } ?: defaultLabelOf(e)
-            else appLabels[t.component]?.label ?: appNames[t.component]?.ifBlank { null } ?: e.customLabel?.ifBlank { null } ?: strings.unknownApp
+            if (renamed != null) renamed.ifBlank { null } ?: defaultLabelOf(e) else labels.of(e)
         }
         else -> e.customLabel?.ifBlank { null } ?: defaultLabelOf(e)
     }
 
     /** What the entry is called when it has no custom label: the real app or shortcut name, or the folder's default. */
     fun defaultLabelOf(e: Entry): String = when (val t = e.target) {
-        is Target.App -> appLabels[t.component]?.systemLabel ?: strings.unknownApp
-        is Target.Shortcut -> shortcutCandidates.firstOrNull { it.key == t.key }?.label ?: strings.unknownShortcut
-        Target.Folder -> strings.newFolder
+        // The candidates first: they hold the shortcuts made while this editor has been open.
+        is Target.Shortcut -> shortcutCandidates.firstOrNull { it.key == t.key }?.label ?: labels.defaultOf(e)
+        else -> labels.defaultOf(e)
     }
 
     /**
@@ -214,8 +217,7 @@ class ItemEditorState(
 
     fun ownShortcutsLabel(): String {
         val pkg = ownShortcutsApp ?: return ""
-        val name = appLabels.values.firstOrNull { it.packageName == pkg }?.label ?: strings.unknownApp
-        return strings.ownShortcuts(name)
+        return strings.ownShortcuts(labels.ofPackage(pkg))
     }
 
     /** Selects an unselected entry or removes a selected one. Neither is limited by [capacity]. */

@@ -894,6 +894,13 @@ private fun EditorHost(
         // not rebuild it from older data.
         val state = remember(target, loaded, data) {
             val installed = apps.map { it.component }.toSet()
+            // Over everything, not only what is on offer: a hidden app or a turned-off shortcut keeps its name.
+            val labels = Labels(
+                data,
+                apps.associateBy { it.component },
+                loaded.associate { it.key to it.label },
+                LabelFallbacks(strings.unknownApp, strings.unknownShortcut, strings.newFolder),
+            )
             val counts = deps.usage.counts()
             val visible = apps.filter { it.component !in data.hiddenApps }
             // The library entry is the source of truth for a folder's pop-up; a favorite is its mirror.
@@ -932,7 +939,7 @@ private fun EditorHost(
             if (popupEntry == null) {
                 editor = ItemEditorState(
                     selected = favorites, candidates = candidates, capacity = capacity, strings = strings,
-                    isMissing = missing, appNames = data.appNames, knownApps = apps,
+                    isMissing = missing, labels = labels,
                     isInactive = { !ConditionEval.shown(it, ctx) },
                     onChange = { rows ->
                         val selected = rows.filterIsInstance<PopupRow.Item>().map { it.entry }
@@ -951,7 +958,7 @@ private fun EditorHost(
                     candidates = candidates, capacity = null, strings = strings,
                     ownShortcutsApp = pkg,
                     ownShortcutsIndex = stored.indexOfFirst { it is PopupRow.OwnShortcuts }.takeIf { it >= 0 },
-                    isMissing = missing, appNames = data.appNames, knownApps = apps,
+                    isMissing = missing, labels = labels,
                     onChange = { rows ->
                         val edited = self.copy(popup = Popup(rows))
                         val libs = editor?.folders.orEmpty()

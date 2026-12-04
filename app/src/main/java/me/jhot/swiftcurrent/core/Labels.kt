@@ -23,6 +23,8 @@ class Labels(
         Target.Folder -> fallbacks.newFolder
     }
 
+    fun ofPackage(packageName: String): String = apps.values.firstOrNull { it.packageName == packageName }?.label ?: fallbacks.unknownApp
+
     fun of(entry: Entry): String = when (val t = entry.target) {
         // An app has one name wherever it appears. An app that is gone has only the name an entry kept for it.
         is Target.App ->

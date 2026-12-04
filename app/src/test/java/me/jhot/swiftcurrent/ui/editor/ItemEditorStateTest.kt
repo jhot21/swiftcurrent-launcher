@@ -4,6 +4,9 @@ import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.Entry
+import me.jhot.swiftcurrent.core.LabelFallbacks
+import me.jhot.swiftcurrent.core.Labels
+import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
@@ -73,7 +76,7 @@ class ItemEditorStateTest {
             strings = EnglishEditorStrings,
             ownShortcutsApp = hidden.packageName,
             ownShortcutsIndex = 0,
-            knownApps = listOf(hidden),
+            labels = Labels(LauncherData(), mapOf(hidden.component to hidden), emptyMap(), LabelFallbacks("App", "Shortcut", "New folder")),
         )
         assertEquals("Zulu", s.labelOf(entryOf("Zulu")))
         assertEquals("Zulu", s.defaultLabelOf(entryOf("Zulu")))

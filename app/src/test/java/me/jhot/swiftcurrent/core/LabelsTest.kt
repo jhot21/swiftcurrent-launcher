@@ -23,6 +23,12 @@ class LabelsTest {
     }
 
     @Test
+    fun a_package_is_named_by_its_app_else_unknown() {
+        assertEquals("Mine", labels().ofPackage("p"))
+        assertEquals("app?", labels().ofPackage("gone"))
+    }
+
+    @Test
     fun a_missing_app_falls_back_to_the_stored_name_then_the_entrys_then_unknown() {
         val named = LauncherData(appNames = mapOf("gone/a" to "Stored"))
         assertEquals("Stored", labels(named).of(app("gone/a", "Kept")))
