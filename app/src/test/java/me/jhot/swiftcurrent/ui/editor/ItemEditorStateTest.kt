@@ -84,6 +84,23 @@ class ItemEditorStateTest {
     }
 
     @Test
+    fun an_app_with_several_icons_names_its_shortcuts_row_by_the_first_one_offered() {
+        val first = AppInfo("pkg.multi/.A", "Alarm", "pkg.multi")
+        val second = AppInfo("pkg.multi/.B", "Timer", "pkg.multi")
+        val s = ItemEditorState(
+            selected = emptyList(),
+            candidates = Candidates(apps = listOf(Section('A', listOf(first)), Section('T', listOf(second)))),
+            capacity = null,
+            strings = EnglishEditorStrings,
+            ownShortcutsApp = "pkg.multi",
+            ownShortcutsIndex = 0,
+            // The system lists them the other way round.
+            labels = Labels(LauncherData(), listOf(second, first).associateBy { it.component }, emptyMap(), LabelFallbacks("App", "Shortcut", "New folder")),
+        )
+        assertEquals(EnglishEditorStrings.ownShortcuts("Alarm"), s.ownShortcutsLabel())
+    }
+
+    @Test
     fun counter_reads_7_of_8_style() {
         val s = state(WORDS.take(7), capacity = 8)
         assertEquals("7 of 8", s.counter)

@@ -217,7 +217,9 @@ class ItemEditorState(
 
     fun ownShortcutsLabel(): String {
         val pkg = ownShortcutsApp ?: return ""
-        return strings.ownShortcuts(labels.ofPackage(pkg))
+        // An app can have several icons: the first one on offer names the row. A hidden app is not on offer.
+        val offered = (candidates.apps.flatMap { it.apps } + candidates.suggestions).firstOrNull { it.packageName == pkg }
+        return strings.ownShortcuts(offered?.label ?: labels.ofPackage(pkg))
     }
 
     /** Selects an unselected entry or removes a selected one. Neither is limited by [capacity]. */
