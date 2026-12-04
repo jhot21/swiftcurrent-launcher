@@ -169,4 +169,22 @@ class EventMenuActionsTest {
         assertEquals(Intent.ACTION_SEND, send.action)
         assertEquals(spec.text, send.getStringExtra(Intent.EXTRA_TEXT))
     }
+
+    @Test
+    fun a_location_that_only_names_a_meeting_service_is_not_somewhere_to_map() {
+        for (name in listOf("Microsoft Teams Meeting", "Zoom", "zoom meeting", " Google Meet ", "Webex")) {
+            assertEquals(name, emptyList<EventLink>(), EventMenuActions.links(name, null))
+            assertEquals(name, listOf(EventLink.Kind.LINK), EventMenuActions.links(name, "zoom.us/j/1").map { it.kind })
+        }
+        // A real place that happens to share a word is still a place.
+        assertEquals(listOf(EventLink.Kind.MAPS), EventMenuActions.links("Zoom Room, 123 Main St", null).map { it.kind })
+    }
+
+    @Test
+    fun a_memo_does_not_link_a_meeting_service_name_to_maps() {
+        val start = Instant.parse("2026-12-12T18:00:00Z")
+        val event = AgendaEvent("T", start, start.plusSeconds(3600), false, "Microsoft Teams Meeting", 0, 1)
+        val lines = EventMenuActions.memo(event, "T", null, ZoneId.of("UTC"), Locale.US).text.lines()
+        assertEquals("\uD83D\uDCCD Microsoft Teams Meeting", lines[2])
+    }
 }

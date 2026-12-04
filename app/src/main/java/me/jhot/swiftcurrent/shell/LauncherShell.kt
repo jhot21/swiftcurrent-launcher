@@ -633,8 +633,17 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             }
         }
 
+        val agendaUp = overlay == Overlay.Agenda || overlay is Overlay.EventMenu || overlay is Overlay.EventAlarm
+        // Asked as the agenda opens, so an event's menu has all its app items from the start.
+        val sendTargets by produceIo(emptySet<String>(), io, agendaUp) {
+            if (!agendaUp) {
+                emptySet()
+            } else {
+                listOf(EventMenuActions.TASKS, EventMenuActions.MEMOS).filter(deps::isInstalled).toSet()
+            }
+        }
         // One call for the agenda and the sheets opened from it, so it stays visible under them and keeps its scroll.
-        if (overlay == Overlay.Agenda || overlay is Overlay.EventMenu || overlay is Overlay.EventAlarm) {
+        if (agendaUp) {
             val days = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone) {
                 agendaFormatter.days(agendaEvents, agendaNow, agendaZone)
             }
@@ -688,9 +697,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val description by produceIo<String?>(null, io, o.event) { deps.calendar.description(o.event.eventId) }
                 val openLink = stringResource(R.string.event_menu_open_link)
                 val openMaps = stringResource(R.string.event_menu_open_maps)
-                val hasTasks by produceIo(false, io) { deps.isInstalled(EventMenuActions.TASKS) }
                 val createTask = stringResource(R.string.event_menu_create_task)
-                val hasMemos by produceIo(false, io) { deps.isInstalled(EventMenuActions.MEMOS) }
                 val createMemo = stringResource(R.string.event_menu_create_memo)
                 val shareLabel = stringResource(R.string.event_menu_share)
                 val title = agendaFormatter.title(o.event)
@@ -701,14 +708,14 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     run { deps.startActivity(EventMenuActions.intent(spec(deps.calendar.description(o.event.eventId)))) }
                 }
                 val sends = buildList {
-                    if (hasTasks) {
+                    if (EventMenuActions.TASKS in sendTargets) {
                         add(
                             EventMenuItem("event-menu-task", createTask) {
                                 send { EventMenuActions.task(o.event, title, it, agendaZone, locale) }
                             },
                         )
                     }
-                    if (hasMemos) {
+                    if (EventMenuActions.MEMOS in sendTargets) {
                         add(
                             EventMenuItem("event-menu-memo", createMemo) {
                                 send { EventMenuActions.memo(o.event, title, it, agendaZone, locale) }

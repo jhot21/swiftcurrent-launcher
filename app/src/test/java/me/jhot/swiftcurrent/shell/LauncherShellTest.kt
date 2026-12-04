@@ -362,6 +362,16 @@ class LauncherShellTest {
         assertEquals(android.content.Intent.ACTION_CHOOSER, tapItemAndAwaitStart(deps, "event-menu-share").action)
     }
 
+    // Asked before the menu opens, so its items do not arrive late and shift under a finger.
+    @Test
+    fun the_agenda_learns_which_apps_are_installed_before_any_menu_opens() {
+        val deps = startWithAgenda(listOf(teamSync))
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+        compose.waitUntil(5_000) { deps.installChecks.get() == 2 }
+    }
+
     @Test
     fun the_event_menu_sits_over_the_agenda() {
         holdTeamSync()

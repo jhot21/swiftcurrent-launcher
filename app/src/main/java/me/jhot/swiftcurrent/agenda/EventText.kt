@@ -12,12 +12,12 @@ import java.util.Locale
 /** An event's description as text to send elsewhere: providers store plain text, HTML, or a mix. */
 object EventText {
     // A description may contain angle brackets without being HTML ("see <https://x.example>").
-    private val knownTag = Regex("""<\s*(br|p|div|a|b|i|u|ul|ol|li|span|html|body|h[1-6])(?=[\s/>])""", RegexOption.IGNORE_CASE)
+    private val knownTag = Regex("""<\s*(br|p|div|a|b|i|u|ul|ol|li|span|html|body|h[1-6]|strong|em|font|table|tbody|tr|td|img)(?=[\s/>])""", RegexOption.IGNORE_CASE)
     private val anchor = Regex(
         """<a\b[^>]*\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a>""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
-    private val lineTag = Regex("""<\s*/?\s*(br|p|div|ul|ol|li|h[1-6])\b""", RegexOption.IGNORE_CASE)
+    private val lineTag = Regex("""<\s*/?\s*(br|p|div|ul|ol|li|table|tr|h[1-6])\b""", RegexOption.IGNORE_CASE)
     private val extraNewlines = Regex("""\n{3,}""")
 
     /** The description with its HTML rendered and each link's target kept, since the link text is often "Join". */

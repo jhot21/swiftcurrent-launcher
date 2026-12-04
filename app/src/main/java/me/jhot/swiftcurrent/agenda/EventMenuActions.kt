@@ -23,11 +23,20 @@ object EventMenuActions {
     // Tasks' due dates read as M/d/yyyy, which is its own format, not the owner's locale's.
     private val dueFormat = DateTimeFormatter.ofPattern("M/d/yyyy", Locale.US)
 
+    // What invites put in the location when the meeting is online. Whole names only, so a real place is never hidden.
+    private val serviceName = Regex(
+        """(microsoft teams|teams|zoom|google meet|webex|skype)( meeting| call)?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun namesService(location: String) = serviceName.matches(location.trim())
+
     fun links(location: String?, description: String?): List<EventLink> {
         val locationSpecs = LocationIntents.specs(location.orEmpty())
-        val maps = locationSpecs.firstOrNull()?.uri?.startsWith("geo:") == true
+        val geo = locationSpecs.firstOrNull()?.uri?.startsWith("geo:") == true
+        val maps = geo && !namesService(location.orEmpty())
         // A location that is itself a link is what the event points at; its description is only a fallback.
-        if (locationSpecs.isNotEmpty() && !maps) return listOf(EventLink(EventLink.Kind.LINK, locationSpecs))
+        if (locationSpecs.isNotEmpty() && !geo) return listOf(EventLink(EventLink.Kind.LINK, locationSpecs))
         val links = mutableListOf<EventLink>()
         LocationIntents.meetingLink(description.orEmpty())?.let {
             links += EventLink(EventLink.Kind.LINK, listOf(LocationIntentSpec(VIEW, it)))
@@ -48,7 +57,11 @@ object EventMenuActions {
      */
     fun memo(event: AgendaEvent, title: String, description: String?, zone: ZoneId, locale: Locale): ShareSpec {
         val place = event.location?.let { location ->
-            LocationIntents.specs(location).lastOrNull()?.let { "\uD83D\uDCCD [${label(oneLine(location))}](<${it.uri}>)" }
+            if (namesService(location)) {
+                "\uD83D\uDCCD ${oneLine(location)}"
+            } else {
+                LocationIntents.specs(location).lastOrNull()?.let { "\uD83D\uDCCD [${label(oneLine(location))}](<${it.uri}>)" }
+            }
         }
         val head = listOfNotNull("### ${oneLine(title)}", EventText.whenLine(event, zone, locale), place).joinToString("\n")
         val body = EventText.plain(description).takeIf { it.isNotEmpty() }

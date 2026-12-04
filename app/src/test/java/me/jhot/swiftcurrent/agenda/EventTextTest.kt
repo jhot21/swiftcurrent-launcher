@@ -56,6 +56,13 @@ class EventTextTest {
     }
 
     @Test
+    fun formatting_and_table_tags_are_not_shown_raw() {
+        assertEquals("Bring chips", EventText.plain("<strong>Bring</strong> <em>chips</em>"))
+        assertEquals("Bring chips", EventText.plain("<font color=\"red\">Bring chips</font>"))
+        assertEquals("Bring chips", EventText.plain("<table><tr><td>Bring chips</td></tr></table>").trim())
+    }
+
+    @Test
     fun a_null_description_is_empty() {
         assertEquals("", EventText.plain(null))
     }

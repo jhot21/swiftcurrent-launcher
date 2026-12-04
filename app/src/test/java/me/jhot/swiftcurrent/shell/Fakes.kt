@@ -313,7 +313,8 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     @Volatile var gonePackages: Set<String> = emptySet()
 
     @Volatile var installed: Set<String> = emptySet()
-    override fun isInstalled(pkg: String) = pkg in installed
+    val installChecks = java.util.concurrent.atomic.AtomicInteger()
+    override fun isInstalled(pkg: String) = (pkg in installed).also { installChecks.incrementAndGet() }
 
     override fun startActivity(intent: Intent): LaunchOutcome {
         started += intent
