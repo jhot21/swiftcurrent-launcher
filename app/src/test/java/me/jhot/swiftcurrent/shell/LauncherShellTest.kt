@@ -301,6 +301,25 @@ class LauncherShellTest {
         return deps
     }
 
+    // Both menu launches must go through the shell's launcher: Kotlin's own `run` would compile in its place and
+    // drop the failure message.
+    @Test
+    fun a_failed_send_from_the_event_menu_says_so() {
+        val deps = holdEvent(teamSync)
+        deps.startOutcome = LaunchOutcome.Failed("nope")
+        tapItemAndAwaitStart(deps, "event-menu-share")
+        waitForTag("shell-message")
+    }
+
+    @Test
+    fun a_failed_maps_launch_from_the_event_menu_says_so() {
+        val deps = holdEvent(teamSync.copy(location = "123 Main St"))
+        deps.startOutcome = LaunchOutcome.Failed("nope")
+        waitForTag("event-menu-maps")
+        compose.onNodeWithTag("event-menu-maps").performClick()
+        waitForTag("shell-message")
+    }
+
     private fun tapItemAndAwaitStart(deps: FakeDependencies, tag: String): android.content.Intent {
         waitForTag(tag)
         compose.onNodeWithTag(tag).performClick()
