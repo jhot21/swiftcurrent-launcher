@@ -82,12 +82,12 @@ class EventSendActionTest {
     private fun pinLine(location: String) = memoOf(location = location).text.lines().single { it.startsWith("\uD83D\uDCCD") }
 
     @Test
-    fun a_memo_is_markdown_ending_in_an_empty_checklist_item() {
+    fun a_memo_is_markdown_with_a_checklist_item_and_the_tag_last() {
         val memo = memoOf()
         assertEquals(
             "### Holiday gathering\nSat, Dec 12, 2026 · 6:00 PM–9:00 PM\n" +
                 "📍 [123 Main St](<https://www.google.com/maps/search/?api=1&query=123%20Main%20St>)\n\n" +
-                "Bring a side dish.\n\n#event\n\n- [ ] ",
+                "Bring a side dish.\n\n- [ ] \n\n#event",
             memo.text,
         )
         assertEquals("Holiday gathering", memo.subject)
@@ -97,7 +97,7 @@ class EventSendActionTest {
     @Test
     fun a_memo_leaves_out_what_the_event_does_not_have() {
         assertEquals(
-            "### T\nSat, Dec 12, 2026 · 6:00 PM–9:00 PM\n\n#event\n\n- [ ] ",
+            "### T\nSat, Dec 12, 2026 · 6:00 PM–9:00 PM\n\n- [ ] \n\n#event",
             memoOf(title = "T", location = null, description = null).text,
         )
     }

@@ -15,7 +15,7 @@ object MemoAction : EventSendAction {
 
     private val whitespace = Regex("""\s+""")
 
-    // The checklist item is last so the cursor can start there. An address links to the web maps search, which a
+    // Tags go at the bottom, under an empty checklist item to fill in. An address links to the web maps search, which a
     // markdown viewer can open; its geo: form it could not.
     override fun content(details: EventDetails): SendContent {
         val place = details.event.location?.let { location ->
@@ -31,7 +31,7 @@ object MemoAction : EventSendAction {
             place,
         ).joinToString("\n")
         val body = EventText.plain(details.description).takeIf { it.isNotEmpty() }
-        return SendContent(details.title, listOfNotNull(head, body, "#event", "- [ ] ").joinToString("\n\n"))
+        return SendContent(details.title, listOfNotNull(head, body, "- [ ] ", "#event").joinToString("\n\n"))
     }
 
     private fun oneLine(text: String) = text.trim().replace(whitespace, " ")
