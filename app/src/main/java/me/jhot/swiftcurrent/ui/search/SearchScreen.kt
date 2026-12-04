@@ -90,12 +90,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.Extracted
 import me.jhot.swiftcurrent.search.Kind
-import me.jhot.swiftcurrent.search.LaunchOutcome
+import me.jhot.swiftcurrent.search.LaunchGate
 import me.jhot.swiftcurrent.search.Scope
 import me.jhot.swiftcurrent.search.Scopes
 import me.jhot.swiftcurrent.search.SearchEngine
@@ -236,12 +235,15 @@ fun SearchScreen(
         }
     }
 
-    // Set and read on the main thread only: a second tap must not start a second launch.
-    var launching by remember { mutableStateOf(false) }
     val failedText = stringResource(R.string.search_launch_failed)
-
-    fun fail(message: String) {
-        error = message
+    // Read by the gate at each launch, which outlives the compositions that change them.
+    val currentFailedText by rememberUpdatedState(failedText)
+    val io by rememberUpdatedState(dispatcher)
+    val gate = remember {
+        // The detail is for the log: exception text is not written for the person holding the phone.
+        LaunchGate(scope, { io }, { currentFailedText }, { error = it }) { e ->
+            android.util.Log.w("SearchScreen", "launching a result failed", e)
+        }
     }
 
     // What is on screen to be answered, read from state so a callback never works from an earlier composition's.
@@ -298,29 +300,9 @@ fun SearchScreen(
 
     // [owner] is the result whose row the action came from: for a shortcut folded onto a contact, the contact.
     fun run(owner: SearchResult, action: Action) {
-        if (launching) return
-        launching = true
+        // The query as it stood at the tap.
         val typed = query
-        scope.launch {
-            try {
-                when (val out = withContext(dispatcher) { action.perform() }) {
-                    LaunchOutcome.Launched -> {
-                        picked(owner, action, typed)
-                        close()
-                    }
-                    is LaunchOutcome.Failed -> fail(out.message)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Binder calls can throw (SecurityException, DeadObjectException); show it, never crash.
-                // The detail is for the log: exception text is not written for the person holding the phone.
-                android.util.Log.w("SearchScreen", "launching a result failed", e)
-                fail(failedText)
-            } finally {
-                launching = false
-            }
-        }
+        gate.run({ picked(owner, action, typed); close() }) { action.perform() }
     }
 
     // One pair of callbacks for the life of the screen, so a row's parameters never change just because the
