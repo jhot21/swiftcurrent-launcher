@@ -1,10 +1,6 @@
-package me.jhot.swiftcurrent.shell
+package me.jhot.swiftcurrent.core
 
 import me.jhot.swiftcurrent.catalog.AppInfo
-import me.jhot.swiftcurrent.core.Entry
-import me.jhot.swiftcurrent.core.LauncherData
-import me.jhot.swiftcurrent.core.Target
-import me.jhot.swiftcurrent.core.UserShortcut
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -1,10 +1,6 @@
-package me.jhot.swiftcurrent.shell
+package me.jhot.swiftcurrent.core
 
 import me.jhot.swiftcurrent.catalog.AppInfo
-import me.jhot.swiftcurrent.core.Entry
-import me.jhot.swiftcurrent.core.LauncherData
-import me.jhot.swiftcurrent.core.Renames
-import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.shortcuts.userShortcutId
 
 /** The neutral words for what has no name of its own: never a raw id. */

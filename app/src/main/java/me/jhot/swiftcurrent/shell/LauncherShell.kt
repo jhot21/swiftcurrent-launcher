@@ -65,6 +65,8 @@ import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Favorites
 import me.jhot.swiftcurrent.core.HiddenContactAction
 import me.jhot.swiftcurrent.core.HomeSpacing
+import me.jhot.swiftcurrent.core.LabelFallbacks
+import me.jhot.swiftcurrent.core.Labels
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
