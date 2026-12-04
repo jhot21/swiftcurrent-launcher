@@ -305,22 +305,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val unknownApp = stringResource(R.string.label_unknown_app)
     val newFolder = stringResource(R.string.editor_new_folder)
 
-    // Never a raw id: a missing label falls back to a neutral word.
-    // What an entry is called with no custom label: also what a rename's Reset goes back to.
-    fun defaultLabelFor(entry: Entry): String = when (val t = entry.target) {
-        // The system's name for the app, which a rename's Reset goes back to.
-        is Target.App -> appsByComponent[t.component]?.systemLabel ?: unknownApp
-        is Target.Shortcut ->
-            (userShortcutId(t.key)?.let { id -> data.userShortcuts.firstOrNull { it.id == id }?.label } ?: systemLabels[t.key])
-                ?: unknownShortcut
-        Target.Folder -> newFolder
-    }
-    fun labelFor(entry: Entry): String = when (val t = entry.target) {
-        // An app has one name wherever it appears (the apps here already carry it). An app that is gone has
-        // only the name an entry kept for it.
-        is Target.App -> appsByComponent[t.component]?.label ?: Renames.appNameOf(data, t.component) ?: entry.customLabel?.ifBlank { null } ?: unknownApp
-        else -> entry.customLabel?.ifBlank { null } ?: defaultLabelFor(entry)
-    }
+    val fallbacks = LabelFallbacks(unknownApp, unknownShortcut, newFolder)
+    val labels = remember(data, appsByComponent, systemLabels, fallbacks) { Labels(data, appsByComponent, systemLabels, fallbacks) }
 
     // Remembered here, so it is dropped with the rest of the shell's state on a lock. The agenda is refreshed whenever
     // the launcher is shown and then every minute; stored alarms are followed for as long as the shell is composed.
@@ -435,7 +421,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val ctx by deps.contextState.collectAsState()
     val rows = remember(data.favorites, data.userShortcuts, appsByComponent, systemLabels, ctx) {
         HomeRows.build(
-            data.favorites.filter { ConditionEval.shown(it, ctx) }, installed = { it in appsByComponent }, labelFor = ::labelFor,
+            data.favorites.filter { ConditionEval.shown(it, ctx) }, installed = { it in appsByComponent }, labelFor = labels::of,
             archived = { appsByComponent[it]?.archived == true },
         )
     }
@@ -529,7 +515,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 } else Layer {
                     EditorHost(
                         deps = deps, model = model, io = io, target = t, apps = apps, permissions = permissions,
-                        labelFor = ::labelFor,
+                        labelFor = labels::of,
                         onMessage = state::showMessage,
                         onSelectHiddenApps = {
                             state.closeEditor()
@@ -610,7 +596,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                             ownShortcuts = { pkg ->
                                 shortcutEntries.filter { it.packageName == pkg }.map { ShortcutRowModel(it.key, it.label) }
                             },
-                            labelOf = ::labelFor,
+                            labelOf = labels::of,
                             // A folder opens over this sheet, lined up with its line; anything else launches.
                             onEntry = { e, bounds -> if (e.target is Target.Folder) state.openPopup(e, bounds) else activate(e) },
                             // An app's own menu over this one: its pop-up if it is a favorite, else its shortcuts.
@@ -698,7 +684,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 )
             }
             is Overlay.Rename -> {
-                val default = defaultLabelFor(o.entry)
+                val default = labels.defaultOf(o.entry)
                 // The stored label, not the snapshot the overlay was opened with.
                 val appComponent = (o.entry.target as? Target.App)?.component
                 val current = (appComponent?.let { Renames.appNameOf(data, it) } ?: Renames.customLabelOf(data, o.entry.id)) ?: default
@@ -754,7 +740,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 ActionSheet(
                     entry = o.entry,
                     onDismiss = state::dismissOverlay,
-                    label = labelFor(shown),
+                    label = labels.of(shown),
                     callbacks = ActionSheetCallbacks(
                         showEditFavorites = !o.fromList,
                         canRename = true,
