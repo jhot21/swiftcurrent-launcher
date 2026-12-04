@@ -1,6 +1,11 @@
 package me.jhot.swiftcurrent.ui.agenda
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -18,7 +23,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +68,67 @@ class AgendaSheetTest {
         onRemoveNow: (Long) -> Unit = {},
     ) = compose.setContent {
         AgendaSheet(days, onNewEvent, onDismiss, now, zone, onEvent, alarms, removals, onEventHold, onRemoveNow)
+    }
+
+    @Test
+    fun a_hint_says_events_can_be_held() {
+        show()
+        compose.onNodeWithText("Hold an event for options").assertIsDisplayed()
+    }
+
+    @Test
+    fun there_is_no_hint_without_an_event_to_hold() {
+        show(emptyList())
+        compose.onAllNodesWithText("Hold an event for options").assertCountEquals(0)
+    }
+
+    // How much of the first event row is filled, read along its top edge where nothing else is drawn.
+    // captureToImage waits for frames the paused clock never produces, so the window is drawn to a bitmap by hand.
+    private fun filled(): Float {
+        val row = compose.onAllNodesWithTag("agenda-event").onFirst().fetchSemanticsNode().boundsInRoot
+        val view = compose.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        val y = row.top.toInt() + 2
+        val xs = row.left.toInt() until row.right.toInt()
+        return xs.count { bitmap.getPixel(it, y) == Tokens.card.toArgb() } / xs.count().toFloat()
+    }
+
+    private fun press() = compose.onAllNodesWithTag("agenda-event").onFirst().performTouchInput { down(center) }
+
+    private fun lift() = compose.onAllNodesWithTag("agenda-event").onFirst().performTouchInput { up() }
+
+    @Test
+    fun holding_a_row_fills_it_by_the_time_the_hold_registers() {
+        var held = 0
+        var timeout = 0L
+        compose.setContent {
+            timeout = LocalViewConfiguration.current.longPressTimeoutMillis
+            AgendaSheet(days, {}, {}, now, zone, onEventHold = { held++ })
+        }
+        compose.mainClock.autoAdvance = false
+        press()
+        compose.mainClock.advanceTimeBy(timeout / 2)
+        assertTrue("part way: ${filled()}", filled() in 0.1f..0.8f)
+        assertEquals(0, held)
+        compose.mainClock.advanceTimeBy(timeout / 2 + 32)
+        assertEquals(1, held)
+        assertTrue("full: ${filled()}", filled() > 0.9f)
+        lift()
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(0f, filled())
+    }
+
+    @Test
+    fun a_quick_tap_shows_no_fill() {
+        show()
+        compose.mainClock.autoAdvance = false
+        press()
+        compose.mainClock.advanceTimeBy(64)
+        assertEquals(0f, filled())
+        lift()
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(0f, filled())
     }
 
     @Test

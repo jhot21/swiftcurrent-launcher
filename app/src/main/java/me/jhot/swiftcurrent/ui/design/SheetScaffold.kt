@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +44,8 @@ fun SheetScaffold(
     onDismiss: () -> Unit,
     /** A control at the end of the title row, such as an add button. */
     action: (@Composable () -> Unit)? = null,
+    /** A dim line under the title. It sits in the space already there, so nothing below moves. */
+    subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -76,6 +81,12 @@ fun SheetScaffold(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     AppText(title, AppType.title, Modifier.weight(1f).padding(top = 20.dp, bottom = 12.dp, start = 4.dp))
                     action?.invoke()
+                }
+                if (subtitle != null) {
+                    // No height of its own: it is drawn up into the title's bottom padding and the gap below.
+                    Box(Modifier.height(0.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
+                        AppText(subtitle, AppType.label, Modifier.offset(y = (-12).dp).padding(start = 4.dp), color = Tokens.dimText)
+                    }
                 }
             }
             Column(

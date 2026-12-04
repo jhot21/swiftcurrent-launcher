@@ -1,6 +1,9 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BasicTooltipBox
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -8,6 +11,9 @@ import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,16 +30,23 @@ import androidx.compose.foundation.rememberBasicTooltipState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,6 +72,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.coroutines.coroutineContext
 
 /** An event's alarm as the agenda shows it: [time] when it rings, or a [dropped] mark when a move put that time in the past. */
 data class AlarmMark(val time: String, val dropped: Boolean = false)
@@ -95,6 +109,7 @@ fun AgendaSheet(
     SheetScaffold(
         title = stringResource(R.string.agenda_title), onDismiss = onDismiss,
         action = { NewEventButton { onNewEvent(LocalDate.ofInstant(now, zone)) } },
+        subtitle = if (days.any { it.events.isNotEmpty() }) stringResource(R.string.agenda_hold_hint) else null,
     ) {
         Column(Modifier.testTag("agenda-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             removals.forEach { line -> RemovalRow(line, onRemoveNow) }
@@ -131,9 +146,19 @@ private fun EventRow(
     onClick: () -> Unit,
     onHold: () -> Unit,
 ) {
+    val presses = remember { MutableInteractionSource() }
+    val fill = rememberHoldFill(presses)
     Row(
         Modifier.fillMaxWidth().testTag("agenda-event")
+            .drawBehind {
+                if (fill.value > 0f) {
+                    drawRoundRect(Tokens.card, size = size.copy(width = size.width * fill.value), cornerRadius = CornerRadius(8.dp.toPx()))
+                }
+            }
             .combinedClickable(
+                interactionSource = presses,
+                // The fill is the press feedback; the default overlay would darken it.
+                indication = null,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.agenda_open_event),
                 onLongClickLabel = stringResource(R.string.alarm_hold),
@@ -163,6 +188,30 @@ private fun EventRow(
         }
     }
 }
+
+/**
+ * How far a held row has filled, 0 to 1, reaching 1 as the long press registers. In a scrolling list a press is only
+ * reported after the platform's tap timeout, so quick taps and scrolls show nothing and the fill takes what is left.
+ */
+@Composable
+private fun rememberHoldFill(presses: InteractionSource): State<Float> {
+    val pressed by presses.collectIsPressedAsState()
+    val holdMillis = LocalViewConfiguration.current.longPressTimeoutMillis
+    val fill = remember { Animatable(0f) }
+    LaunchedEffect(pressed) {
+        // The hold itself ignores the system's animation scale, so the fill undoes it; with animations off there is none.
+        val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        val millis = holdMillis - android.view.ViewConfiguration.getTapTimeout()
+        when {
+            scale == 0f -> fill.snapTo(0f)
+            pressed -> fill.animateTo(1f, tween((millis / scale).toInt(), easing = LinearEasing))
+            else -> fill.animateTo(0f, tween(FADE_MILLIS))
+        }
+    }
+    return fill.asState()
+}
+
+private const val FADE_MILLIS = 150
 
 /** The alarm's glyph and time at the end of its event's row. */
 @Composable

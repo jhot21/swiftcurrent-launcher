@@ -254,6 +254,7 @@
     <string name="agenda_next_line_more">%1$s \u00b7 %2$s +%3$d</string>
     <string name="agenda_detail">%1$s \u00b7 %2$s</string>
     <string name="agenda_new_event">New event</string>
+    <string name="agenda_hold_hint">Hold an event for options</string>
     <string name="agenda_empty">Nothing coming up</string>
     <string name="agenda_location">Location</string>
     <string name="agenda_open_event">Open event</string>

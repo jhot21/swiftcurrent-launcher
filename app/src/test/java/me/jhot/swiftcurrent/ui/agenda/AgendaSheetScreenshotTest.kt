@@ -1,7 +1,9 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import me.jhot.swiftcurrent.agenda.AgendaDay
@@ -38,6 +40,17 @@ class AgendaSheetScreenshotTest {
         )
         compose.setContent { ScreenshotBackdrop { AgendaSheet(days, {}, {}, at(8, 22, 23), zone) } }
         compose.onRoot().captureRoboImage("src/test/snapshots/agendaSheet_days.png")
+    }
+
+    @Test
+    fun agendaSheet_holding() {
+        val sync = AgendaEvent("Team sync", at(9, 18), at(9, 19), false, "Room 4", 0xD50000, 1)
+        val days = listOf(AgendaDay(LocalDate.of(2026, 11, 9), "tomorrow", listOf(sync)))
+        compose.setContent { ScreenshotBackdrop { AgendaSheet(days, {}, {}, at(8, 22, 23), zone) } }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("agenda-event").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().captureRoboImage("src/test/snapshots/agendaSheet_holding.png")
     }
 
     @Test
