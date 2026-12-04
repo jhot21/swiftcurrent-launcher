@@ -25,7 +25,7 @@ object LocationIntents {
         RegexOption.IGNORE_CASE,
     )
     private val bareMeetingLinkWithPath = Regex(
-        """(?<![\w@./-])(?:[a-z0-9-]+\.)*(?:$meetingHostPattern)(?![\w-]|\.\w)/[^\s<>"']+""",
+        """(?<![\w@./\\-])(?:[a-z0-9-]+\.)*(?:$meetingHostPattern)(?![\w-]|\.\w)/[^\s<>"']+""",
         RegexOption.IGNORE_CASE,
     )
     private val scheme = Regex("""^https?""", RegexOption.IGNORE_CASE)
@@ -79,12 +79,15 @@ object LocationIntents {
         return candidates.minByOrNull { it.first }?.second
     }
 
+    // Anything else in an authority ("\" above all, which a browser reads as "/") can hide which site is opened.
+    private val plainAuthority = Regex("""[A-Za-z0-9.-]+(:\d+)?""")
+
     private fun hostOf(link: String): String? {
         val start = link.indexOf("://")
         if (start < 0) return null
-        // A port or user info is not part of the host a meeting site is known by.
-        return link.substring(start + 3).substringBefore('/').substringBefore('?').substringBefore('#')
-            .substringAfterLast('@').substringBefore(':').lowercase()
+        val authority = link.substring(start + 3).substringBefore('/').substringBefore('?').substringBefore('#')
+        // A port is not part of the host a meeting site is known by; user info is refused with the rest.
+        return authority.takeIf(plainAuthority::matches)?.substringBefore(':')?.lowercase()
     }
 
     private fun isMeetingHost(host: String) = meetingHosts.any { host == it || host.endsWith(".$it") }

@@ -111,6 +111,10 @@ class LocationIntentsTest {
         assertNull(LocationIntents.meetingLink("Agenda: https://docs.example.com/x"))
         assertNull(LocationIntents.meetingLink("Powered by zoom.us"))
         assertNull(LocationIntents.meetingLink("evil.example/zoom.us/j/1"))
+        // A browser reads "\" as "/", so these would open evil.example.
+        assertNull(LocationIntents.meetingLink("""https://evil.example\.zoom.us/j/1"""))
+        assertNull(LocationIntents.meetingLink("""https://evil.example\@zoom.us/j/1"""))
+        assertNull(LocationIntents.meetingLink("""evil.example\zoom.us/j/1"""))
     }
 
     @Test

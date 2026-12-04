@@ -50,6 +50,12 @@ class EventTextTest {
     }
 
     @Test
+    fun an_address_in_angle_brackets_is_not_a_tag() {
+        val text = "From: Ann <a.smith@example.com>, <b@example.com>\nBring chips"
+        assertEquals(text, EventText.plain(text))
+    }
+
+    @Test
     fun a_null_description_is_empty() {
         assertEquals("", EventText.plain(null))
     }
