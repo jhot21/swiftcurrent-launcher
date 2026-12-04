@@ -122,6 +122,7 @@ import me.jhot.swiftcurrent.shortcuts.withoutShortcut
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
 import me.jhot.swiftcurrent.ui.agenda.AlarmMark
 import me.jhot.swiftcurrent.ui.agenda.EventAlarmSheet
+import me.jhot.swiftcurrent.ui.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.ui.agenda.EventMenuItem
 import me.jhot.swiftcurrent.ui.agenda.EventMenuSheet
 import me.jhot.swiftcurrent.ui.agenda.RemovalLine
@@ -710,14 +711,14 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val sends = buildList {
                     if (EventMenuActions.TASKS in sendTargets) {
                         add(
-                            EventMenuItem("event-menu-task", createTask) {
+                            EventMenuItem("event-menu-task", createTask, EventMenuIcon.TASK) {
                                 send { EventMenuActions.task(o.event, title, it, agendaZone, locale) }
                             },
                         )
                     }
                     if (EventMenuActions.MEMOS in sendTargets) {
                         add(
-                            EventMenuItem("event-menu-memo", createMemo) {
+                            EventMenuItem("event-menu-memo", createMemo, EventMenuIcon.MEMO) {
                                 send { EventMenuActions.memo(o.event, title, it, agendaZone, locale) }
                             },
                         )
@@ -725,14 +726,14 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 }
                 val links = EventMenuActions.links(o.event.location, description).map { link ->
                     val maps = link.kind == EventLink.Kind.MAPS
-                    EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink) {
+                    EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink, if (maps) EventMenuIcon.MAP else EventMenuIcon.LINK) {
                         state.dismissOverlay()
                         run {
                             LocationIntents.perform(link.specs) { deps.startActivity(Intent(it.action, Uri.parse(it.uri))) }
                         }
                     }
                 }
-                val share = EventMenuItem("event-menu-share", shareLabel) {
+                val share = EventMenuItem("event-menu-share", shareLabel, EventMenuIcon.SHARE) {
                     send { EventMenuActions.share(o.event, title, it, agendaZone, locale) }
                 }
                 val extras = sends + links + share

@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +46,8 @@ import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
+import me.jhot.swiftcurrent.ui.design.checkGlyph
+import me.jhot.swiftcurrent.ui.design.linkGlyph
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -61,7 +65,9 @@ private val MORNING = LocalTime.of(8, 0)
 private val EVENING = LocalTime.of(20, 0)
 
 /** One of the menu's items besides the alarm's own. */
-data class EventMenuItem(val tag: String, val label: String, val onClick: () -> Unit)
+data class EventMenuItem(val tag: String, val label: String, val icon: EventMenuIcon, val onClick: () -> Unit)
+
+enum class EventMenuIcon { TASK, MEMO, LINK, MAP, SHARE }
 
 /**
  * The long-press menu for an agenda event: one way to make an alarm, or [hasAlarm] the two ways to change or remove it.
@@ -94,7 +100,7 @@ fun EventMenuSheet(
             )
         }
         for (item in extras) {
-            SheetCard(icon = null, title = item.label, onClick = item.onClick, modifier = Modifier.testTag(item.tag))
+            SheetCard(icon = { ItemGlyph(item.icon) }, title = item.label, onClick = item.onClick, modifier = Modifier.testTag(item.tag))
         }
     }
 }
@@ -281,6 +287,46 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) { AppText(stringResource(R.string.alarm_save), AppType.body, color = Tokens.black) }
+}
+
+/** The line icon for one of the other items, the same size and weight as the alarm's. */
+@Composable
+private fun ItemGlyph(icon: EventMenuIcon) {
+    val base = Modifier.size(20.dp)
+    when (icon) {
+        EventMenuIcon.TASK -> Box(base.checkGlyph(Tokens.text, 1.6.dp))
+        EventMenuIcon.LINK -> Box(base.linkGlyph(Tokens.text, 1.6.dp))
+        EventMenuIcon.MEMO -> Canvas(base) {
+            val w = 1.6.dp.toPx()
+            drawRoundRect(
+                Tokens.text, Offset(size.width * 0.15f, 0f), Size(size.width * 0.7f, size.height),
+                CornerRadius(w * 1.5f), Stroke(w),
+            )
+            for (y in listOf(0.3f, 0.5f, 0.7f)) {
+                drawLine(Tokens.text, Offset(size.width * 0.32f, size.height * y), Offset(size.width * 0.68f, size.height * y), w)
+            }
+        }
+        EventMenuIcon.MAP -> Canvas(base) {
+            val w = 1.6.dp.toPx()
+            val r = size.width * 0.3f
+            val c = Offset(size.width / 2, r + w)
+            drawCircle(Tokens.text, radius = r, center = c, style = Stroke(w))
+            val tip = Offset(c.x, size.height)
+            drawLine(Tokens.text, Offset(c.x - r * 0.7f, c.y + r * 0.7f), tip, w)
+            drawLine(Tokens.text, Offset(c.x + r * 0.7f, c.y + r * 0.7f), tip, w)
+        }
+        // Three joined dots.
+        EventMenuIcon.SHARE -> Canvas(base) {
+            val w = 1.6.dp.toPx()
+            val r = size.width * 0.14f
+            val from = Offset(r + w, size.height / 2)
+            val up = Offset(size.width - r - w, r + w / 2)
+            val down = Offset(size.width - r - w, size.height - r - w / 2)
+            drawLine(Tokens.text, from, up, w)
+            drawLine(Tokens.text, from, down, w)
+            for (dot in listOf(from, up, down)) drawCircle(Tokens.text, radius = r, center = dot)
+        }
+    }
 }
 
 /** A small alarm clock, drawn like the agenda's mark. */

@@ -63,7 +63,7 @@ class EventAlarmSheetsTest {
     fun extra_items_follow_the_alarm_items_and_click() {
         var clicked = 0
         compose.setContent {
-            EventMenuSheet("Standup", false, {}, {}, {}, {}, listOf(EventMenuItem("event-menu-extra", "Open link") { clicked++ }))
+            EventMenuSheet("Standup", false, {}, {}, {}, {}, listOf(EventMenuItem("event-menu-extra", "Open link", EventMenuIcon.LINK) { clicked++ }))
         }
 
         val create = compose.onNodeWithTag("event-menu-create").fetchSemanticsNode().positionInRoot.y

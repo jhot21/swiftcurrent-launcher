@@ -38,8 +38,8 @@ class EventAlarmSheetsScreenshotTest {
             ScreenshotBackdrop {
                 EventMenuSheet(
                     "Standup", hasAlarm = true, onCreate = {}, onChange = {}, onRemove = {}, onDismiss = {},
-                    extras = listOf("Create task", "Create memo", "Open link", "Open in maps", "Share")
-                        .map { EventMenuItem(it, it) {} },
+                    extras = listOf("Create task", "Create memo", "Open link", "Open in maps", "Share").zip(EventMenuIcon.entries)
+                        .map { (label, icon) -> EventMenuItem(label, label, icon) {} },
                 )
             }
         }
