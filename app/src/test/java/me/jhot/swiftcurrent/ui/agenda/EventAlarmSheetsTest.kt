@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.alarms.AlarmRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

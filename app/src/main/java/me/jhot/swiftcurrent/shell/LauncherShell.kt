@@ -56,11 +56,14 @@ import me.jhot.swiftcurrent.agenda.AgendaIntents
 import me.jhot.swiftcurrent.agenda.CalendarAccess
 import me.jhot.swiftcurrent.agenda.EventLink
 import me.jhot.swiftcurrent.agenda.EventMenuActions
+import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.LocationIntents
-import me.jhot.swiftcurrent.agenda.ShareSpec
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
+import me.jhot.swiftcurrent.agenda.send.EventDetails
+import me.jhot.swiftcurrent.agenda.send.EventSendAction
+import me.jhot.swiftcurrent.agenda.send.EventSendActions
 import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.CreateResult
 import me.jhot.swiftcurrent.alarms.EventAlarm
@@ -122,7 +125,6 @@ import me.jhot.swiftcurrent.shortcuts.withoutShortcut
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
 import me.jhot.swiftcurrent.ui.agenda.AlarmMark
 import me.jhot.swiftcurrent.ui.agenda.EventAlarmSheet
-import me.jhot.swiftcurrent.ui.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.ui.agenda.EventMenuItem
 import me.jhot.swiftcurrent.ui.agenda.EventMenuSheet
 import me.jhot.swiftcurrent.ui.agenda.RemovalLine
@@ -640,7 +642,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             if (!agendaUp) {
                 emptySet()
             } else {
-                listOf(EventMenuActions.TASKS, EventMenuActions.MEMOS).filter(deps::isInstalled).toSet()
+                EventSendActions.all.mapNotNull { it.packageName }.filter(deps::isInstalled).toSet()
             }
         }
         // One call for the agenda and the sheets opened from it, so it stays visible under them and keeps its scroll.
@@ -698,32 +700,17 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val description by produceIo<String?>(null, io, o.event) { deps.calendar.description(o.event.eventId) }
                 val openLink = stringResource(R.string.event_menu_open_link)
                 val openMaps = stringResource(R.string.event_menu_open_maps)
-                val createTask = stringResource(R.string.event_menu_create_task)
-                val createMemo = stringResource(R.string.event_menu_create_memo)
-                val shareLabel = stringResource(R.string.event_menu_share)
                 val title = agendaFormatter.title(o.event)
 
-                // The description is read again inside the launch, so a tap before it first arrived still sends it.
-                fun send(spec: (String?) -> ShareSpec) {
+                fun item(action: EventSendAction, label: String) = EventMenuItem("event-menu-${action.id}", label, action.icon) {
                     state.dismissOverlay()
-                    run { deps.startActivity(EventMenuActions.intent(spec(deps.calendar.description(o.event.eventId)))) }
-                }
-                val sends = buildList {
-                    if (EventMenuActions.TASKS in sendTargets) {
-                        add(
-                            EventMenuItem("event-menu-task", createTask, EventMenuIcon.TASK) {
-                                send { EventMenuActions.task(o.event, title, it, agendaZone, locale) }
-                            },
-                        )
-                    }
-                    if (EventMenuActions.MEMOS in sendTargets) {
-                        add(
-                            EventMenuItem("event-menu-memo", createMemo, EventMenuIcon.MEMO) {
-                                send { EventMenuActions.memo(o.event, title, it, agendaZone, locale) }
-                            },
-                        )
+                    // The description is read again inside the launch, so a tap before it first arrived still sends it.
+                    run {
+                        val details = EventDetails(o.event, title, deps.calendar.description(o.event.eventId), agendaZone, locale)
+                        deps.startActivity(action.intent(details))
                     }
                 }
+                val sends = EventSendActions.apps.filter { it.isAvailable(sendTargets) }.map { item(it, stringResource(it.label)) }
                 val links = EventMenuActions.links(o.event.location, description).map { link ->
                     val maps = link.kind == EventLink.Kind.MAPS
                     EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink, if (maps) EventMenuIcon.MAP else EventMenuIcon.LINK) {
@@ -733,10 +720,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         }
                     }
                 }
-                val share = EventMenuItem("event-menu-share", shareLabel, EventMenuIcon.SHARE) {
-                    send { EventMenuActions.share(o.event, title, it, agendaZone, locale) }
-                }
-                val extras = sends + links + share
+                val share = EventSendActions.share
+                val extras = sends + links + item(share, stringResource(share.label))
                 EventMenuSheet(
                     title = title,
                     hasAlarm = alarmRows.any {

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.ui.ScreenshotBackdrop
 import org.junit.Rule
 import org.junit.Test

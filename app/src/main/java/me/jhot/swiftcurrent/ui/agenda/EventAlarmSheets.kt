@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.alarms.AlarmRule
 import me.jhot.swiftcurrent.alarms.AlarmRules
 import me.jhot.swiftcurrent.ui.design.AppText
@@ -66,8 +67,6 @@ private val EVENING = LocalTime.of(20, 0)
 
 /** One of the menu's items besides the alarm's own. */
 data class EventMenuItem(val tag: String, val label: String, val icon: EventMenuIcon, val onClick: () -> Unit)
-
-enum class EventMenuIcon { TASK, MEMO, LINK, MAP, SHARE }
 
 /**
  * The long-press menu for an agenda event: one way to make an alarm, or [hasAlarm] the two ways to change or remove it.
