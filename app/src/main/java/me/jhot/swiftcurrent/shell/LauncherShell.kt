@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,6 +91,7 @@ import me.jhot.swiftcurrent.search.ContactHiding
 import me.jhot.swiftcurrent.search.Engines
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.Kind
+import me.jhot.swiftcurrent.search.LaunchGate
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.RankingOptions
 import me.jhot.swiftcurrent.search.Scope
@@ -351,41 +353,16 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val nextEvent = nextLine?.text
     val nextEventTail = nextLine?.tail.orEmpty()
 
-    // One launch at a time: a second tap while the first is in flight would launch (and count) twice.
-    var launching by remember { mutableStateOf(false) }
-    fun run(onLaunched: () -> Unit = {}, block: () -> LaunchOutcome) {
-        if (launching) return
-        launching = true
-        scope.launch {
-            try {
-                when (val out = withContext(io) { block() }) {
-                    LaunchOutcome.Launched -> onLaunched()
-                    is LaunchOutcome.Failed -> state.showMessage(ShellMessage.LaunchFailed(out.message))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Binder calls can throw (SecurityException, DeadObjectException); show it, never crash.
-                state.showMessage(ShellMessage.LaunchFailed(failedText))
-            } finally {
-                launching = false
-            }
-        }
+    // Read by the gate at each launch, which can outlive the composition it was made in.
+    val currentFailedText by rememberUpdatedState(failedText)
+    val currentIo by rememberUpdatedState(io)
+    val currentState by rememberUpdatedState(state)
+    // Unkeyed: nothing may open a second gate while a launch is in flight.
+    val gate = remember {
+        LaunchGate(scope, { currentIo }, { currentFailedText }, { currentState.showMessage(ShellMessage.LaunchFailed(it)) })
     }
-
-    fun launchComponent(component: String, onLaunched: () -> Unit = {}) = run(onLaunched) {
-        deps.usage.record(component, learn = model.data.value.settings.learnFromPicks)
-        deps.appLauncher.launch(component)
-    }
-
-    fun start(intent: Intent) = run { deps.startActivity(intent) }
-
-    // A key is "user/<id>" for a shortcut the owner made, otherwise "package/id" from the system.
-    fun launchShortcut(key: String): LaunchOutcome {
-        val id = userShortcutId(key) ?: return deps.shortcuts.launch(key)
-        val shortcut = model.data.value.userShortcuts.firstOrNull { it.id == id }
-            ?: return LaunchOutcome.Failed(failedText)
-        return deps.userShortcuts.launch(shortcut)
+    val launcher = remember(deps, model) {
+        Launcher(deps, gate, { model.data.value.userShortcuts }, { model.data.value.settings.learnFromPicks }, { currentFailedText })
     }
 
     val gestureTargets = remember { HomeGestureTargets() }
@@ -412,8 +389,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     fun activate(entry: Entry) {
         when (val action = tapAction(entry)) {
             // A menu opened over Search ends the search, but only once the launch worked: a failed one keeps the query.
-            is TapAction.Launch -> { state.dismissOverlay(); launchComponent(action.component, ::leaveSearch) }
-            is TapAction.LaunchShortcut -> { state.dismissOverlay(); run(::leaveSearch) { launchShortcut(action.key) } }
+            is TapAction.Launch -> { state.dismissOverlay(); launcher.app(action.component, ::leaveSearch) }
+            is TapAction.LaunchShortcut -> { state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(action.key) } }
             TapAction.OpenPopup -> openPopup(entry)
         }
     }
@@ -483,7 +460,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             ) {
                 HomeScreen(
                     state = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail),
-                    onClock = { start(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
+                    onClock = { launcher.intent(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
                     // Without calendar access there is no agenda to show, so the tap offers to grant it.
                     onAgenda = { if (agenda.calendarGranted) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
                     onItem = ::activate,
@@ -505,7 +482,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     sections = sections,
                     onLaunch = {
                         // Marked on success only: a failed or dropped launch leaves nothing to come back from.
-                        launchComponent(it.component) { session.markListLaunch(SystemClock.elapsedRealtime()) }
+                        launcher.app(it.component) { session.markListLaunch(SystemClock.elapsedRealtime()) }
                         session.navigate(Screen.Home)
                     },
                     onSearch = { session.navigate(Screen.Search) },
@@ -538,7 +515,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         openAppMenu(Entry(component, Target.App(component)), bounds)
                     },
                     onClose = { session.navigate(Screen.Home) },
-                    onOpenSettings = { start(appDetails()) },
+                    onOpenSettings = { launcher.intent(appDetails()) },
                     onSettings = { state.openSettings(SettingsRoute.Search, fromSearch = true); session.navigate(Screen.Settings) },
                     contactsDenied = !agenda.contactsGranted,
                 )
@@ -607,11 +584,11 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             }
             AgendaSheet(
                 days = days,
-                onNewEvent = { date -> state.dismissOverlay(); start(AgendaIntents.newEvent(date, agendaZone)) },
+                onNewEvent = { date -> state.dismissOverlay(); launcher.intent(AgendaIntents.newEvent(date, agendaZone)) },
                 onDismiss = state::dismissOverlay,
                 now = agendaNow,
                 zone = agendaZone,
-                onEvent = { e -> state.dismissOverlay(); start(AgendaIntents.view(e, agendaZone)) },
+                onEvent = { e -> state.dismissOverlay(); launcher.intent(AgendaIntents.view(e, agendaZone)) },
                 alarms = marks,
                 removals = removals,
                 // Without the alarm logic (a fake with no clock) a hold has nothing to open.
@@ -638,7 +615,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                             onEntry = { e, bounds -> if (e.target is Target.Folder) state.openPopup(e, bounds) else activate(e) },
                             // An app's own menu over this one: its pop-up if it is a favorite, else its shortcuts.
                             onEntrySwipe = { e, bounds -> gestureTick(); openAppMenu(e, bounds) },
-                            onShortcut = { s -> state.dismissOverlay(); run(::leaveSearch) { launchShortcut(s.id) } },
+                            onShortcut = { s -> state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(s.id) } },
                             // A favorite and any app have a pop-up to edit (an app that is no favorite keeps it in appPopups);
                             // a folder opened inside another pop-up does not.
                             onEdit = if (frame.entry.target is Target.App || data.favorites.any { it.id == frame.entry.id }) {
@@ -660,7 +637,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 fun item(action: EventSendAction, label: String) = EventMenuItem("event-menu-${action.id}", label, action.icon) {
                     state.dismissOverlay()
                     // The description is read again inside the launch, so a tap before it first arrived still sends it.
-                    run {
+                    launcher.run {
                         val details = EventDetails(o.event, title, deps.calendar.description(o.event.eventId), agendaZone, locale)
                         deps.startActivity(action.intent(details))
                     }
@@ -670,7 +647,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     val maps = link.kind == EventLink.Kind.MAPS
                     EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink, if (maps) EventMenuIcon.MAP else EventMenuIcon.LINK) {
                         state.dismissOverlay()
-                        run {
+                        launcher.run {
                             LocationIntents.perform(link.specs) { deps.startActivity(Intent(it.action, Uri.parse(it.uri))) }
                         }
                     }
@@ -818,7 +795,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         },
                         onAppInfo = {
                             state.dismissOverlay()
-                            if (component != null) start(appDetails(component.substringBefore('/')))
+                            if (component != null) launcher.intent(appDetails(component.substringBefore('/')))
                         },
                         onHide = {
                             state.dismissOverlay()
@@ -838,8 +815,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 message = m,
                 serial = serial,
                 onAction = {
-                    if (m == ShellMessage.LockNeedsService) start(accessibilitySettingsIntent())
-                    if (m == ShellMessage.CalendarNeedsAccess) start(appDetails())
+                    if (m == ShellMessage.LockNeedsService) launcher.intent(accessibilitySettingsIntent())
+                    if (m == ShellMessage.CalendarNeedsAccess) launcher.intent(appDetails())
                     state.dismissMessage()
                 },
                 onDismiss = state::dismissMessage,
