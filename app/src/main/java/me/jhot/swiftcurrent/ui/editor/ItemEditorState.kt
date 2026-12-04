@@ -61,6 +61,8 @@ class ItemEditorState(
     private val isInactive: (Entry) -> Boolean = { false },
     /** The owner's app names by component, for an app that is no longer installed (the candidates only carry installed ones). */
     private val appNames: Map<String, String> = emptyMap(),
+    /** Every installed app, so one that is not on offer (hidden) still has its name. */
+    knownApps: List<AppInfo> = emptyList(),
     private val newId: () -> String = { "folder-" + UUID.randomUUID() },
     private val onChange: (List<PopupRow>) -> Unit = {},
 ) {
@@ -77,7 +79,7 @@ class ItemEditorState(
         private set
 
     private val appLabels: Map<String, AppInfo> =
-        (candidates.apps.flatMap { it.apps } + candidates.suggestions).associateBy { it.component }
+        (knownApps + candidates.apps.flatMap { it.apps } + candidates.suggestions).associateBy { it.component }
 
     init {
         slots.addAll(selected.map { PopupRow.Item(it) })

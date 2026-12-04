@@ -930,7 +930,7 @@ private fun EditorHost(
             if (popupEntry == null) {
                 editor = ItemEditorState(
                     selected = favorites, candidates = candidates, capacity = capacity, strings = strings,
-                    isMissing = missing, appNames = data.appNames,
+                    isMissing = missing, appNames = data.appNames, knownApps = apps,
                     isInactive = { !ConditionEval.shown(it, ctx) },
                     onChange = { rows ->
                         val selected = rows.filterIsInstance<PopupRow.Item>().map { it.entry }
@@ -949,7 +949,7 @@ private fun EditorHost(
                     candidates = candidates, capacity = null, strings = strings,
                     ownShortcutsApp = pkg,
                     ownShortcutsIndex = stored.indexOfFirst { it is PopupRow.OwnShortcuts }.takeIf { it >= 0 },
-                    isMissing = missing, appNames = data.appNames,
+                    isMissing = missing, appNames = data.appNames, knownApps = apps,
                     onChange = { rows ->
                         val edited = self.copy(popup = Popup(rows))
                         val libs = editor?.folders.orEmpty()

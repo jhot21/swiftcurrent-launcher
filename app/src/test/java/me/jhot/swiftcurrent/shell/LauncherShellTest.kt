@@ -1202,6 +1202,18 @@ class LauncherShellTest {
     }
 
     @Test
+    fun a_hidden_favorite_keeps_its_name_in_the_editor() {
+        val deps = FakeDependencies(LauncherData(favorites = favorites, hiddenApps = setOf(ALPHA)), apps)
+        compose.setContent { LauncherShell(deps) }
+        waitForTag("favorite-fav-alpha")
+        openSheetOf("favorite-fav-alpha")
+        compose.onNodeWithText(res(R.string.action_sheet_edit_favorites)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(res(R.string.label_unknown_app), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun action_sheet_hide_hides_the_app_through_the_store_and_closes_the_sheet() {
         val deps = start()
         openSheetOf("favorite-fav-alpha")

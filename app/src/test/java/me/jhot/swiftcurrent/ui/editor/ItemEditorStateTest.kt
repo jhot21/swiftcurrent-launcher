@@ -64,6 +64,23 @@ private fun ids(s: ItemEditorState) = s.rows.map {
 
 class ItemEditorStateTest {
     @Test
+    fun a_selected_app_that_is_not_on_offer_keeps_its_name() {
+        val hidden = app("Zulu")
+        val s = ItemEditorState(
+            selected = listOf(entryOf("Zulu")),
+            candidates = candidates(),
+            capacity = null,
+            strings = EnglishEditorStrings,
+            ownShortcutsApp = hidden.packageName,
+            ownShortcutsIndex = 0,
+            knownApps = listOf(hidden),
+        )
+        assertEquals("Zulu", s.labelOf(entryOf("Zulu")))
+        assertEquals("Zulu", s.defaultLabelOf(entryOf("Zulu")))
+        assertEquals(EnglishEditorStrings.ownShortcuts("Zulu"), s.ownShortcutsLabel())
+    }
+
+    @Test
     fun counter_reads_7_of_8_style() {
         val s = state(WORDS.take(7), capacity = 8)
         assertEquals("7 of 8", s.counter)
