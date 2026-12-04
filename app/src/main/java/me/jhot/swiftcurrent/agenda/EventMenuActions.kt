@@ -1,13 +1,26 @@
 package me.jhot.swiftcurrent.agenda
 
+import android.content.Intent
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
 /** One thing an event's menu can open, kept as plain specs so the shell can turn it into an Intent. */
 data class EventLink(val kind: Kind, val specs: List<LocationIntentSpec>) {
     enum class Kind { LINK, MAPS }
 }
 
+/** A send Intent's contents, kept free of Android so the menu's decisions can be tested on the JVM. */
+data class ShareSpec(val subject: String, val text: String, val targetPackage: String?)
+
 /** What an event offers to open: its location, or a meeting link in its description. */
 object EventMenuActions {
+    const val TASKS = "org.tasks"
+
     private const val VIEW = "android.intent.action.VIEW"
+
+    // Tasks' due dates read as M/d/yyyy, which is its own format, not the owner's locale's.
+    private val dueFormat = DateTimeFormatter.ofPattern("M/d/yyyy", Locale.US)
 
     fun links(location: String?, description: String?): List<EventLink> {
         val locationSpecs = LocationIntents.specs(location.orEmpty())
@@ -20,5 +33,18 @@ object EventMenuActions {
         }
         if (maps) links += EventLink(EventLink.Kind.MAPS, locationSpecs)
         return links
+    }
+
+    /** A task due on the event's first day: Tasks takes the date from the front of the title and removes it. */
+    fun task(event: AgendaEvent, title: String, description: String?, zone: ZoneId, locale: Locale): ShareSpec {
+        val due = dueFormat.format(event.start.atZone(zone).toLocalDate())
+        return ShareSpec("($due) $title", EventText.details(event, title, description, zone, locale), TASKS)
+    }
+
+    fun intent(spec: ShareSpec): Intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, spec.subject)
+        putExtra(Intent.EXTRA_TEXT, spec.text)
+        spec.targetPackage?.let(::setPackage)
     }
 }

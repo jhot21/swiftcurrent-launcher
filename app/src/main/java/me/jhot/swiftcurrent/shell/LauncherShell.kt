@@ -59,6 +59,7 @@ import me.jhot.swiftcurrent.agenda.EventMenuActions
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.LocationIntents
+import me.jhot.swiftcurrent.agenda.ShareSpec
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.CreateResult
@@ -687,7 +688,25 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 val description by produceIo<String?>(null, io, o.event) { deps.calendar.description(o.event.eventId) }
                 val openLink = stringResource(R.string.event_menu_open_link)
                 val openMaps = stringResource(R.string.event_menu_open_maps)
-                val extras = EventMenuActions.links(o.event.location, description).map { link ->
+                val hasTasks by produceIo(false, io) { deps.isInstalled(EventMenuActions.TASKS) }
+                val createTask = stringResource(R.string.event_menu_create_task)
+                val title = agendaFormatter.title(o.event)
+
+                // The description is read again inside the launch, so a tap before it first arrived still sends it.
+                fun send(spec: (String?) -> ShareSpec) {
+                    state.dismissOverlay()
+                    run { deps.startActivity(EventMenuActions.intent(spec(deps.calendar.description(o.event.eventId)))) }
+                }
+                val sends = buildList {
+                    if (hasTasks) {
+                        add(
+                            EventMenuItem("event-menu-task", createTask) {
+                                send { EventMenuActions.task(o.event, title, it, agendaZone, locale) }
+                            },
+                        )
+                    }
+                }
+                val links = EventMenuActions.links(o.event.location, description).map { link ->
                     val maps = link.kind == EventLink.Kind.MAPS
                     EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink) {
                         state.dismissOverlay()
@@ -696,8 +715,9 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         }
                     }
                 }
+                val extras = sends + links
                 EventMenuSheet(
-                    title = agendaFormatter.title(o.event),
+                    title = title,
                     hasAlarm = alarmRows.any {
                         it.key == o.event.key && (it.state == AlarmState.WAITING || it.state == AlarmState.IN_CLOCK)
                     },

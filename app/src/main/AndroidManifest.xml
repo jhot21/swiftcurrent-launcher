@@ -32,6 +32,9 @@
     <!-- Package visibility: without the LAUNCHER query the app list, search and shortcut labels see
          almost no other app; without CREATE_SHORTCUT the create-shortcut activities are not listed. -->
     <queries>
+        <!-- Apps an agenda event can be sent to. -->
+        <package android:name="org.tasks" />
+        <package android:name="me.mudkip.moememos" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -61,6 +61,9 @@ interface LauncherDependencies {
     fun dateText(): Flow<String>
     fun startActivity(intent: Intent): LaunchOutcome
 
+    /** Whether an app the launcher can hand something to is on the phone. Blocking. */
+    fun isInstalled(pkg: String): Boolean = false
+
     /** The launcher's own haptic ticks; nothing by default so fakes need not provide one. */
     val haptics: HapticPlayer get() = HapticPlayer.None
 

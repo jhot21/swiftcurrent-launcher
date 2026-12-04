@@ -311,6 +311,10 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
 
     /** Browsers that are not on the phone: nothing sent to one starts. */
     @Volatile var gonePackages: Set<String> = emptySet()
+
+    @Volatile var installed: Set<String> = emptySet()
+    override fun isInstalled(pkg: String) = pkg in installed
+
     override fun startActivity(intent: Intent): LaunchOutcome {
         started += intent
         return if (intent.`package` in gonePackages) LaunchOutcome.Failed("gone") else startOutcome

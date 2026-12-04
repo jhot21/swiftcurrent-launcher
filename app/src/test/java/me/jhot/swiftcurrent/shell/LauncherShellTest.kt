@@ -289,8 +289,9 @@ class LauncherShellTest {
         waitForTag("event-menu-create")
     }
 
-    private fun holdEvent(event: AgendaEvent, description: String? = null): FakeDependencies {
+    private fun holdEvent(event: AgendaEvent, description: String? = null, installed: Set<String> = emptySet()): FakeDependencies {
         val deps = startWithAgenda(listOf(event))
+        deps.installed = installed
         description?.let { deps.fakeCalendar.descriptions = mapOf(event.eventId to it) }
         waitForTag("event")
         compose.onNodeWithTag("date").performClick()
@@ -321,6 +322,25 @@ class LauncherShellTest {
     fun a_description_meeting_link_offers_open_link() {
         val deps = holdEvent(teamSync, description = "Join https://zoom.us/j/1")
         assertEquals("https://zoom.us/j/1", tapItemAndAwaitStart(deps, "event-menu-link").dataString)
+    }
+
+    @Test
+    fun create_task_is_not_offered_without_tasks() {
+        holdEvent(teamSync.copy(location = "123 Main St"))
+        waitForTag("event-menu-maps")
+        compose.waitForIdle()
+        assertTrue(!exists("event-menu-task"))
+    }
+
+    @Test
+    fun create_task_sends_the_event_to_tasks() {
+        val deps = holdEvent(teamSync, description = "Bring a side dish.", installed = setOf("org.tasks"))
+        val sent = tapItemAndAwaitStart(deps, "event-menu-task")
+        assertEquals(android.content.Intent.ACTION_SEND, sent.action)
+        assertEquals("org.tasks", sent.`package`)
+        assertEquals("(11/8/2026) Team sync", sent.getStringExtra(android.content.Intent.EXTRA_SUBJECT))
+        val text = sent.getStringExtra(android.content.Intent.EXTRA_TEXT).orEmpty()
+        assertTrue(text, text.startsWith("Team sync\n") && text.endsWith("\n\nBring a side dish."))
     }
 
     @Test

@@ -191,6 +191,13 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         awaitClose { app.unregisterReceiver(receiver) }
     }
 
+    override fun isInstalled(pkg: String): Boolean = try {
+        app.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
     override fun startActivity(intent: Intent): LaunchOutcome = try {
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         LaunchOutcome.Launched
