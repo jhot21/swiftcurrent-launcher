@@ -136,6 +136,9 @@ internal class FakeCalendar(var events: List<AgendaEvent> = emptyList(), var inf
     }
     override fun calendars() = infos
 
+    @Volatile var descriptions: Map<Long, String> = emptyMap()
+    override fun description(eventId: Long): String? = descriptions[eventId]
+
     /** What search sees; set per test. */
     @Volatile var occurrences: List<me.jhot.swiftcurrent.agenda.EventOccurrence> = emptyList()
     val occurrenceReads = java.util.concurrent.atomic.AtomicInteger()

@@ -289,6 +289,40 @@ class LauncherShellTest {
         waitForTag("event-menu-create")
     }
 
+    private fun holdEvent(event: AgendaEvent, description: String? = null): FakeDependencies {
+        val deps = startWithAgenda(listOf(event))
+        description?.let { deps.fakeCalendar.descriptions = mapOf(event.eventId to it) }
+        waitForTag("event")
+        compose.onNodeWithTag("date").performClick()
+        waitForTag("agenda-sheet")
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-create")
+        return deps
+    }
+
+    private fun tapItemAndAwaitStart(deps: FakeDependencies, tag: String): android.content.Intent {
+        waitForTag(tag)
+        compose.onNodeWithTag(tag).performClick()
+        compose.waitUntil(5_000) { deps.started.isNotEmpty() }
+        waitForNoTag("event-menu-create")
+        waitForNoTag("agenda-sheet")
+        return deps.started.single()
+    }
+
+    @Test
+    fun an_event_with_an_address_offers_maps() {
+        val deps = holdEvent(teamSync.copy(location = "123 Main St"))
+        val sent = tapItemAndAwaitStart(deps, "event-menu-maps")
+        assertEquals("android.intent.action.VIEW", sent.action)
+        assertEquals("geo:0,0?q=123%20Main%20St", sent.dataString)
+    }
+
+    @Test
+    fun a_description_meeting_link_offers_open_link() {
+        val deps = holdEvent(teamSync, description = "Join https://zoom.us/j/1")
+        assertEquals("https://zoom.us/j/1", tapItemAndAwaitStart(deps, "event-menu-link").dataString)
+    }
+
     @Test
     fun the_event_menu_sits_over_the_agenda() {
         holdTeamSync()

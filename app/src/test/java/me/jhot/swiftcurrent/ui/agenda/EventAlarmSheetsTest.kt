@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.alarms.AlarmRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +57,20 @@ class EventAlarmSheetsTest {
         onDismiss: () -> Unit = {},
     ) = compose.setContent {
         EventMenuSheet("Standup", hasAlarm, onCreate, onChange, onRemove, onDismiss)
+    }
+
+    @Test
+    fun extra_items_follow_the_alarm_items_and_click() {
+        var clicked = 0
+        compose.setContent {
+            EventMenuSheet("Standup", false, {}, {}, {}, {}, listOf(EventMenuItem("event-menu-extra", "Open link") { clicked++ }))
+        }
+
+        val create = compose.onNodeWithTag("event-menu-create").fetchSemanticsNode().positionInRoot.y
+        val extra = compose.onNodeWithTag("event-menu-extra").fetchSemanticsNode().positionInRoot.y
+        assertTrue(extra > create)
+        compose.onNodeWithTag("event-menu-extra").performClick()
+        assertEquals(1, clicked)
     }
 
     private fun showSheet(

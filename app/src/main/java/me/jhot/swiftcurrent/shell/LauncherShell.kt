@@ -54,8 +54,11 @@ import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
 import me.jhot.swiftcurrent.agenda.AgendaIntents
 import me.jhot.swiftcurrent.agenda.CalendarAccess
+import me.jhot.swiftcurrent.agenda.EventLink
+import me.jhot.swiftcurrent.agenda.EventMenuActions
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
+import me.jhot.swiftcurrent.agenda.LocationIntents
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.CreateResult
@@ -118,6 +121,7 @@ import me.jhot.swiftcurrent.shortcuts.withoutShortcut
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
 import me.jhot.swiftcurrent.ui.agenda.AlarmMark
 import me.jhot.swiftcurrent.ui.agenda.EventAlarmSheet
+import me.jhot.swiftcurrent.ui.agenda.EventMenuItem
 import me.jhot.swiftcurrent.ui.agenda.EventMenuSheet
 import me.jhot.swiftcurrent.ui.agenda.RemovalLine
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
@@ -680,6 +684,18 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             Overlay.Agenda -> Unit
             is Overlay.EventMenu -> {
                 val alarms = deps.eventAlarms
+                val description by produceIo<String?>(null, io, o.event) { deps.calendar.description(o.event.eventId) }
+                val openLink = stringResource(R.string.event_menu_open_link)
+                val openMaps = stringResource(R.string.event_menu_open_maps)
+                val extras = EventMenuActions.links(o.event.location, description).map { link ->
+                    val maps = link.kind == EventLink.Kind.MAPS
+                    EventMenuItem(if (maps) "event-menu-maps" else "event-menu-link", if (maps) openMaps else openLink) {
+                        state.dismissOverlay()
+                        run {
+                            LocationIntents.perform(link.specs) { deps.startActivity(Intent(it.action, Uri.parse(it.uri))) }
+                        }
+                    }
+                }
                 EventMenuSheet(
                     title = agendaFormatter.title(o.event),
                     hasAlarm = alarmRows.any {
@@ -692,6 +708,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                         if (alarms != null) scope.launch { withContext(io) { alarms.removeFor(o.event.key) } }
                     },
                     onDismiss = state::openAgenda,
+                    extras = extras,
                 )
             }
             is Overlay.EventAlarm -> {

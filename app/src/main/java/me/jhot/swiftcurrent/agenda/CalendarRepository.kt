@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.agenda
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
@@ -49,6 +50,12 @@ interface CalendarRepository {
     fun load(now: Instant, days: Int, enabled: Set<Long>?): CalendarAccess
 
     fun calendars(): List<CalendarInfo>
+
+    /**
+     * One event's description, or null when it has none or cannot be read. Blocking. Read per event, so the agenda
+     * and the year-long search read never carry every description.
+     */
+    fun description(eventId: Long): String? = null
 
     /**
      * Every occurrence from [now] for [days] with what search needs to choose among them. Blocking, like [load];
@@ -193,6 +200,14 @@ class ContentResolverCalendarRepository(
             }
             rows
         }
+    } catch (e: SecurityException) {
+        null
+    }
+
+    override fun description(eventId: Long): String? = try {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+        resolver.query(uri, arrayOf(CalendarContract.Events.DESCRIPTION), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } else null }
     } catch (e: SecurityException) {
         null
     }

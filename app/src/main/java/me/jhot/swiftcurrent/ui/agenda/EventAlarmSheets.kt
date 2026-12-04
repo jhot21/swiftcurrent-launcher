@@ -60,6 +60,9 @@ private const val CUSTOM_DIGITS = 4
 private val MORNING = LocalTime.of(8, 0)
 private val EVENING = LocalTime.of(20, 0)
 
+/** One of the menu's items besides the alarm's own. */
+data class EventMenuItem(val tag: String, val label: String, val onClick: () -> Unit)
+
 /**
  * The long-press menu for an agenda event: one way to make an alarm, or [hasAlarm] the two ways to change or remove it.
  * [title] is the event's name, exactly as the row showed it.
@@ -72,6 +75,7 @@ fun EventMenuSheet(
     onChange: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    extras: List<EventMenuItem> = emptyList(),
 ) {
     SheetScaffold(title = title, onDismiss = onDismiss) {
         if (hasAlarm) {
@@ -88,6 +92,9 @@ fun EventMenuSheet(
                 icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_create),
                 onClick = onCreate, modifier = Modifier.testTag("event-menu-create"),
             )
+        }
+        for (item in extras) {
+            SheetCard(icon = null, title = item.label, onClick = item.onClick, modifier = Modifier.testTag(item.tag))
         }
     }
 }

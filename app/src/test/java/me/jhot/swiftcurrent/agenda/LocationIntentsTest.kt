@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.agenda
 
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LocationIntentsTest {
@@ -90,6 +91,26 @@ class LocationIntentsTest {
     @Test
     fun newlines_collapse_to_spaces() {
         assertEquals("geo:0,0?q=Osteria%20Rosa%20120%20Main%20St", LocationIntents.specs("Osteria Rosa\n120 Main St").first().uri)
+    }
+
+    @Test
+    fun a_meeting_link_is_found_in_a_description() {
+        assertEquals("https://us06web.zoom.us/j/1?pwd=x", LocationIntents.meetingLink("Join: https://us06web.zoom.us/j/1?pwd=x."))
+        assertEquals("https://meet.google.com/abc-defg", LocationIntents.meetingLink("meet.google.com/abc-defg"))
+        assertEquals(
+            "https://zoom.us/j/1?a=1&b=2",
+            LocationIntents.meetingLink("""<a href="https://zoom.us/j/1?a=1&amp;b=2">Join</a>"""),
+        )
+        assertEquals("https://zoom.us/j/2", LocationIntents.meetingLink("https://example.com/a then https://zoom.us/j/2"))
+        assertEquals("https://zoom.us/j/1?a=1&", LocationIntents.meetingLink("https://zoom.us/j/1?a=1&amp;"))
+    }
+
+    @Test
+    fun a_description_link_needs_a_meeting_host_with_a_path() {
+        assertNull(LocationIntents.meetingLink("https://evil.example/zoom.us/j/1"))
+        assertNull(LocationIntents.meetingLink("Agenda: https://docs.example.com/x"))
+        assertNull(LocationIntents.meetingLink("Powered by zoom.us"))
+        assertNull(LocationIntents.meetingLink("evil.example/zoom.us/j/1"))
     }
 
     @Test

@@ -118,7 +118,12 @@ class FakeCalendarProvider : ContentProvider() {
         if (revoked) throw SecurityException("READ_CALENDAR denied")
         if (nullCursor) return null
         val cols = projection ?: emptyArray()
-        val rows = if (uri.path.orEmpty().contains("instances")) instanceRows else calendarRows
+        val path = uri.path.orEmpty()
+        val rows = when {
+            path.contains("instances") -> instanceRows
+            path.contains("events") -> eventRows
+            else -> calendarRows
+        }
         return MatrixCursor(cols).also { c -> rows.forEach { row -> c.addRow(cols.map { row[it] }) } }
     }
 
@@ -136,6 +141,8 @@ class FakeCalendarProvider : ContentProvider() {
         @Volatile var instanceRows: List<Map<String, Any?>> = emptyList()
 
         @Volatile var calendarRows: List<Map<String, Any?>> = emptyList()
+
+        @Volatile var eventRows: List<Map<String, Any?>> = emptyList()
     }
 }
 
@@ -165,6 +172,22 @@ class CalendarRepositoryProviderTest {
     }
 
     private val now = Instant.parse("2026-11-08T12:00:00Z")
+
+    @Test
+    fun description_is_read_for_one_event() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        val repo = repo()
+        FakeCalendarProvider.eventRows = listOf(mapOf(CalendarContract.Events.DESCRIPTION to "Bring a side dish."))
+        assertEquals("Bring a side dish.", repo.description(7))
+        FakeCalendarProvider.eventRows = listOf(mapOf(CalendarContract.Events.DESCRIPTION to "  "))
+        assertNull(repo.description(7))
+        FakeCalendarProvider.eventRows = emptyList()
+        assertNull(repo.description(7))
+        FakeCalendarProvider.revoked = true
+        assertNull(repo.description(7))
+        FakeCalendarProvider.revoked = false
+    }
 
     @Test
     fun events_come_back_sorted_by_start_and_filtered_by_calendar() {
