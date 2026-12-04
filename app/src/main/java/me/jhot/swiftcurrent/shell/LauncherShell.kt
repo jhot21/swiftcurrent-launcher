@@ -868,12 +868,7 @@ private fun EditorHost(
                 ShortcutCandidate(userShortcutKey(u.id), u.label, userShortcutAppLabel(u, app))
             }
     }
-    // A favorite by its id, else an installed app by its component (its pop-up is kept in appPopups).
-    val popupEntry = (target as? EditorTarget.Popup)?.let { t ->
-        data.favorites.firstOrNull { it.id == t.entryId }
-            ?: apps.firstOrNull { it.component == t.entryId }?.let { Favorites.menuEntry(data, it.component) }
-    }
-    val popupIsFavorite = popupEntry != null && data.favorites.any { it.id == popupEntry.id }
+    val popupEntry = EditorSession.popupEntry(data, apps, target)
     if (target is EditorTarget.Popup && popupEntry == null) {
         LaunchedEffect(Unit) { onClose() }
         return
@@ -892,97 +887,13 @@ private fun EditorHost(
 
         // Built once from the data reloaded on entry and kept: a handled configuration change must
         // not rebuild it from older data.
-        val state = remember(target, loaded, data) {
-            val installed = apps.map { it.component }.toSet()
-            // Over everything, not only what is on offer: a hidden app or a turned-off shortcut keeps its name.
-            val labels = Labels(
-                data,
-                apps.associateBy { it.component },
-                loaded.associate { it.key to it.label },
-                LabelFallbacks(strings.unknownApp, strings.unknownShortcut, strings.newFolder),
+        val session = remember(target, loaded, data) {
+            EditorSession(
+                scope, model::update, data, apps, loaded, userCandidates, deps.usage.counts(), popupEntry, capacity, strings,
+                isInactive = { !ConditionEval.shown(it, ctx) },
             )
-            val counts = deps.usage.counts()
-            val visible = apps.filter { it.component !in data.hiddenApps }
-            // The library entry is the source of truth for a folder's pop-up; a favorite is its mirror.
-            val library = data.folders.associateBy { it.id }
-
-            // Conditions belong to the favorite, never the library entry, so the mirror keeps the favorite's own.
-            fun resolved(e: Entry) = if (e.target == Target.Folder) library[e.id]?.copy(conditions = e.conditions) ?: e else e
-            val favorites = data.favorites.map(::resolved)
-            // A candidate never carries conditions: picked into a pop-up they would ride along as inert data.
-            val folders = (
-                data.folders + favorites.filter { it.target == Target.Folder && it.id !in library }
-                    .map { it.copy(conditions = emptyList()) }
-                )
-                .filter { it.id != popupEntry?.id }
-            val candidates = Candidates(
-                suggestions = visible.filter { (counts[it.component] ?: 0) > 0 }
-                    .sortedByDescending { counts[it.component] ?: 0 }.take(4),
-                apps = AppSections.build(apps, data.hiddenApps, emptyMap(), sortByUsage = false),
-                shortcuts = loaded.filter { it.key !in data.settings.disabledShortcuts }
-                    .map { ShortcutCandidate(it.key, it.label, it.appLabel) } + userCandidates,
-                folders = folders,
-            )
-            val missing = { e: Entry -> (e.target as? Target.App)?.component?.let { it !in installed } ?: false }
-
-            // Undispatched so writes enter the store lock in the order the edits were made.
-            fun save(transform: (LauncherData) -> LauncherData) {
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { model.update(transform) }
-            }
-
-            // Replaces by id, appends when new; the library only ever grows here, a folder is never deleted.
-            fun upsert(into: List<Entry>, e0: Entry): List<Entry> {
-                val e = e0.copy(conditions = emptyList())
-                return if (into.any { it.id == e.id }) into.map { if (it.id == e.id) e else it } else into + e
-            }
-            var editor: ItemEditorState? = null
-            if (popupEntry == null) {
-                editor = ItemEditorState(
-                    selected = favorites, candidates = candidates, capacity = capacity, strings = strings,
-                    isMissing = missing, labels = labels,
-                    isInactive = { !ConditionEval.shown(it, ctx) },
-                    onChange = { rows ->
-                        val selected = rows.filterIsInstance<PopupRow.Item>().map { it.entry }
-                        // The whole library goes with every write, so a folder made or unticked here is kept.
-                        val all = editor?.folders.orEmpty()
-                        save { d -> d.copy(favorites = selected, folders = all.fold(d.folders) { acc, f -> upsert(acc, f) }) }
-                    },
-                )
-            } else {
-                val pkg = (popupEntry.target as? Target.App)?.component?.substringBefore('/')
-                val self = resolved(popupEntry)
-                // No stored pop-up yet: the default holds the app's own shortcuts.
-                val stored = self.popup?.rows ?: listOfNotNull(pkg?.let { PopupRow.OwnShortcuts(it) })
-                editor = ItemEditorState(
-                    selected = stored.filterIsInstance<PopupRow.Item>().map { it.entry },
-                    candidates = candidates, capacity = null, strings = strings,
-                    ownShortcutsApp = pkg,
-                    ownShortcutsIndex = stored.indexOfFirst { it is PopupRow.OwnShortcuts }.takeIf { it >= 0 },
-                    isMissing = missing, labels = labels,
-                    onChange = { rows ->
-                        val edited = self.copy(popup = Popup(rows))
-                        val libs = editor?.folders.orEmpty()
-                        save { d ->
-                            if (!popupIsFavorite) {
-                                // No favorite entry to hold it: the app's pop-up lives in its own map.
-                                return@save d.copy(
-                                    appPopups = d.appPopups + (edited.id to Popup(rows)),
-                                    folders = libs.fold(d.folders) { acc, f -> upsert(acc, f) },
-                                )
-                            }
-                            d.copy(
-                                favorites = d.favorites.map { if (it.id == edited.id) edited else it },
-                                // Only folders live in the library; an app's pop-up stays on its favorite.
-                                folders = (libs.fold(d.folders) { acc, f -> upsert(acc, f) }).let { l ->
-                                    if (edited.target == Target.Folder) upsert(l, edited) else l
-                                },
-                            )
-                        }
-                    },
-                )
-            }
-            editor
         }
+        val state = session.state
         var picking by remember { mutableStateOf(false) }
         var pickable by remember { mutableStateOf<List<Creator>?>(null) }
         val onMade: suspend (UserShortcut) -> Unit = { made ->
@@ -1025,16 +936,12 @@ private fun EditorHost(
                 val default = state.defaultLabelOf(entry)
                 fun rename(text: String) {
                     renameId = null
-                    state.applyRename(id, text, entry.target is Target.Folder)
-                    // Undispatched so it enters the store lock in order with the edits around it.
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        model.update { Renames.apply(it, id, text, within = popupEntry?.id, isFolder = entry.target is Target.Folder) }
-                    }
+                    session.rename(entry, text)
                 }
                 RenameSheet(
                     currentLabel = state.labelOf(entry),
                     defaultLabel = default,
-                    onSave = { rename(if (Renames.sanitize(it) == default) "" else it) },
+                    onSave = { rename(ItemActions.savedText(it, default)) },
                     onReset = { rename("") },
                     onDismiss = { renameId = null },
                     // Only the favorites list holds top-level favorites; a pop-up's rows cannot carry conditions.
@@ -1042,13 +949,7 @@ private fun EditorHost(
                     context = ctx,
                     onConditionsChange = { list ->
                         renameId = null
-                        // The editor writes whole rows, so it must hold the new conditions before its next write.
-                        state.applyConditions(id, list)
-                        // Undispatched so it enters the store lock in order with the edits around it.
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            // The favorite only: a folder's library entry never carries conditions.
-                            model.update { d -> d.copy(favorites = d.favorites.map { if (it.id == id) it.copy(conditions = list) else it }) }
-                        }
+                        session.setConditions(id, list)
                     },
                     loadPairedDevices = { deps.bluetooth.paired() },
                     loadModes = { deps.meldModes.modes() },
