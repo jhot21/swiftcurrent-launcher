@@ -45,7 +45,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.BuildConfig
@@ -53,7 +52,6 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
 import me.jhot.swiftcurrent.agenda.AgendaIntents
-import me.jhot.swiftcurrent.agenda.CalendarAccess
 import me.jhot.swiftcurrent.agenda.EventLink
 import me.jhot.swiftcurrent.agenda.EventMenuActions
 import me.jhot.swiftcurrent.agenda.EventMenuIcon
@@ -67,7 +65,6 @@ import me.jhot.swiftcurrent.agenda.send.EventSendActions
 import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.CreateResult
 import me.jhot.swiftcurrent.alarms.EventAlarm
-import me.jhot.swiftcurrent.alarms.RemovalReason
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
 import me.jhot.swiftcurrent.context.DefaultMeldModes
@@ -123,11 +120,12 @@ import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
 import me.jhot.swiftcurrent.shortcuts.withoutShortcut
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
-import me.jhot.swiftcurrent.ui.agenda.AlarmMark
 import me.jhot.swiftcurrent.ui.agenda.EventAlarmSheet
 import me.jhot.swiftcurrent.ui.agenda.EventMenuItem
 import me.jhot.swiftcurrent.ui.agenda.EventMenuSheet
-import me.jhot.swiftcurrent.ui.agenda.RemovalLine
+import me.jhot.swiftcurrent.ui.agenda.RemovalTemplates
+import me.jhot.swiftcurrent.ui.agenda.alarmMarks
+import me.jhot.swiftcurrent.ui.agenda.removalLines
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -155,15 +153,11 @@ import me.jhot.swiftcurrent.ui.home.tapAction
 import me.jhot.swiftcurrent.ui.search.SearchScreen
 import me.jhot.swiftcurrent.ui.search.labelOf
 import me.jhot.swiftcurrent.ui.settings.SettingsEdits
-import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 import me.jhot.swiftcurrent.ui.settings.SetupChecklist
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-
-/** How far ahead the agenda looks. */
-private const val AGENDA_DAYS = 14
 
 /**
  * The launcher: composes Home, the app list, search and settings over the session's current
@@ -326,72 +320,33 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
         else -> entry.customLabel?.ifBlank { null } ?: defaultLabelFor(entry)
     }
 
-    // Permissions are granted or revoked in system settings, so they are read again whenever the
-    // launcher is shown, and the agenda is refreshed with them and then every minute.
-    var contactsOk by remember { mutableStateOf(true) }
-    var calendarOk by remember { mutableStateOf(false) }
-    var agendaEvents by remember { mutableStateOf(emptyList<AgendaEvent>()) }
-    var agendaNow by remember { mutableStateOf(Instant.ofEpochMilli(deps.nowMs())) }
+    // Remembered here, so it is dropped with the rest of the shell's state on a lock. The agenda is refreshed whenever
+    // the launcher is shown and then every minute; stored alarms are followed for as long as the shell is composed.
+    val agendaController = remember(deps) { AgendaController(deps, io) }
+    val agenda by agendaController.state.collectAsState()
     val enabledCalendars = data.settings.enabledCalendars
-    WhileStarted(deps, enabledCalendars) {
-        suspend fun refresh() {
-            val read = try {
-                withContext(io) {
-                    val now = Instant.ofEpochMilli(deps.nowMs())
-                    val calendar = if (deps.calendarGranted()) deps.calendar.load(now, AGENDA_DAYS, enabledCalendars) else CalendarAccess.Denied
-                    Triple(deps.contactsGranted(), calendar, now)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return
-            }
-            contactsOk = read.first
-            agendaNow = read.third
-            when (val c = read.second) {
-                is CalendarAccess.Granted -> { calendarOk = true; agendaEvents = c.events }
-                CalendarAccess.Denied -> { calendarOk = false; agendaEvents = emptyList() }
-            }
-        }
-        deps.minuteTicks().collect { refresh() }
-    }
+    WhileStarted(deps, enabledCalendars) { agendaController.refreshOnTicks(enabledCalendars) }
+    LaunchedEffect(agendaController) { agendaController.followAlarms() }
+    // Plain locals, so a callback keeps the values of the composition it was made in.
+    val agendaEvents = agenda.events
+    val agendaNow = agenda.now
+    val agendaZone = agenda.zone
+    val alarmRows = agenda.alarmRows
     val agendaFormatter = rememberAgendaFormatter()
-    val agendaZone = remember(agendaNow) { deps.zone() }
-
-    // The alarms the launcher holds, as the agenda marks them: their times in the locale's short format, and the
-    // clock alarms still to be dismissed as whole lines.
-    val storedAlarms by remember(deps) { deps.eventAlarms?.all ?: emptyFlow<List<EventAlarm>>() }.collectAsState(emptyList())
-    // A rung alarm's row lasts until the next reconcile; showing it would claim an alarm that is no longer set.
-    // A dropped one is past by definition and stays to be explained.
-    val alarmRows = remember(storedAlarms, agendaNow) {
-        storedAlarms.filter { it.state == AlarmState.DROPPED || it.at.isAfter(agendaNow) }
-    }
     val locale = LocalLocale.current.platformLocale
     val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    fun alarmTime(at: Instant): String =
-        alarmTimeFormat.format(at.atZone(agendaZone)).replace('\u202f', ' ').replace('\u00a0', ' ')
-    val untitledAlarm = stringResource(R.string.alarm_untitled)
-    val cancelledLine = stringResource(R.string.alarm_removal_cancelled)
-    val movedLine = stringResource(R.string.alarm_removal_moved)
-    val alarmMarks = remember(alarmRows, agendaZone, alarmTimeFormat, untitledAlarm) {
-        alarmRows.mapNotNull { row ->
-            when (row.state) {
-                AlarmState.WAITING, AlarmState.IN_CLOCK -> row.key to AlarmMark(alarmTime(row.at))
-                AlarmState.DROPPED -> row.key to AlarmMark(alarmTime(row.at), dropped = true)
-                AlarmState.REMOVE -> null
-            }
-        }.toMap()
-    }
-    val alarmRemovals = remember(alarmRows, agendaZone, alarmTimeFormat, untitledAlarm, cancelledLine, movedLine) {
-        alarmRows.filter { it.state == AlarmState.REMOVE }.map { row ->
-            val name = row.title?.takeIf { it.isNotBlank() } ?: untitledAlarm
-            val template = if (row.reason == RemovalReason.MOVED) movedLine else cancelledLine
-            RemovalLine(row.id, String.format(template, name, alarmTime(row.at)))
-        }
+    val removalTemplates = RemovalTemplates(
+        untitled = stringResource(R.string.alarm_untitled),
+        cancelled = stringResource(R.string.alarm_removal_cancelled),
+        moved = stringResource(R.string.alarm_removal_moved),
+    )
+    val marks = remember(alarmRows, agendaZone, alarmTimeFormat) { alarmMarks(alarmRows, agendaZone, alarmTimeFormat) }
+    val removals = remember(alarmRows, agendaZone, alarmTimeFormat, removalTemplates) {
+        removalLines(alarmRows, agendaZone, alarmTimeFormat, removalTemplates)
     }
     // One pass gives the whole line and the part after the title, so Home can cut only the title.
-    val nextLine = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone, calendarOk) {
-        if (calendarOk) agendaFormatter.nextLineParts(agendaEvents, agendaNow, agendaZone) else null
+    val nextLine = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone, agenda.calendarGranted) {
+        if (agenda.calendarGranted) agendaFormatter.nextLineParts(agendaEvents, agendaNow, agendaZone) else null
     }
     val nextEvent = nextLine?.text
     val nextEventTail = nextLine?.tail.orEmpty()
@@ -530,7 +485,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     state = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail),
                     onClock = { start(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
                     // Without calendar access there is no agenda to show, so the tap offers to grant it.
-                    onAgenda = { if (calendarOk) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
+                    onAgenda = { if (agenda.calendarGranted) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
                     onItem = ::activate,
                     onAddFavorites = { openEditor(EditorTarget.Favorites) },
                     bottomGapDp = HomeSpacing.clamp(data.settings.bottomGapDp).toFloat(),
@@ -585,7 +540,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     onClose = { session.navigate(Screen.Home) },
                     onOpenSettings = { start(appDetails()) },
                     onSettings = { state.openSettings(SettingsRoute.Search, fromSearch = true); session.navigate(Screen.Settings) },
-                    contactsDenied = !contactsOk,
+                    contactsDenied = !agenda.contactsGranted,
                 )
             }
             Screen.Editor -> {
@@ -657,8 +612,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 now = agendaNow,
                 zone = agendaZone,
                 onEvent = { e -> state.dismissOverlay(); start(AgendaIntents.view(e, agendaZone)) },
-                alarms = alarmMarks,
-                removals = alarmRemovals,
+                alarms = marks,
+                removals = removals,
                 // Without the alarm logic (a fake with no clock) a hold has nothing to open.
                 onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
                 onRemoveNow = { id -> scope.launch { withContext(io) { deps.eventAlarms?.remove(id) } } },
