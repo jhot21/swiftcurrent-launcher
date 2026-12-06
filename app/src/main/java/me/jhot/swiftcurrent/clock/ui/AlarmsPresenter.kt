@@ -198,20 +198,31 @@ class AlarmsPresenter(
             return@withLock SaveResult.Saved(id, Schedule.nextRing(rule, now, zone))
         }
         var past = false
+        var rescheduled = false
         val result = change(draft.id) { stored ->
             val named = stored.copy(label = draft.label.trim(), vibrate = draft.vibrate, ringtone = draft.ringtone)
+            rescheduled = false
             if (stored.rule.eventLink != null || !scheduleChanged(draft, draftOf(stored, now, zone))) return@change named
             val rule = ruleOf(draft, now, zone)
             if (rule == null) {
                 past = true
                 return@change null
             }
+            rescheduled = true
             named.copy(rule = rule, enabled = true)
         }
         when (result) {
             is Change.Written -> {
                 reconcile()
-                SaveResult.Saved(result.alarm.id, if (result.alarm.enabled) Schedule.nextRing(result.alarm.rule, now, zone) else null)
+                val alarm = result.alarm
+                // An unchanged schedule keeps its occurrence, with any ring dismissed, snoozed or under way: say when it
+                // really rings next, as the switch does. A new schedule starts afresh from its rule.
+                val ringsAt = if (rescheduled) {
+                    Schedule.nextRing(alarm.rule, now, zone).takeIf { alarm.enabled }
+                } else {
+                    nextRing(alarm, store.readAll().firstOrNull { it.first.id == alarm.id }?.second, now, zone)
+                }
+                SaveResult.Saved(alarm.id, ringsAt)
             }
             Change.Refused -> if (past) SaveResult.PastDate else SaveResult.Gone
             Change.Gone -> SaveResult.Gone

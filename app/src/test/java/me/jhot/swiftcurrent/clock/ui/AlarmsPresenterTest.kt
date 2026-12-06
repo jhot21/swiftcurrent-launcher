@@ -535,6 +535,18 @@ class AlarmsPresenterTest {
         assertEquals(at(9, 10), out.occurrence?.ringsAt)
     }
 
+    // Review 10b: renaming an alarm whose upcoming ring was dismissed keeps that ring dismissed, so "Alarm set for"
+    // must name the next one (Wed 11:00), not the dismissed Monday 11:00 the rule alone would give.
+    @Test
+    fun save_ofANameOnly_reportsTheNextRingAfterADismissedOne() = runTest {
+        val id = store.importAlarm(legacy++, weekly(11), Occurrence(0, 0, at(9, 11), Phase.WAITING, at(9, 11), lastDone = at(7, 11)))
+        val draft = presenter.draftFor(id)!!.copy(label = "Gym")
+
+        val result = presenter.save(draft) as SaveResult.Saved
+
+        assertEquals(at(9, 11), result.ringsAt)
+    }
+
     // Its upcoming ring was dismissed (Mon 11:00 done, Wed 11:00 next): Undo must not bring Monday's ring back.
     @Test
     fun undo_keepsADismissedUpcomingRingDismissed() = runTest {
