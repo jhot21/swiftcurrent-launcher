@@ -118,4 +118,33 @@ class ApiActivityTest {
         assertEquals(0, runBlocking { app.fake.alarmStore.readAll() }.size)
         assertNull(shadowOf(activity).nextStartedActivity)
     }
+
+    // Emulator, Task 11a: three SET_ALARMs sent back to back (Tasker can) made one alarm. The later ones reached the
+    // still-open activity as new intents ("delivered to currently running top-most instance") and were dropped.
+    @Test
+    fun setAlarmsBackToBack_eachOneIsSaved() {
+        fun set(hour: Int, label: String) = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, 0)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        val controller = Robolectric.buildActivity(ApiActivity::class.java, set(6, "One")).setup()
+        controller.newIntent(set(7, "Two"))
+        controller.newIntent(set(8, "Three"))
+        val activity = controller.get()
+        val deadline = System.currentTimeMillis() + 5_000
+        val fake = (activity.application as FakeDependenciesApp).fake
+        while (runBlocking { fake.alarmStore.readAll() }.size < 3 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+            ShadowLooper.idleMainLooper()
+        }
+        while (!activity.isFinishing && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+            ShadowLooper.idleMainLooper()
+        }
+
+        val saved = runBlocking { fake.alarmStore.readAll() }.map { it.first.label }.sorted()
+        assertEquals(listOf("One", "Three", "Two"), saved)
+        assertTrue(activity.isFinishing)
+    }
 }

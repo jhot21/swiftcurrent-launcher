@@ -43,22 +43,41 @@ class ApiActivity : Activity() {
             finish()
             return
         }
+        handle(intent)
+    }
+
+    /**
+     * A request sent while this one is still being handled (Tasker setting alarms back to back) arrives here as a new
+     * intent, not as a new activity; it is handled too, and the activity finishes once all are done.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private var inFlight = 0
+
+    private fun handle(intent: Intent) {
         val app = application as SwiftcurrentApp
         val deps = app.dependencies
         val api = deps.alarmApi
         if (api == null) {
-            finish()
+            if (inFlight == 0) finish()
             return
         }
         val now = Instant.ofEpochMilli(deps.nowMs())
         val parsed = AlarmIntents.parse(intent, now, deps.zone())
         // The open alias is only for showing the list; an explicit intent to it must not change alarms.
-        val request = if (componentName.className == OPEN_ALIAS && parsed != ApiRequest.Show) {
+        // Each intent names the alias it came through; a new intent may come through a different one than the first.
+        val open = componentName.className == OPEN_ALIAS || intent.component?.className == OPEN_ALIAS
+        val request = if (open && parsed != ApiRequest.Show) {
             ApiRequest.Invalid("only SHOW_ALARMS without the SET_ALARM permission")
         } else {
             parsed
         }
         if (request is ApiRequest.Invalid) Log.w(TAG, "refused ${intent.action}: ${request.reason}")
+        inFlight++
         app.handleAlarmRequest(api, request) { result ->
             runOnUiThread {
                 when (result) {
@@ -66,7 +85,7 @@ class ApiActivity : Activity() {
                     is ApiResult.Confirm -> openAlarms(app, AlarmsPresenter.draftOf(result.alarm, now, deps.zone()))
                     else -> toast(applicationContext, result)
                 }
-                finish()
+                if (--inFlight == 0) finish()
             }
         }
     }
