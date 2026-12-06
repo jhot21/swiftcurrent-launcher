@@ -196,6 +196,16 @@ class AlarmStoreTest {
     }
 
     @Test
+    fun importAlarm_isOncePerLegacyId_withItsOccurrence() = runTest {
+        val first = store.importAlarm(4, alarm(), occurrence(0))
+        val again = store.importAlarm(4, alarm().copy(label = "Other"), null)
+
+        assertEquals(first, again)
+        assertEquals(listOf(alarm().copy(id = first) to occurrence(first)), store.readAll())
+        assertEquals(4L, db.alarms().row(first)!!.legacyId)
+    }
+
+    @Test
     fun replace_bumpsRevision_andKeepsTheOccurrence() = runTest {
         val (alarm, occurrence) = scheduled()
 

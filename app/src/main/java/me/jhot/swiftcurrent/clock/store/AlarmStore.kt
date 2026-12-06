@@ -40,6 +40,12 @@ interface AlarmStore {
      */
     suspend fun replace(id: Long, expected: Pair<Int, Occurrence?>, alarm: Alarm): Boolean
 
+    /**
+     * Adds an alarm from an old event alarm row, with [occurrence] (its alarm id is filled in) if given, in one
+     * transaction. Once per [legacyId]: a second call adds nothing and returns the id the first one gave.
+     */
+    suspend fun importAlarm(legacyId: Long, alarm: Alarm, occurrence: Occurrence?): Long
+
     suspend fun delete(id: Long)
 
     suspend fun saveSettings(s: Settings)
@@ -108,6 +114,13 @@ class RoomAlarmStore(private val db: ClockDatabase) : AlarmStore {
             dao.update(alarm.copy(id = id, revision = stored.revision + 1).toRow(stored.legacyId))
             true
         }
+
+    override suspend fun importAlarm(legacyId: Long, alarm: Alarm, occurrence: Occurrence?): Long = db.withTransaction {
+        dao.rowByLegacyId(legacyId)?.let { return@withTransaction it.id }
+        val id = dao.insert(alarm.copy(id = 0, revision = 0).toRow(legacyId))
+        occurrence?.let { dao.putOccurrence(it.copy(alarmId = id, revision = 0).toRow()) }
+        id
+    }
 
     override suspend fun delete(id: Long) = db.withTransaction { remove(id) }
 

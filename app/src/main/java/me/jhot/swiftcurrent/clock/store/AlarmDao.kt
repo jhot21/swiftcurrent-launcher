@@ -18,6 +18,9 @@ interface AlarmDao {
     @Query("SELECT * FROM alarm WHERE id = :id")
     suspend fun row(id: Long): AlarmRow?
 
+    @Query("SELECT * FROM alarm WHERE legacyId = :legacyId")
+    suspend fun rowByLegacyId(legacyId: Long): AlarmRow?
+
     @Insert
     suspend fun insert(row: AlarmRow): Long
 
