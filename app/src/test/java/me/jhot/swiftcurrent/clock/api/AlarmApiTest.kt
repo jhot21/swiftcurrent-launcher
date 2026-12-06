@@ -82,15 +82,80 @@ class AlarmApiTest {
 
     // A Tasker task run every evening must not pile up copies of the same alarm.
     @Test
-    fun create_sameTimeDaysAndLabel_turnsTheExistingAlarmOn() = runTest {
+    fun create_matchingADisabledPastOneOff_reEnablesItAtTheNextSuchTime() = runTest {
         val id = store.save(once(7, label = "Gym").copy(enabled = false, rule = Rule.Once(LocalTime.of(7, 0), LocalDate.of(2026, 12, 1))))
-        api.handle(ApiRequest.Create(once(7, label = "Gym").copy(vibrate = false), skipUi = true))
+        val result = api.handle(ApiRequest.Create(once(7, label = "Gym").copy(vibrate = false), skipUi = true, setsVibrate = true))
 
         val saved = store.readAll().single().first
         assertEquals(id, saved.id)
         assertTrue(saved.enabled)
         assertEquals(false, saved.vibrate)
         assertEquals(Rule.Once(LocalTime.of(7, 0), LocalDate.of(2026, 12, 8)), saved.rule)
+        assertEquals(1, reconciles)
+        assertEquals(Instant.parse("2026-12-08T14:00:00Z"), (result as ApiResult.Set).ringsAt)
+    }
+
+    // Extras the caller left out are not the caller asking for the defaults: the owner's sound stays.
+    @Test
+    fun create_matchWithoutSoundExtras_keepsTheOwnersSound() = runTest {
+        val owner = once(7, label = "Gym").copy(enabled = false, vibrate = false, ringtone = "content://media/internal/audio/media/9")
+        val id = store.save(owner)
+        api.handle(ApiRequest.Create(once(7, label = "Gym"), skipUi = true))
+
+        val saved = store.readAll().single().first
+        assertEquals(id, saved.id)
+        assertTrue(saved.enabled)
+        assertEquals(false, saved.vibrate)
+        assertEquals("content://media/internal/audio/media/9", saved.ringtone)
+    }
+
+    @Test
+    fun create_matchingADisabledPausedWeekly_keepsThePause() = runTest {
+        val pause = LocalDate.of(2026, 12, 7)..LocalDate.of(2026, 12, 20)
+        val weekly = Alarm(0, Rule.Weekly(LocalTime.of(6, 0), setOf(DayOfWeek.MONDAY), pause), "", enabled = false)
+        val id = store.save(weekly)
+        api.handle(ApiRequest.Create(Alarm(0, Rule.Weekly(LocalTime.of(6, 0), setOf(DayOfWeek.MONDAY)), "", enabled = true), skipUi = true))
+
+        val saved = store.readAll().single().first
+        assertEquals(id, saved.id)
+        assertTrue(saved.enabled)
+        assertEquals(weekly.rule, saved.rule)
+    }
+
+    @Test
+    fun create_matchingAnEnabledPausedWeekly_changesNothing() = runTest {
+        val pause = LocalDate.of(2026, 12, 7)..LocalDate.of(2026, 12, 20)
+        val weekly = Alarm(0, Rule.Weekly(LocalTime.of(6, 0), setOf(DayOfWeek.MONDAY), pause), "", enabled = true)
+        val token = seed(weekly, Phase.WAITING, Instant.parse("2026-12-21T13:00:00Z"))
+        val before = store.readAll().single()
+        val result = api.handle(ApiRequest.Create(Alarm(0, Rule.Weekly(LocalTime.of(6, 0), setOf(DayOfWeek.MONDAY)), "", enabled = true), skipUi = true))
+
+        assertEquals(before, store.readAll().single())
+        assertEquals(ApiResult.Set(before.first, token.scheduledFor), result)
+        assertEquals(0, reconciles)
+    }
+
+    // A fresh rule dated tomorrow would end the ring under way.
+    @Test
+    fun create_matchingARingingOneOff_leavesItRinging() = runTest {
+        seed(once(9, label = "Gym").copy(rule = Rule.Once(LocalTime.of(9, 59), LocalDate.of(2026, 12, 7))), Phase.RINGING, now.minusSeconds(30))
+        val before = store.readAll().single()
+        val result = api.handle(ApiRequest.Create(once(9, 59, "Gym"), skipUi = true))
+
+        assertEquals(before, store.readAll().single())
+        assertTrue(result is ApiResult.Set)
+        assertEquals(0, reconciles)
+    }
+
+    // Each alarm arms several system alarms, and Android allows an app 500.
+    @Test
+    fun create_beyondTheCap_isRefused() = runTest {
+        repeat(MAX_ALARMS) { store.save(once(7, label = "a$it")) }
+        val result = api.handle(ApiRequest.Create(once(8), skipUi = true))
+        assertEquals(ApiResult.Refused("too many alarms"), result)
+        assertEquals(MAX_ALARMS, store.readAll().size)
+        // A match is no new alarm, so it still works at the cap.
+        assertTrue(api.handle(ApiRequest.Create(once(7, label = "a0"), skipUi = true)) is ApiResult.Set)
     }
 
     @Test
@@ -128,6 +193,15 @@ class AlarmApiTest {
         assertTrue(result is ApiResult.Ambiguous)
         assertEquals(2, (result as ApiResult.Ambiguous).alarms.size)
         assertEquals(emptyList<Pair<String, Token>>(), sent)
+    }
+
+    // One alarm near and one days away: the far one cannot be dismissed, so there is nothing to choose between.
+    @Test
+    fun dismiss_onlyOneWithinADay_isNotAmbiguous() = runTest {
+        val near = seed(once(11, label = "Gym"), Phase.WAITING, inHours(1))
+        seed(once(12, label = "Gym"), Phase.WAITING, inHours(50))
+        assertEquals(ApiResult.Dismissed(1), api.handle(ApiRequest.Dismiss(Search.Label("Gym"))))
+        assertEquals(listOf("skipUpcoming" to near), sent)
     }
 
     @Test

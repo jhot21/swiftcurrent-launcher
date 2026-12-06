@@ -67,6 +67,23 @@ class AlarmIntentsTest {
     }
 
     @Test
+    fun everyCalendarDay_mapsToItsWeekday() {
+        val expected = mapOf(
+            Calendar.SUNDAY to DayOfWeek.SUNDAY,
+            Calendar.MONDAY to DayOfWeek.MONDAY,
+            Calendar.TUESDAY to DayOfWeek.TUESDAY,
+            Calendar.WEDNESDAY to DayOfWeek.WEDNESDAY,
+            Calendar.THURSDAY to DayOfWeek.THURSDAY,
+            Calendar.FRIDAY to DayOfWeek.FRIDAY,
+            Calendar.SATURDAY to DayOfWeek.SATURDAY,
+        )
+        for ((day, weekday) in expected) {
+            val intent = set().putExtra(AlarmClock.EXTRA_DAYS, arrayListOf(day))
+            assertEquals(setOf(weekday), (create(intent).alarm.rule as Rule.Weekly).days)
+        }
+    }
+
+    @Test
     fun daysAsAnIntArray_areTakenToo() {
         val intent = set().putExtra(AlarmClock.EXTRA_DAYS, intArrayOf(Calendar.WEDNESDAY))
         assertEquals(setOf(DayOfWeek.WEDNESDAY), (create(intent).alarm.rule as Rule.Weekly).days)
@@ -83,6 +100,34 @@ class AlarmIntentsTest {
         assertEquals("Gym", create(set().putExtra(AlarmClock.EXTRA_MESSAGE, "  Gym\n")).alarm.label)
         val long = "x".repeat(500)
         assertEquals(AlarmIntents.LABEL_MAX, create(set().putExtra(AlarmClock.EXTRA_MESSAGE, long)).alarm.label.length)
+    }
+
+    // Line and paragraph separators, bidi controls and zero-width characters could disguise a label.
+    @Test
+    fun message_invisibleAndLayoutCharacters_becomeSpaces() {
+        val raw = "a\u2028b\u2029c\u202Ed\u200Be\u2066f\u0007g"
+        assertEquals("a b c d e f g", create(set().putExtra(AlarmClock.EXTRA_MESSAGE, raw)).alarm.label)
+    }
+
+    @Test
+    fun message_hugeInput_isCappedWithoutSplittingAPair() {
+        val raw = "\uD83D\uDE00".repeat(100_000)
+        val label = create(set().putExtra(AlarmClock.EXTRA_MESSAGE, raw)).alarm.label
+        assertTrue(label.length <= AlarmIntents.LABEL_MAX)
+        assertTrue(!Character.isHighSurrogate(label.last()))
+    }
+
+    @Test
+    fun soundExtras_sayWhetherTheCallerGaveThem() {
+        val bare = create(set())
+        assertEquals(false, bare.setsVibrate)
+        assertEquals(false, bare.setsRingtone)
+        val given = create(set().putExtra(AlarmClock.EXTRA_VIBRATE, false).putExtra(AlarmClock.EXTRA_RINGTONE, AlarmClock.VALUE_RINGTONE_SILENT))
+        assertEquals(true, given.setsVibrate)
+        assertEquals(true, given.setsRingtone)
+        // A sound refused for safety is not the caller's choice of the default.
+        assertEquals(false, create(set().putExtra(AlarmClock.EXTRA_RINGTONE, "file:///sdcard/a.mp3")).setsRingtone)
+        assertEquals(false, create(set().putExtra(AlarmClock.EXTRA_VIBRATE, "no")).setsVibrate)
     }
 
     @Test

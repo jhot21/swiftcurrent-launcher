@@ -19,8 +19,17 @@ private const val TAG = "AlarmIntents"
 
 /** What another app asked for through one of Android's AlarmClock intents. */
 sealed interface ApiRequest {
-    /** [alarm] is new (id 0). Without [skipUi] the caller expects the owner to confirm it. */
-    data class Create(val alarm: Alarm, val skipUi: Boolean) : ApiRequest
+    /**
+     * [alarm] is new (id 0). Without [skipUi] the caller expects the owner to confirm it. [setsVibrate] and
+     * [setsRingtone] say whether the caller gave that setting (and it was usable), rather than [alarm] holding the
+     * default for an extra left out.
+     */
+    data class Create(
+        val alarm: Alarm,
+        val skipUi: Boolean,
+        val setsVibrate: Boolean = false,
+        val setsRingtone: Boolean = false,
+    ) : ApiRequest
 
     data object Show : ApiRequest
 
@@ -50,6 +59,13 @@ sealed interface Search {
 object AlarmIntents {
     const val LABEL_MAX = 100
 
+    private val HIDDEN = setOf(
+        Character.CONTROL,
+        Character.FORMAT,
+        Character.LINE_SEPARATOR,
+        Character.PARAGRAPH_SEPARATOR,
+    )
+
     /** Longer than a snooze is ever useful; the cap only keeps a caller's number sane. */
     const val SNOOZE_MAX_MINUTES = 24 * 60
 
@@ -77,15 +93,22 @@ object AlarmIntents {
         if (!extras.containsKey(AlarmClock.EXTRA_HOUR)) return ApiRequest.Show
         val time = time(extras)
         val days = days(extras.raw(AlarmClock.EXTRA_DAYS))
+        val vibrate = extras.raw(AlarmClock.EXTRA_VIBRATE) as? Boolean
+        val ringtone = ringtone(extras.raw(AlarmClock.EXTRA_RINGTONE))
         val alarm = Alarm(
             id = 0,
             rule = Schedule.weeklyOrOnce(time, days, now, zone),
             label = label(extras.raw(AlarmClock.EXTRA_MESSAGE)).orEmpty(),
             enabled = true,
-            vibrate = extras.raw(AlarmClock.EXTRA_VIBRATE) as? Boolean ?: true,
-            ringtone = ringtone(extras.raw(AlarmClock.EXTRA_RINGTONE)),
+            vibrate = vibrate ?: true,
+            ringtone = ringtone,
         )
-        return ApiRequest.Create(alarm, skipUi = extras.raw(AlarmClock.EXTRA_SKIP_UI) as? Boolean ?: false)
+        return ApiRequest.Create(
+            alarm,
+            skipUi = extras.raw(AlarmClock.EXTRA_SKIP_UI) as? Boolean ?: false,
+            setsVibrate = vibrate != null,
+            setsRingtone = ringtone != null,
+        )
     }
 
     private fun dismiss(extras: Bundle): ApiRequest {
@@ -144,10 +167,20 @@ object AlarmIntents {
         }.toSet()
     }
 
-    /** Trimmed, control characters dropped, at most [LABEL_MAX] characters; null if nothing is left. */
+    /**
+     * Control, format (bidi controls, zero-width characters) and line or paragraph separator characters replaced by a
+     * space, trimmed, at most [LABEL_MAX] characters; null if nothing is left.
+     */
     private fun label(raw: Any?): String? {
-        val text = (raw as? CharSequence)?.toString() ?: return null
-        val clean = text.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim()
+        val text = (raw as? CharSequence) ?: return null
+        // Bounded before any work on it: a caller may send megabytes.
+        var bound = minOf(text.length, LABEL_MAX * 4)
+        if (bound > 0 && Character.isHighSurrogate(text[bound - 1])) bound--
+        val clean = buildString {
+            text.subSequence(0, bound).codePoints().forEach { cp ->
+                if (Character.getType(cp).toByte() in HIDDEN) append(' ') else appendCodePoint(cp)
+            }
+        }.trim()
         if (clean.isEmpty()) return null
         if (clean.length <= LABEL_MAX) return clean
         // Never split a surrogate pair at the cut.
