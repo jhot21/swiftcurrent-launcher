@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -669,6 +670,26 @@ class AlarmsPresenterTest {
         )
         assertEquals(java.time.DayOfWeek.MONDAY, presenter.weekStart.first())
         assertEquals(0, reconciles)
+    }
+
+    /** Two changes at once, each reading before the other wrote: both fields are kept, neither write is lost. */
+    @Test
+    fun changeSettings_concurrentChanges_keepBoth() = runTest {
+        // A slow read, so without the lock the second change reads before the first one writes.
+        val slow = object : AlarmStore by store {
+            override val settings = kotlinx.coroutines.flow.flow {
+                kotlinx.coroutines.delay(10)
+                emitAll(store.settings)
+            }
+        }
+        val subject = AlarmsPresenter(slow, { reconciles++ }, { now }, { zone })
+        val a = launch { subject.changeSettings { it.copy(silenceAfter = Duration.ofMinutes(20)) } }
+        val b = launch { subject.changeSettings { it.copy(snooze = Duration.ofMinutes(3)) } }
+        a.join()
+        b.join()
+        val saved = store.settings.first()
+        assertEquals(Duration.ofMinutes(20), saved.silenceAfter)
+        assertEquals(Duration.ofMinutes(3), saved.snooze)
     }
 
     @Test
