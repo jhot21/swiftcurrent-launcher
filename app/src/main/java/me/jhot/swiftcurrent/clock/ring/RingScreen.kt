@@ -38,20 +38,34 @@ object RingScreen {
 
     /** Never throws: anything unreadable counts against the system's path, so the screen opens itself: never unstoppable. */
     fun read(context: Context, screenShown: Boolean): ScreenState {
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        val shown = guard(false) {
-            notifications.areNotificationsEnabled() &&
-                notifications.getNotificationChannel(RingNotifications.CHANNEL_RINGING)
-                    ?.importance != NotificationManager.IMPORTANCE_NONE
-        }
-        return ScreenState(
-            notificationsShown = shown,
-            fullScreenAllowed = guard(false) { notifications.canUseFullScreenIntent() },
-            interactive = guard(false) { context.getSystemService(PowerManager::class.java).isInteractive },
-            keyguardLocked = guard(true) { context.getSystemService(KeyguardManager::class.java).isKeyguardLocked },
-            screenShown = screenShown,
+        val notifications = { context.getSystemService(NotificationManager::class.java) }
+        return read(
+            screenShown,
+            notificationsShown = {
+                notifications().areNotificationsEnabled() &&
+                    notifications().getNotificationChannel(RingNotifications.CHANNEL_RINGING)
+                        ?.importance != NotificationManager.IMPORTANCE_NONE
+            },
+            fullScreenAllowed = { notifications().canUseFullScreenIntent() },
+            interactive = { context.getSystemService(PowerManager::class.java).isInteractive },
+            keyguardLocked = { context.getSystemService(KeyguardManager::class.java).isKeyguardLocked },
         )
     }
+
+    /** [read] with its system reads given, for tests: each one that throws takes the value that opens the screen. */
+    internal fun read(
+        screenShown: Boolean,
+        notificationsShown: () -> Boolean,
+        fullScreenAllowed: () -> Boolean,
+        interactive: () -> Boolean,
+        keyguardLocked: () -> Boolean,
+    ) = ScreenState(
+        notificationsShown = guard(false, notificationsShown),
+        fullScreenAllowed = guard(false, fullScreenAllowed),
+        interactive = guard(false, interactive),
+        keyguardLocked = guard(true, keyguardLocked),
+        screenShown = screenShown,
+    )
 
     private fun guard(fallback: Boolean, read: () -> Boolean): Boolean = try {
         read()
