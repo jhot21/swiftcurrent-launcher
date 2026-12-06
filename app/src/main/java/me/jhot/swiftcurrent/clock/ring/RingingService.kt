@@ -340,6 +340,7 @@ class RingingService : Service(), Ringer.Host {
             graph.notifications.backup(now.token)
         }
         graph.ringer.show(Ringing(now.token, now.label))
+        if (alert) openScreenIfNeeded(this, now.token, start = false, screenShown = graph.ringer.screenShown)
     }
 
     /** Called with the lock held. */
@@ -475,7 +476,23 @@ class RingingService : Service(), Ringer.Host {
         private fun refused(context: Context, token: Token, e: Exception): Boolean {
             Log.e(TAG, "ringing service refused for $token", e)
             RingNotifications(context).backup(token)
+            // No notification to carry the backup: its screen, which starts the service from the foreground, opens.
+            openScreenIfNeeded(context, token, start = true, screenShown = false)
             return false
+        }
+
+        /**
+         * Opens the ringing screen directly when the system will not from the ring's notification (see
+         * [RingScreen.startsItself]). Allowed from the background because Swiftcurrent is the home app; refused
+         * otherwise, which is logged and leaves the sound and the health banner.
+         */
+        private fun openScreenIfNeeded(context: Context, token: Token, start: Boolean, screenShown: Boolean) {
+            if (!RingScreen.startsItself(RingScreen.read(context, screenShown))) return
+            try {
+                context.startActivity(RingingActivity.intent(context, token, start))
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "cannot open the ringing screen for $token", e)
+            }
         }
     }
 }

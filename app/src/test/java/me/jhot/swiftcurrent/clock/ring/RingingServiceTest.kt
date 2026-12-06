@@ -834,4 +834,52 @@ class RingingServiceTest {
         assertEquals("Third", ringNotice(controller).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertFalse(onlyOnce())
     }
+
+    // With notifications off there is no heads-up and no full-screen intent: the service opens the screen itself
+    // (allowed as the home app, see ENGINE-CHECKS "Ring without notification permission"), once per ring.
+    @Test
+    fun withoutNotificationPermission_theServiceOpensTheScreen() = runTest(dispatcher) {
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(notifications).setNotificationsEnabled(false)
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+
+        val controller = startService(ringIntent(token))
+
+        assertTrue(klaxon.playing)
+        val opened = shadowOf(context).nextStartedActivity
+        assertEquals(RingingActivity::class.java.name, opened.component?.className)
+        assertEquals(token, AndroidScheduler.token(opened.data))
+        command(controller, ringIntent(token), 2)
+        assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    @Test
+    fun withNotifications_theSystemShowsTheScreen_notTheService() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+
+        startService(ringIntent(Token(id, 0, tuesday)))
+
+        assertTrue(klaxon.playing)
+        assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    // A refused service start with no notifications to carry the backup: the screen, which starts the service from
+    // the foreground, is opened directly.
+    @Test
+    fun refusedStartWithoutNotifications_opensTheScreenToStartIt() {
+        shadowOf(notifications).setNotificationsEnabled(false)
+        val refusing = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent) = throw ForegroundServiceStartNotAllowedException("not now")
+        }
+        val token = Token(3, 0, tuesday)
+
+        assertFalse(RingingService.start(refusing, token))
+
+        val opened = shadowOf(context).nextStartedActivity
+        assertEquals(RingingActivity::class.java.name, opened.component?.className)
+        assertEquals(RingingActivity.intent(context, token, start = true).data, opened.data)
+    }
 }
