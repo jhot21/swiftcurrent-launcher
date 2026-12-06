@@ -29,9 +29,17 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     private val app = context.applicationContext
     private val manager = app.getSystemService(NotificationManager::class.java)
 
+    init {
+        // Replaced by the upcoming and snoozed channels: a channel's importance cannot be raised once made. Once per
+        // process (each process builds this once), not before every post.
+        try {
+            manager.deleteNotificationChannel(OLD_CHANNEL_STATUS)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "cannot delete the old status channel", e)
+        }
+    }
+
     fun ensureChannels() {
-        // Replaced by the upcoming and snoozed channels: a channel's importance cannot be raised once made.
-        manager.deleteNotificationChannel(OLD_CHANNEL_STATUS)
         val alarmAudio = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

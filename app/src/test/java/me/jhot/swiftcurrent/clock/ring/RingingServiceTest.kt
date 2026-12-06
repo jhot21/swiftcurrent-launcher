@@ -892,4 +892,14 @@ class RingingServiceTest {
         assertEquals(RingingActivity::class.java.name, opened.component?.className)
         assertEquals(RingingActivity.intent(context, token, start = true).data, opened.data)
     }
+
+    // The old low-importance status channel goes when the notifications are built, before any post.
+    @Test
+    fun oldStatusChannel_isDeletedOnce_atStart() {
+        notifications.createNotificationChannel(android.app.NotificationChannel("alarm_status", "old", NotificationManager.IMPORTANCE_LOW))
+
+        RingNotifications(context)
+
+        assertNull(notifications.getNotificationChannel("alarm_status"))
+    }
 }
