@@ -40,6 +40,19 @@ object AppType {
     // Nunito weight ships.
     val heading = body.copy(fontWeight = FontWeight.Bold)
     val caption = TextStyle(fontFamily = regular, fontWeight = FontWeight(400), fontSize = 12.sp, lineHeight = 16.sp)
+
+    // The alarm list and editor, sized after Clock 9.3 (docs/scratch/clock/ref/NOTES.md) in this app's font.
+
+    /** The list's title in its toolbar. */
+    val toolbar = TextStyle(fontFamily = regular, fontWeight = FontWeight(400), fontSize = 22.sp, lineHeight = 28.sp)
+
+    /** A card's day line, and the editor's rows and buttons. */
+    val row = TextStyle(fontFamily = regular, fontWeight = FontWeight(400), fontSize = 16.sp, lineHeight = 24.sp)
+    val rowStrong = row.copy(fontWeight = FontWeight.Bold)
+
+    /** An alarm's time: thin when it is off (and in the editor), heavier when it is on, as Clock draws them. */
+    val alarmTime = TextStyle(fontFamily = thin, fontWeight = FontWeight(200), fontSize = 48.sp, lineHeight = 56.sp)
+    val alarmTimeOn = alarmTime.copy(fontFamily = regular, fontWeight = FontWeight(400))
 }
 
 @Composable

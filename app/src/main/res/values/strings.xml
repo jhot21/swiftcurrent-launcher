@@ -481,8 +481,8 @@
     <string name="alarm_schedule">Schedule alarm</string>
     <string name="alarm_cancel">Cancel</string>
     <string name="alarm_pause">Pause alarm</string>
-    <!-- The first and last date of a weekly alarm's pause. -->
-    <string name="alarm_paused">Pause alarm %1$s – %2$s</string>
+    <!-- A weekly alarm's pause: its first and last date, as "Dec 7 – 9". -->
+    <string name="alarm_paused">Pause alarm %1$s</string>
     <string name="alarm_name">Alarm name</string>
     <string name="alarm_sound">Sound</string>
     <string name="alarm_sound_default">Default</string>

@@ -4,38 +4,59 @@ import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
-import me.jhot.swiftcurrent.ui.design.Toggle
-import me.jhot.swiftcurrent.ui.design.Tokens
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** How the list writes times and dates, in the phone's locale and 12 or 24 hour format. */
+/**
+ * How the list writes times and dates, in the phone's locale and 12 or 24 hour format. [digits] and [meridiem] split a
+ * time as Clock draws it ("7:00" large, "AM" small); [meridiem] is null in 24-hour format.
+ */
 class AlarmFormats(
     val time: DateTimeFormatter,
     val date: DateTimeFormatter,
     val locale: Locale,
     val zone: ZoneId,
     val weekStart: DayOfWeek = DayOfWeek.SUNDAY,
-)
+    val digits: DateTimeFormatter = time,
+    val meridiem: DateTimeFormatter? = null,
+    /** "Sun 1:58 AM": a snooze's end. */
+    val dayAndTime: DateTimeFormatter = time,
+) {
+    fun timeParts(time: LocalTime): Pair<String, String?> = digits.format(time) to meridiem?.format(time)
+
+    fun dayTime(at: Instant): String = dayAndTime.format(at.atZone(zone))
+
+    fun withWeekStart(start: DayOfWeek) =
+        AlarmFormats(time, date, locale, zone, start, digits, meridiem, dayAndTime)
+}
 
 /**
  * The days in week order from [weekStart], by short name, three or more days in a row as a range ("Mon-Fri"), as Clock
@@ -94,37 +115,65 @@ fun alarmSetText(res: Resources, now: Instant, ringsAt: Instant): String {
 
 private const val MINUTES_A_DAY = 24 * 60L
 
-/** One alarm: days or date and name, the time, and its switch. A tap opens the editor. Plain until restyled to Clock. */
+/**
+ * One alarm as Clock draws it: a large rounded card, lighter when on, with the days (or date) and name on top, a
+ * status on the right (snoozing until when, or Dismiss within the upcoming notice's lead), and the time and switch
+ * below. A tap opens the editor.
+ */
 @Composable
-fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) -> Unit, onOpen: () -> Unit) {
+fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, onDismiss: () -> Unit = {}) {
     val id = card.alarm.id
-    val time = formats.time.format(card.time)
-    Row(
-        Modifier.fillMaxWidth().testTag("alarm-card-$id")
-            .background(Tokens.card, Tokens.cardShape)
+    val text = if (card.on) AlarmLook.textOn else AlarmLook.textOff
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = AlarmLook.cardHeight).testTag("alarm-card-$id")
+            .clip(AlarmLook.cardShape)
+            // Clock swaps the card's colour at once when it is switched (NOTES: no cross-fade).
+            .background(if (card.on) AlarmLook.cardOn else AlarmLook.cardOff)
             .clickable(onClick = onOpen)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = AlarmLook.cardInset, end = 20.dp, top = 32.dp, bottom = 15.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.weight(1f).alpha(if (card.on) 1f else DIMMED)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                AppText(dayText(card.day, formats), AppType.label, Modifier.testTag("alarm-day-$id"))
-                if (card.alarm.label.isNotBlank() && card.day !is Day.Event && card.day !is Day.EventAt) {
-                    AppText(card.alarm.label, AppType.label, Modifier.testTag("alarm-name-$id"), color = Tokens.dimText)
-                }
+        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (card.day is Day.Resume) {
+                AlarmIcon(text) { alarmClock(it, check = true) }
+                Spacer(Modifier.width(8.dp))
             }
-            AppText(time, AppType.title, Modifier.testTag("alarm-time-$id"))
-            val until = card.snoozedUntil
-            if (until != null) {
+            AppText(dayText(card.day, formats), AppType.row, Modifier.testTag("alarm-day-$id"), color = text, maxLines = 1)
+            if (card.alarm.label.isNotBlank() && card.day !is Day.Event && card.day !is Day.EventAt) {
+                Spacer(Modifier.width(12.dp))
                 AppText(
-                    stringResource(R.string.alarm_snoozing_until, formats.time.format(until.atZone(formats.zone))),
-                    AppType.label,
-                    color = Tokens.dimText,
+                    card.alarm.label, AppType.row, Modifier.weight(1f, fill = false).testTag("alarm-name-$id"),
+                    color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
+            val until = card.snoozedUntil
+            when {
+                until != null -> AppText(
+                    stringResource(R.string.alarm_snoozing_until, formats.dayTime(until)),
+                    AppType.rowStrong, Modifier.testTag("alarm-status-$id"), color = text, maxLines = 1,
+                )
+                card.upcoming != null -> AppText(
+                    stringResource(R.string.alarm_dismiss),
+                    AppType.rowStrong,
+                    Modifier.testTag("alarm-dismiss-$id").clickable(role = Role.Button, onClick = onDismiss),
+                    color = text,
                 )
             }
         }
-        Toggle(card.on, stringResource(R.string.alarm_switch, time), "alarm-switch-$id", onToggle)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                AlarmTimeText(card.time, formats, if (card.on) AppType.alarmTimeOn else AppType.alarmTime, text, tag = "alarm-time-$id")
+            }
+            AlarmSwitch(
+                on = card.on,
+                label = stringResource(R.string.alarm_switch, formats.time.format(card.time)),
+                tag = "alarm-switch-$id",
+                thumbOn = AlarmLook.cardOn,
+                trackOff = AlarmLook.row,
+                onChange = onToggle,
+            )
+        }
     }
 }
-
-private const val DIMMED = 0.5f

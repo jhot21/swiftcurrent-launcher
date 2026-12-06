@@ -134,6 +134,7 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         { ClockCommands.reconcile(app) },
         { Instant.ofEpochMilli(nowMs()) },
         ::zone,
+        skipUpcoming = { ClockCommands.send(app, ClockCommands.ACTION_SKIP_UPCOMING, it) },
     )
 
     override fun clockApp(): Intent? = ClockApp.intent(app.packageManager, app.packageName)

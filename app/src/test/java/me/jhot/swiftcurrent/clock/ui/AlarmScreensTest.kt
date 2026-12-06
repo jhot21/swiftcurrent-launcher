@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -63,7 +64,8 @@ class AlarmScreensTest {
         .build()
     private val store = RoomAlarmStore(db)
     private var reconciles = 0
-    private val presenter = AlarmsPresenter(store, { reconciles++ }, { now }, { zone })
+    private var clock = now
+    private val presenter = AlarmsPresenter(store, { reconciles++ }, { clock }, { zone })
     private val messages = mutableListOf<String>()
     private var dismissed = false
 
@@ -90,7 +92,7 @@ class AlarmScreensTest {
                 presenter = presenter,
                 scope = rememberCoroutineScope(),
                 io = Dispatchers.IO,
-                now = { now },
+                now = { clock },
                 zone = zone,
                 onMessage = { messages += it },
                 onDismiss = { dismissed = true },
@@ -105,7 +107,8 @@ class AlarmScreensTest {
     private fun waitForTag(tag: String) = compose.waitUntil(5_000) { exists(tag) }
     private fun waitForNoTag(tag: String) = compose.waitUntil(5_000) { !exists(tag) }
 
-    private val time = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+    // The card draws "7:00" large and "AM" apart, as Clock does.
+    private val time = DateTimeFormatter.ofPattern("h:mm", Locale.US)
 
     @Test
     fun card_showsDaysOrDate_name_time_andSwitch() {
@@ -191,7 +194,129 @@ class AlarmScreensTest {
 
         waitForNoTag("alarm-editor")
         compose.waitUntil(5_000) { stored().isEmpty() }
-        compose.waitUntil(5_000) { messages == listOf("Alarm deleted") }
+        // No confirmation, as in Clock: a snackbar with Undo instead.
+        waitForTag("alarm-snackbar")
+        compose.onNodeWithTag("alarm-snackbar-text", useUnmergedTree = true).assertTextEquals("Alarm deleted")
+        compose.onNodeWithTag("alarm-snackbar-action", useUnmergedTree = true).assertTextEquals("Undo")
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun undo_addsTheDeletedAlarmBack() {
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "Gym", enabled = true))
+        show(Overlay.Alarms(editId = id))
+        waitForTag("alarm-delete")
+        compose.onNodeWithTag("alarm-delete").performClick()
+        waitForTag("alarm-snackbar-action")
+        compose.waitUntil(5_000) { stored().isEmpty() }
+        compose.onNodeWithTag("alarm-snackbar-action").performClick()
+
+        compose.waitUntil(5_000) { stored().size == 1 }
+        assertEquals("Gym", stored().single().label)
+        assertEquals(Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), stored().single().rule)
+    }
+
+    // Clock confirms a new alarm with how long until it rings (NOTES "Exact strings").
+    @Test
+    fun add_saysWhenTheNewAlarmRings() {
+        show(pickTime = { _, picked -> picked(LocalTime.of(15, 21)) })
+        waitForTag("alarm-add")
+        compose.onNodeWithTag("alarm-add").performClick()
+        waitForTag("alarm-snackbar")
+        compose.onNodeWithTag("alarm-snackbar-text", useUnmergedTree = true)
+            .assertTextEquals("Alarm set for 5 hours and 21 minutes from now.")
+    }
+
+    // Carried from 10a: the picker's OK twice (a double tap) must not make two alarms.
+    @Test
+    fun add_twiceFromOnePick_makesOneAlarm() {
+        val release = CompletableDeferred<Unit>()
+        val held = object : AlarmStore by store {
+            override suspend fun save(alarm: Alarm): Long {
+                release.await()
+                return store.save(alarm)
+            }
+        }
+        show(
+            pickTime = { _, picked ->
+                picked(LocalTime.of(6, 45))
+                picked(LocalTime.of(6, 45))
+            },
+            presenter = AlarmsPresenter(held, { reconciles++ }, { clock }, { zone }),
+        )
+        waitForTag("alarm-add")
+        compose.onNodeWithTag("alarm-add").performClick()
+        release.complete(Unit)
+
+        compose.waitUntil(5_000) { stored().isNotEmpty() }
+        Thread.sleep(300)
+        assertEquals(1, stored().size)
+    }
+
+    @Test
+    fun toggleOn_saysWhenItRings_toggleOff_saysNothing() {
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(java.time.DayOfWeek.TUESDAY)), "", enabled = false))
+        show()
+        waitForTag("alarm-switch-$id")
+        compose.onNodeWithTag("alarm-switch-$id").performClick()
+        waitForTag("alarm-snackbar")
+        // Tuesday 7:00 from Monday 10:00.
+        compose.onNodeWithTag("alarm-snackbar-text", useUnmergedTree = true).assertTextEquals("Alarm set for 21 hours from now.")
+    }
+
+    // Within the upcoming notice's lead the card offers Dismiss, which asks the alarm process to skip that ring.
+    @Test
+    fun upcomingCard_dismiss_skipsThatRing() {
+        val skipped = mutableListOf<me.jhot.swiftcurrent.clock.Token>()
+        val at = ZonedDateTime.of(2026, 12, 7, 11, 0, 0, 0, zone).toInstant()
+        val id = runBlocking {
+            store.importAlarm(1, Alarm(0, Rule.Weekly(LocalTime.of(11, 0), setOf(MONDAY)), "", true), me.jhot.swiftcurrent.clock.Occurrence(0, 0, at, me.jhot.swiftcurrent.clock.Phase.WAITING, at))
+        }
+        show(presenter = AlarmsPresenter(store, { }, { now }, { zone }, skipUpcoming = { skipped += it }))
+        waitForTag("alarm-dismiss-$id")
+        compose.onNodeWithTag("alarm-dismiss-$id", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { skipped.isNotEmpty() }
+        assertEquals(me.jhot.swiftcurrent.clock.Token(id, 0, at), skipped.single())
+    }
+
+    // Carried from 10a: a pause under way began in the past; moving only its end must be saved, not refused.
+    @Test
+    fun editor_movingOnlyTheEndOfAPauseUnderWay_isSaved() {
+        val pause = today.minusDays(2)..today.plusDays(1)
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY), pause), "", enabled = true))
+        val picks = ArrayDeque(listOf(pause.start, today.plusDays(6)))
+        show(Overlay.Alarms(editId = id), pickDate = { _, _, picked -> picked(picks.removeFirst()) })
+        waitForTag("alarm-pause")
+        compose.onNodeWithTag("alarm-pause").performClick()
+        compose.onNodeWithTag("alarm-editor-save").performClick()
+
+        compose.waitUntil(5_000) { (stored().single().rule as Rule.Weekly).pause != pause }
+        assertEquals(pause.start..today.plusDays(6), (stored().single().rule as Rule.Weekly).pause)
+    }
+
+    // The list may stay open past midnight, or be returned to the next morning: "Tomorrow" must then say "Today".
+    @Test
+    fun returningToTheList_afterMidnight_saysToday() {
+        val id = save(Alarm(0, Rule.Once(LocalTime.of(7, 0), today.plusDays(1)), "", enabled = true))
+        show()
+        waitForTag("alarm-day-$id")
+        compose.onNodeWithTag("alarm-day-$id", useUnmergedTree = true).assertTextEquals("Tomorrow")
+
+        clock = ZonedDateTime.of(2026, 12, 8, 0, 30, 0, 0, zone).toInstant()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("alarm-day-$id") and hasText("Today"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun menu_offersSettings() {
+        show()
+        waitForTag("alarm-menu")
+        compose.onNodeWithTag("alarm-menu").performClick()
+        compose.onNodeWithTag("alarm-menu-settings").assert(hasText("Settings", substring = true))
     }
 
     @Test

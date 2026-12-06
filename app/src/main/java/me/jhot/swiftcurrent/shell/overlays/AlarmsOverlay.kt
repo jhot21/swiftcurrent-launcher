@@ -2,8 +2,10 @@ package me.jhot.swiftcurrent.shell.overlays
 
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -11,8 +13,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,25 +27,31 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.clock.ui.AlarmEditorSheet
 import me.jhot.swiftcurrent.clock.ui.AlarmFormats
 import me.jhot.swiftcurrent.clock.ui.AlarmListScreen
+import me.jhot.swiftcurrent.clock.ui.AlarmSnack
 import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import me.jhot.swiftcurrent.clock.ui.PickDate
 import me.jhot.swiftcurrent.clock.ui.PickSound
 import me.jhot.swiftcurrent.clock.ui.PickTime
 import me.jhot.swiftcurrent.clock.ui.SaveResult
 import me.jhot.swiftcurrent.clock.ui.ToggleResult
+import me.jhot.swiftcurrent.clock.ui.alarmSetText
 import me.jhot.swiftcurrent.clock.ui.nextWholeHour
 import me.jhot.swiftcurrent.clock.ui.rememberDatePicker
 import me.jhot.swiftcurrent.clock.ui.rememberSoundPicker
 import me.jhot.swiftcurrent.clock.ui.rememberTimePicker
 import me.jhot.swiftcurrent.shell.Overlay
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /**
  * The alarm list over Home, with the editor over it while one alarm is open. Writes run on [scope], the shell's, so
- * closing the list does not cancel a save; a lock does. Back closes the editor first, then the list.
+ * closing the list does not cancel a save; a lock does. Back closes the editor first, then the list. Errors go to
+ * [onMessage] (the shell's bar, above the editor); the list's own confirmations and Undo to its snackbar.
  */
 @Composable
 internal fun AlarmsOverlay(
@@ -51,15 +64,38 @@ internal fun AlarmsOverlay(
     onMessage: (String) -> Unit,
     onDismiss: () -> Unit,
     onEditorClosed: () -> Unit = {},
+    onSettings: (() -> Unit)? = {},
     pickTime: PickTime = rememberTimePicker(),
     pickDate: PickDate = rememberDatePicker(),
     pickSound: PickSound = rememberSoundPicker(),
 ) {
-    val formats = rememberAlarmFormats(zone)
+    val res = LocalContext.current.resources
+    val weekStart by produceState(DayOfWeek.SUNDAY, presenter, io) {
+        presenter.weekStart.flowOn(io).collect { value = it }
+    }
+    val formats = rememberAlarmFormats(zone).withWeekStart(weekStart)
+    // Cards are worked out again on each tick: every minute, so Today/Tomorrow and Dismiss follow the clock, and on
+    // each return to the screen, since a minute's wait does not run while the phone sleeps.
+    val ticks = remember { MutableStateFlow(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) ticks.value++ }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(untilNextMinute(now()).toMillis())
+            ticks.value++
+        }
+    }
     val cards by produceState(emptyList(), presenter, io) {
-        presenter.cards.flowOn(io).collect { value = it }
+        presenter.cards(ticks).flowOn(io).collect { value = it }
     }
     var editing by remember(overlay) { mutableStateOf(overlay.draft) }
+    // The last draft shown, kept while the sheet slides away.
+    var sheetDraft by remember { mutableStateOf(overlay.draft) }
+    editing?.let { sheetDraft = it }
     LaunchedEffect(overlay) {
         val id = overlay.editId ?: return@LaunchedEffect
         editing = withContext(io) { presenter.draftFor(id) }
@@ -68,10 +104,23 @@ internal fun AlarmsOverlay(
     val tooMany = stringResource(R.string.alarm_too_many)
     val gone = stringResource(R.string.alarm_gone)
     val deleted = stringResource(R.string.alarm_deleted)
+    val undo = stringResource(R.string.alarm_undo)
     val cannotRing = stringResource(R.string.alarm_cannot_ring)
     val busy = stringResource(R.string.alarm_busy)
     // One save at a time: a second tap while the first is written would add a second alarm.
     var saving by remember { mutableStateOf(false) }
+    // Likewise for the time picker's OK, which makes an alarm at once.
+    var creating by remember { mutableStateOf(false) }
+    var snack by remember { mutableStateOf<AlarmSnack?>(null) }
+    var serial by remember { mutableIntStateOf(0) }
+
+    fun showSnack(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+        snack = AlarmSnack(text, ++serial, action, onAction)
+    }
+
+    fun alarmSet(ringsAt: Instant?) {
+        if (ringsAt != null) showSnack(alarmSetText(res, now(), ringsAt))
+    }
 
     // The shell's overlay forgets the draft or alarm it was opened with, so a recreated activity does not reopen it.
     fun closeEditor() {
@@ -82,7 +131,10 @@ internal fun AlarmsOverlay(
     // Past date, too many and busy keep the editor open with the owner's edits.
     fun report(result: SaveResult) {
         when (result) {
-            is SaveResult.Saved -> closeEditor()
+            is SaveResult.Saved -> {
+                closeEditor()
+                alarmSet(result.ringsAt)
+            }
             SaveResult.PastDate -> onMessage(past)
             SaveResult.TooMany -> onMessage(tooMany)
             SaveResult.Busy -> onMessage(busy)
@@ -112,7 +164,27 @@ internal fun AlarmsOverlay(
     }
 
     fun create(time: LocalTime) {
-        scope.launch { report(withContext(io) { presenter.create(time) }) }
+        if (creating) return
+        creating = true
+        scope.launch {
+            try {
+                report(withContext(io) { presenter.create(time) })
+            } finally {
+                creating = false
+            }
+        }
+    }
+
+    fun delete(id: Long) {
+        closeEditor()
+        scope.launch {
+            val removed = withContext(io) { presenter.delete(id) } ?: return@launch
+            showSnack(deleted, undo) {
+                scope.launch {
+                    if (!withContext(io) { presenter.restore(removed) }) onMessage(tooMany)
+                }
+            }
+        }
     }
 
     AlarmListScreen(
@@ -121,7 +193,8 @@ internal fun AlarmsOverlay(
         onToggle = { id, on ->
             scope.launch {
                 when (withContext(io) { presenter.toggle(id, on) }) {
-                    ToggleResult.Done -> Unit
+                    // Clock confirms switching on, and says nothing for off.
+                    ToggleResult.Done -> if (on) alarmSet(withContext(io) { presenter.nextRingOf(id) })
                     ToggleResult.CannotRing -> onMessage(cannotRing)
                     ToggleResult.Gone -> onMessage(gone)
                     ToggleResult.Busy -> onMessage(busy)
@@ -135,33 +208,33 @@ internal fun AlarmsOverlay(
             }
         },
         onClose = onDismiss,
+        onDismissUpcoming = presenter::dismiss,
+        snack = snack,
+        onSnackGone = { snack = null },
+        onSettings = onSettings,
     )
-    editing?.let { draft ->
+    sheetDraft?.let { draft ->
         AlarmEditorSheet(
             initial = draft,
             formats = formats,
             today = now().atZone(zone).toLocalDate(),
             scheduleDate = presenter::scheduleDate,
             pause = presenter::pause,
-            onSave = { draft -> save { presenter.save(draft) } },
-            onDelete = if (draft.id == 0L) {
-                null
-            } else {
-                {
-                    closeEditor()
-                    scope.launch {
-                        withContext(io) { presenter.delete(draft.id) }
-                        onMessage(deleted)
-                    }
-                }
-            },
+            onSave = { changed -> save { presenter.save(changed) } },
+            onDelete = if (draft.id == 0L) null else ({ delete(draft.id) }),
             onDismiss = ::closeEditor,
+            upcoming = presenter::upcomingDate,
+            visible = editing != null,
             pickTime = pickTime,
             pickDate = pickDate,
             pickSound = pickSound,
         )
     }
 }
+
+/** How long until the clock next reads a new minute. */
+internal fun untilNextMinute(now: Instant): Duration =
+    Duration.between(now, now.truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(1)))
 
 /** Times in the phone's 12 or 24 hour format, dates as "Tue, Dec 15" in its language. */
 @Composable
@@ -170,11 +243,19 @@ internal fun rememberAlarmFormats(zone: ZoneId): AlarmFormats {
     val locale = LocalLocale.current.platformLocale
     val is24Hour = DateFormat.is24HourFormat(context)
     return remember(locale, is24Hour, zone) {
+        val time = DateFormat.getBestDateTimePattern(locale, if (is24Hour) "Hm" else "hma")
         AlarmFormats(
-            time = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (is24Hour) "Hm" else "hma"), locale),
+            time = DateTimeFormatter.ofPattern(time, locale),
             date = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale),
             locale = locale,
             zone = zone,
+            // The pattern without its AM/PM; that is drawn apart, smaller, after the digits.
+            digits = DateTimeFormatter.ofPattern(time.replace(MERIDIEM, "").trim(), locale),
+            meridiem = if (time.contains('a')) DateTimeFormatter.ofPattern("a", locale) else null,
+            dayAndTime = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (is24Hour) "EEEHm" else "EEEhma"), locale),
         )
     }
 }
+
+// "a" with the spaces around it, narrow and no-break ones included.
+private val MERIDIEM = Regex("""[\s\u202f\u00a0]*a[\s\u202f\u00a0]*""")

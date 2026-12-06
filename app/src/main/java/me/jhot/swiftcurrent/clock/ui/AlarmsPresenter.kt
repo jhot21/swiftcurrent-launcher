@@ -78,6 +78,8 @@ data class AlarmDraft(
     /** Null is the default sound. */
     val ringtone: String? = null,
     val event: Rule? = null,
+    /** Whether the stored alarm is on, for the editor's "Alarm is off"; a new one is. Never written by Save. */
+    val enabled: Boolean = true,
 ) {
     /** Clearing the last day makes a one-off, which has no pause; picking a day makes it weekly, which has no date. */
     fun withDay(day: DayOfWeek, on: Boolean): AlarmDraft {
@@ -273,6 +275,18 @@ class AlarmsPresenter(
         return draft.copy(pause = start..end)
     }
 
+    /** The date [draft] would ring next if saved now; null if never. */
+    fun upcomingDate(draft: AlarmDraft): LocalDate? {
+        val now = now()
+        val zone = zone()
+        val rule = draft.event ?: ruleOf(draft, now, zone) ?: return null
+        return Schedule.nextRing(rule, now, zone)?.atZone(zone)?.toLocalDate()
+    }
+
+    /** When the stored alarm rings next; null if it is gone or off. */
+    suspend fun nextRingOf(id: Long): Instant? =
+        store.readAll().firstOrNull { it.first.id == id }?.let { (alarm, occ) -> nextRing(alarm, occ, now(), zone()) }
+
     private fun today() = now().atZone(zone()).toLocalDate()
 
     private sealed interface Change {
@@ -368,6 +382,7 @@ class AlarmsPresenter(
                 label = alarm.label,
                 vibrate = alarm.vibrate,
                 ringtone = alarm.ringtone,
+                enabled = alarm.enabled && !alarm.dropped,
             )
             return when (val r = alarm.rule) {
                 is Rule.Weekly -> base.copy(time = r.time, days = r.days, pause = r.pause)
