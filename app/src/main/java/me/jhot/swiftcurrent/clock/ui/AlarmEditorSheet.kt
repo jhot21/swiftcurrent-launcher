@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -191,6 +192,8 @@ private fun AlarmSheet(
     state.targetState = visible
     if (visible) BackHandler(onBack = onDismiss)
     val drag = rememberSheetDrag(onDismiss)
+    // The sheet stays composed once closed, so a drag that dismissed it would leave it below the screen next time.
+    LaunchedEffect(visible) { if (visible) drag.reset() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(state, enter = fadeIn(tween(SHEET_IN_MS)), exit = fadeOut(tween(SHEET_OUT_MS))) {
             Box(

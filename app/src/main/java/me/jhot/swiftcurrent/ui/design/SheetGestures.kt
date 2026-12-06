@@ -87,6 +87,11 @@ class SheetDrag(private val scope: CoroutineScope, private val flickPxPerSecond:
 
     val state = DraggableState { delta -> offset = (offset + delta).coerceAtLeast(0f) }
 
+    /** Back to rest, for a sheet that stays composed after a drag took it off the screen. */
+    fun reset() {
+        offset = 0f
+    }
+
     fun release(velocity: Float) {
         scope.launch {
             val away = velocity > flickPxPerSecond || offset > height * DISMISS_FRACTION
