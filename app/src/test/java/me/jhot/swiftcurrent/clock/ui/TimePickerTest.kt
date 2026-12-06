@@ -3,11 +3,15 @@ package me.jhot.swiftcurrent.clock.ui
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,6 +104,75 @@ class TimePickerTest {
         compose.waitForIdle()
 
         open(LocalTime.of(7, 0))
+        assertTrue(typing())
+    }
+
+    private fun type(field: String, text: String) {
+        compose.onNodeWithContentDescription(field).performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
+    private fun typeTime(hour: String, minute: String) {
+        if (!typing()) {
+            compose.onNodeWithTag("alarm-time-mode").performClick()
+            compose.waitForIdle()
+        }
+        type("for hour", hour)
+        type("for minutes", minute)
+    }
+
+    // Review 10c: a time changed in the picker, afternoon included, comes back as that time of day.
+    @Test
+    fun aPmTimeTyped_onA12HourPhone_isThatAfternoonTime() {
+        hourFormat("12")
+        open(LocalTime.of(6, 45))
+        typeTime("03", "27")
+        compose.onNodeWithText("PM", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("alarm-time-ok").performClick()
+        assertEquals(listOf(LocalTime.of(15, 27)), times)
+    }
+
+    @Test
+    fun anAfternoonTimeTyped_onA24HourPhone_isThatTime() {
+        hourFormat("24")
+        open(LocalTime.of(6, 45))
+        typeTime("15", "08")
+        compose.onNodeWithTag("alarm-time-ok").performClick()
+        assertEquals(listOf(LocalTime.of(15, 8)), times)
+    }
+
+    // Review 10c: what was picked survives the screen's state being saved and restored.
+    @Test
+    fun aChangedTime_survivesSaveAndRestore() {
+        hourFormat("24")
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent {
+            AlarmTimeDialog(LocalTime.of(6, 45), is24Hour = true, keyboard = true, onKeyboard = {}, onConfirm = { times += it }, onDismiss = {})
+        }
+        compose.waitForIdle()
+        type("for hour", "15")
+        type("for minutes", "08")
+
+        restoring.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("alarm-time-ok").performClick()
+        assertEquals(listOf(LocalTime.of(15, 8)), times)
+    }
+
+    @Test
+    fun keyboardMode_survivesSaveAndRestore() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent { pick = rememberTimePicker() }
+        compose.waitForIdle()
+        compose.runOnUiThread { pick!!(LocalTime.of(6, 45)) {} }
+        compose.waitForIdle()
+        compose.onNodeWithTag("alarm-time-mode").performClick()
+        compose.onNodeWithTag("alarm-time-cancel").performClick()
+        compose.waitForIdle()
+
+        restoring.emulateSavedInstanceStateRestore()
+        compose.runOnUiThread { pick!!(LocalTime.of(7, 0)) {} }
+        compose.waitForIdle()
         assertTrue(typing())
     }
 }

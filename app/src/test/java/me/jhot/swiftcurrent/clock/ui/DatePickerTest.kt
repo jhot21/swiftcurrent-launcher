@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -133,5 +134,33 @@ class DatePickerTest {
             ok()
         }
         assertEquals(1, ranges.size)
+    }
+
+    // Review 10c: a day picked, or a range, survives the screen's state being saved and restored.
+    @Test
+    fun aPickedDay_survivesSaveAndRestore() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent { AlarmDateDialog(null, today, DayOfWeek.MONDAY, onConfirm = { dates += it }, onDismiss = {}) }
+        compose.waitForIdle()
+        day(today.plusDays(8)).performClick()
+
+        restoring.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("alarm-date-ok").performClick()
+        assertEquals(listOf(today.plusDays(8)), dates)
+        // The week start is kept with it.
+        assertTrue(left("Monday") < left("Sunday"))
+    }
+
+    @Test
+    fun aPickedRange_survivesSaveAndRestore() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent { AlarmRangeDialog(null, today, DayOfWeek.SUNDAY, onConfirm = { ranges += it }, onDismiss = {}) }
+        compose.waitForIdle()
+        day(today.plusDays(2)).performClick()
+        day(today.plusDays(4)).performClick()
+
+        restoring.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("alarm-range-ok").performClick()
+        assertEquals(listOf<ClosedRange<LocalDate>>(today.plusDays(2)..today.plusDays(4)), ranges)
     }
 }

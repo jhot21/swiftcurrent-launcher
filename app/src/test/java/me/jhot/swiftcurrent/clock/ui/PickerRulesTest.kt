@@ -9,23 +9,42 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.WeekFields
 import java.util.Locale
+import java.util.TimeZone
 
 class PickerRulesTest {
     private val today = LocalDate.of(2026, 12, 7)
 
-    @Test
-    fun dates_goToUtcMidnightsAndBack() {
-        assertEquals(1796601600000L, utcMillis(today))
-        assertEquals(today, utcDate(utcMillis(today)))
-        // The pickers hand back any instant of the day, not only its midnight.
-        assertEquals(today, utcDate(utcMillis(today) + 23 * 3_600_000L))
+    // Review 10c: the pickers' days are UTC; the phone's own zone must not move them. Run far west and far east of UTC.
+    private fun inEveryZone(check: () -> Unit) {
+        val saved = TimeZone.getDefault()
+        try {
+            for (zone in listOf("GMT-08:00", "GMT+13:00", "UTC")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                check()
+            }
+        } finally {
+            TimeZone.setDefault(saved)
+        }
     }
 
     @Test
-    fun fromDay_refusesEveryDayBeforeIt() {
+    fun dates_goToUtcMidnightsAndBack() = inEveryZone {
+        assertEquals(1796601600000L, utcMillis(today))
+        assertEquals(today, utcDate(utcMillis(today)))
+        // The pickers hand back any instant of the day, not only its midnight; 23:59 UTC is still that day.
+        assertEquals(today, utcDate(utcMillis(today) + 23 * 3_600_000L))
+        assertEquals(today, utcDate(utcMillis(today) + (23 * 60 + 59) * 60_000L))
+        assertEquals(today.minusDays(1), utcDate(utcMillis(today) - 60_000L))
+    }
+
+    @Test
+    fun fromDay_refusesEveryDayBeforeIt() = inEveryZone {
         val dates = fromDay(today)
         assertFalse(dates.isSelectableDate(utcMillis(today.minusDays(1))))
+        // 23:59 UTC the day before is still the day before.
+        assertFalse(dates.isSelectableDate(utcMillis(today) - 60_000L))
         assertTrue(dates.isSelectableDate(utcMillis(today)))
+        assertTrue(dates.isSelectableDate(utcMillis(today) + (23 * 60 + 59) * 60_000L))
         assertTrue(dates.isSelectableDate(utcMillis(today.plusYears(1))))
         assertFalse(dates.isSelectableYear(2025))
         assertTrue(dates.isSelectableYear(2026))
