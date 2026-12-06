@@ -126,4 +126,35 @@ class AlarmPermissionShellTest {
         compose.waitForIdle()
         assertEquals(listOf(p), shadowOf(compose.activity).lastRequestedPermission.requestedPermissions.toList())
     }
+
+    /**
+     * A "don't ask again" answered after a rotation: the recreated activity still knows which permission was in flight
+     * and that the system offered a rationale before it, so the refusal is recorded for good.
+     */
+    @Test
+    fun refusalForGood_answeredAfterRecreation_isRecorded() {
+        val deps = deps(alarmOn = false)
+        deps.fakeAlarmSystem.state = HealthState(notificationsAllowed = false)
+        // Both through the activity's own setContent, so the saved state finds the same places in the recreated one.
+        val show = { a: ComponentActivity -> a.setContent { LauncherShell(deps, state = state, model = model) } }
+        compose.activityRule.scenario.onActivity { show(it) }
+        compose.waitUntil(5_000) { exists("clock") }
+        compose.runOnUiThread { state.openAlarms() }
+        compose.waitUntil(5_000) { exists("health-fix-NOTIFICATIONS") }
+        shadowOf(compose.activity.packageManager).setShouldShowRequestPermissionRationale(p, true)
+        compose.onNodeWithTag("health-fix-NOTIFICATIONS", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        val asked = shadowOf(compose.activity).lastRequestedPermission
+
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { show(it) }
+        compose.waitUntil(5_000) { exists("health-fix-NOTIFICATIONS") }
+        compose.activityRule.scenario.onActivity { a ->
+            shadowOf(a.packageManager).setShouldShowRequestPermissionRationale(p, false)
+            @Suppress("DEPRECATION")
+            a.onRequestPermissionsResult(asked.requestCode, arrayOf(p), intArrayOf(PackageManager.PERMISSION_DENIED))
+        }
+        compose.waitForIdle()
+        assertTrue(deps.fakeAlarmSystem.notificationsBlocked)
+    }
 }

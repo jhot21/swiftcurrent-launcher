@@ -7,8 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /** Asks the system for one runtime permission; the answer comes back through the callback given when it was made. */
@@ -26,15 +29,16 @@ typealias PermissionRequesterFactory = @Composable (onResult: (String, Boolean) 
 fun rememberActivityPermissionRequester(onResult: (String, Boolean) -> Unit): PermissionRequester {
     val context = LocalContext.current
     val latest by rememberUpdatedState(onResult)
-    // The contract carries no permission name back, so the one in flight is remembered here.
-    val pending = remember { arrayOfNulls<String>(1) }
+    // The contract carries no permission name back, so the one in flight is kept here, saved with the activity: the
+    // answer to a request made before a rotation arrives in the recreated one.
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        pending[0]?.let { latest(it, granted) }
+        pending?.let { latest(it, granted) }
     }
     return remember(launcher, context) {
         object : PermissionRequester {
             override fun request(permission: String) {
-                pending[0] = permission
+                pending = permission
                 launcher.launch(permission)
             }
 

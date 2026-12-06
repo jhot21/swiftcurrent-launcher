@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.jhot.swiftcurrent.clock.AlarmSystem
@@ -30,16 +32,17 @@ class NotificationAsk(
     private val granted: () -> Boolean,
     private val requester: PermissionRequester,
     private val system: AlarmSystem,
+    /** The request in flight; kept by the caller across activity recreation. */
+    private val inFlight: InFlight = InFlight(),
     private val openSettings: (Intent) -> Unit,
 ) {
+    /** Whether the system offered a rationale before the request in flight, and whether a tap asked. */
+    class InFlight(var rationaleBefore: Boolean = false, var fromTap: Boolean = false)
+
     private val _answers = MutableStateFlow(0)
 
     /** Counts the answers, so what shows the permission's state can read it again. */
     val answers: StateFlow<Int> = _answers
-
-    // The request in flight: whether the system offered a rationale before it, and whether a tap asked.
-    private var rationaleBefore = false
-    private var fromTap = false
 
     /** True once the owner chose "don't ask again" and the permission is still missing. */
     fun deniedForGood(): Boolean = !granted() && system.notificationsBlocked
@@ -65,12 +68,12 @@ class NotificationAsk(
             system.notificationsBlocked = false
         } else {
             val rationaleAfter = requester.shouldShowRationale(PERMISSION)
-            if (rationaleBefore && !rationaleAfter) system.notificationsBlocked = true
+            if (inFlight.rationaleBefore && !rationaleAfter) system.notificationsBlocked = true
             // An explicit refusal (a rationale on either side) is respected; only a denial the dialog never offered
             // a choice for sends a tap on to settings.
-            if (fromTap && !rationaleBefore && !rationaleAfter) openNotificationSettings()
+            if (inFlight.fromTap && !inFlight.rationaleBefore && !rationaleAfter) openNotificationSettings()
         }
-        fromTap = false
+        inFlight.fromTap = false
         _answers.value++
     }
 
@@ -81,8 +84,8 @@ class NotificationAsk(
     }
 
     private fun request(tap: Boolean) {
-        rationaleBefore = requester.shouldShowRationale(PERMISSION)
-        fromTap = tap
+        inFlight.rationaleBefore = requester.shouldShowRationale(PERMISSION)
+        inFlight.fromTap = tap
         requester.request(PERMISSION)
     }
 
@@ -104,9 +107,12 @@ internal fun rememberNotificationAsk(
     val open by rememberUpdatedState(openSettings)
     // The answer reaches the ask made from this requester, which exists only once the requester does.
     val made = remember { arrayOfNulls<NotificationAsk>(1) }
+    val inFlight = rememberSaveable(
+        saver = listSaver<NotificationAsk.InFlight, Boolean>({ listOf(it.rationaleBefore, it.fromTap) }) { NotificationAsk.InFlight(it[0], it[1]) },
+    ) { NotificationAsk.InFlight() }
     val requester = permissions { permission, granted -> if (permission == NotificationAsk.PERMISSION) made[0]?.answered(granted) }
     return remember(system, requester) {
-        system?.let { NotificationAsk({ deps.permissionGranted(NotificationAsk.PERMISSION) }, requester, it) { intent -> open(intent) } }
+        system?.let { NotificationAsk({ deps.permissionGranted(NotificationAsk.PERMISSION) }, requester, it, inFlight) { intent -> open(intent) } }
             .also { made[0] = it }
     }
 }
