@@ -252,15 +252,28 @@ class ManifestTest {
         assertEquals("", activity.attr("directBootAware"))
         val aliases = elements("activity-alias").filter { it.attr("targetActivity") == ".clock.api.ApiActivity" }
         assertTrue(aliases.isNotEmpty())
-        for (alias in aliases) assertEquals(setAlarmPermission, alias.attr("permission"))
+        // Each alias is either the guarded one or the open one that handles nothing but SHOW_ALARMS.
+        for (alias in aliases) {
+            if (alias.attr("permission").isEmpty()) {
+                assertEquals(alias.attr("name"), ".AlarmListApi", alias.attr("name"))
+                assertEquals(setOf("android.intent.action.SHOW_ALARMS"), alias.actions())
+            } else {
+                assertEquals(setAlarmPermission, alias.attr("permission"))
+            }
+        }
     }
 
-    // Opening the alarm list changes nothing, so any app may: never behind the permission. Until Swiftcurrent has
-    // its own list it handles none, and the time on Home and other apps keep opening Clock's.
+    // Opening the alarm list changes nothing, so any app may: never behind the permission. Swiftcurrent's own list
+    // answers it.
     @Test
     fun show_alarms_is_never_behind_the_permission() {
         val handlers = components.filter { "android.intent.action.SHOW_ALARMS" in it.actions() }
-        for (handler in handlers) assertEquals(handler.attr("name"), "", handler.attr("permission"))
+        assertEquals(1, handlers.size)
+        for (handler in handlers) {
+            assertEquals(handler.attr("name"), "", handler.attr("permission"))
+            assertEquals("true", handler.attr("exported"))
+            assertTrue("android.intent.category.DEFAULT" in handler.categories())
+        }
     }
 
     // Home still opens Clock's alarm list, which Clock guards with it.

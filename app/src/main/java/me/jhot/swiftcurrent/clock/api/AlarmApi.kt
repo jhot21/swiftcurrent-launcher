@@ -37,6 +37,9 @@ sealed interface ApiResult {
     /** [ringsAt] null if the alarm never rings (it should not happen for a new one). */
     data class Set(val alarm: Alarm, val ringsAt: Instant?) : ApiResult
 
+    /** A create without skip UI: nothing is saved; the editor opens with [alarm] for the owner to save or not. */
+    data class Confirm(val alarm: Alarm) : ApiResult
+
     data object Shown : ApiResult
     data class Dismissed(val count: Int) : ApiResult
     data class Snoozed(val count: Int) : ApiResult
@@ -51,8 +54,8 @@ sealed interface ApiResult {
  * The launcher's side of the AlarmClock intents: it writes the alarm store and asks the alarm process to act, as
  * [me.jhot.swiftcurrent.clock.events.EventAlarms] does.
  *
- * Until the alarm list and editor exist (Task 10): a create is always saved, with or without skip UI, and [ApiResult.Set]
- * is only toasted; show does nothing; a dismiss matching several alarms does nothing and is logged.
+ * A create without skip UI saves nothing: [ApiResult.Confirm] has the caller open the editor with it. Show changes
+ * nothing; the caller opens the list. A dismiss matching several alarms does nothing and is logged.
  */
 class AlarmApi(
     private val store: AlarmStore,
@@ -79,6 +82,9 @@ class AlarmApi(
         val now = now()
         val zone = zone()
         val all = store.readAll()
+        if (!request.skipUi) {
+            return if (all.size >= MAX_ALARMS) ApiResult.Refused("too many alarms") else ApiResult.Confirm(alarm)
+        }
         // Clock's way too: the same time, days and label again turns that alarm back on rather than adding a copy.
         val match = all.firstOrNull { it.first.sameSettingAs(alarm) }
         if (match == null) {

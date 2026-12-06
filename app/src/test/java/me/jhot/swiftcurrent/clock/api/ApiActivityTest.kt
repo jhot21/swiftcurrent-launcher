@@ -1,16 +1,24 @@
 package me.jhot.swiftcurrent.clock.api
 
+import android.content.ComponentName
 import android.content.Intent
 import android.provider.AlarmClock
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.FakeDependenciesApp
+import me.jhot.swiftcurrent.HomeActivity
 import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.ui.AlarmDraft
+import me.jhot.swiftcurrent.lock.Screen
+import me.jhot.swiftcurrent.shell.Overlay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
@@ -30,13 +38,14 @@ class ApiActivityTest {
         return activity
     }
 
-    // Until the editor exists, a create without skip UI is saved at once and only toasted.
+    // Skip UI: the caller wants no confirmation, so it is saved at once and only toasted.
     @Test
-    fun setAlarm_savesTheAlarm_toastsAndFinishes() {
+    fun setAlarm_skipUi_savesTheAlarm_toastsAndFinishes() {
         val intent = Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, 7)
             .putExtra(AlarmClock.EXTRA_MINUTES, 30)
             .putExtra(AlarmClock.EXTRA_MESSAGE, "Gym")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         val activity = start(intent)
         val fake = (activity.application as FakeDependenciesApp).fake
 
@@ -55,5 +64,58 @@ class ApiActivityTest {
 
         assertTrue(activity.isFinishing)
         assertEquals(0, runBlocking { fake.alarmStore.readAll() }.size)
+    }
+
+    private val app get() = ApplicationProvider.getApplicationContext<FakeDependenciesApp>()
+
+    /** The overlay the shell shows once Home is up. */
+    private fun overlayOnHome(): Overlay {
+        app.shellState.screenChanged(Screen.Home)
+        return app.shellState.overlay.value
+    }
+
+    @Test
+    fun showAlarms_opensTheOverlay() {
+        val activity = start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+
+        assertTrue(activity.isFinishing)
+        assertEquals(HomeActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        assertEquals(Overlay.Alarms(), overlayOnHome())
+    }
+
+    @Test
+    fun createWithoutSkipUi_savesNothingUntilSave() {
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, 7)
+            .putExtra(AlarmClock.EXTRA_MINUTES, 30)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Gym")
+        val activity = start(intent)
+        val fake = app.fake
+
+        assertTrue(activity.isFinishing)
+        assertEquals(0, runBlocking { fake.alarmStore.readAll() }.size)
+        assertEquals(0, fake.alarmReconciles.get())
+        assertNull(ShadowToast.getTextOfLatestToast())
+        assertEquals(HomeActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        val draft = (overlayOnHome() as Overlay.Alarms).draft!!
+        assertEquals(AlarmDraft(time = LocalTime.of(7, 30), label = "Gym"), draft)
+
+        // The owner's Save is what writes it.
+        runBlocking { fake.alarms.save(draft) }
+        assertEquals("Gym", runBlocking { fake.alarmStore.readAll() }.single().first.label)
+    }
+
+    // SHOW_ALARMS is open to any app; that way in must not lead to the alarm-changing intents, which need SET_ALARM.
+    @Test
+    fun openAlias_refusesAlarmChanges() {
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            .setComponent(ComponentName(app.packageName, "me.jhot.swiftcurrent.AlarmListApi"))
+            .putExtra(AlarmClock.EXTRA_HOUR, 7)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        val activity = start(intent)
+
+        assertTrue(activity.isFinishing)
+        assertEquals(0, runBlocking { app.fake.alarmStore.readAll() }.size)
+        assertNull(shadowOf(activity).nextStartedActivity)
     }
 }

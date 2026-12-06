@@ -2,26 +2,38 @@ package me.jhot.swiftcurrent.clock.api
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.util.Log
 import android.widget.Toast
+import me.jhot.swiftcurrent.HomeActivity
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.SwiftcurrentApp
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.clock.ring.RingingService
+import me.jhot.swiftcurrent.clock.ui.AlarmDraft
+import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import java.time.Instant
 
 private const val TAG = "ApiActivity"
 
+/** The manifest's alias for `SHOW_ALARMS`, which needs no permission. */
+private const val OPEN_ALIAS = "me.jhot.swiftcurrent.AlarmListApi"
+
 /**
- * Where Android's AlarmClock intents from other apps (Tasker, assistants) arrive, through an alias that requires
- * `com.android.alarm.permission.SET_ALARM`. Shows nothing: it hands the request to [AlarmApi] and finishes once it
- * is done, so the ringing service can still be started while this activity is in the foreground.
+ * Where Android's AlarmClock intents from other apps (Tasker, assistants) arrive: the alarm-changing ones through an
+ * alias that requires `com.android.alarm.permission.SET_ALARM`, `SHOW_ALARMS` through an open one, which is refused
+ * anything else. Shows nothing itself: it hands the request to [AlarmApi] and finishes once it is done, so the
+ * ringing service can still be started while this activity is in the foreground.
  *
- * In the launcher process, which is not direct-boot aware: before the first unlock these intents reach nothing
- * here. Until the alarm list and editor exist, a create is saved and toasted, whatever its skip UI.
+ * Show, and a create without skip UI, open the launcher with the alarm list over Home, the latter with the editor
+ * filled in and nothing saved. The draft goes through the app's shell state in this process
+ * ([me.jhot.swiftcurrent.shell.ShellState.requestAlarms]), never as extras to Home, which is exported and would have
+ * to trust them. A create with skip UI is saved and toasted.
+ *
+ * In the launcher process, which is not direct-boot aware: before the first unlock these intents reach nothing here.
  */
 class ApiActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,14 +50,30 @@ class ApiActivity : Activity() {
             finish()
             return
         }
-        val request = AlarmIntents.parse(intent, Instant.ofEpochMilli(deps.nowMs()), deps.zone())
+        val now = Instant.ofEpochMilli(deps.nowMs())
+        val parsed = AlarmIntents.parse(intent, now, deps.zone())
+        // The open alias is only for showing the list; an explicit intent to it must not change alarms.
+        val request = if (componentName.className == OPEN_ALIAS && parsed != ApiRequest.Show) {
+            ApiRequest.Invalid("only SHOW_ALARMS without the SET_ALARM permission")
+        } else {
+            parsed
+        }
         if (request is ApiRequest.Invalid) Log.w(TAG, "refused ${intent.action}: ${request.reason}")
         app.handleAlarmRequest(api, request) { result ->
             runOnUiThread {
-                toast(applicationContext, result)
+                when (result) {
+                    ApiResult.Shown -> openAlarms(app, null)
+                    is ApiResult.Confirm -> openAlarms(app, AlarmsPresenter.draftOf(result.alarm, now, deps.zone()))
+                    else -> toast(applicationContext, result)
+                }
                 finish()
             }
         }
+    }
+
+    private fun openAlarms(app: SwiftcurrentApp, draft: AlarmDraft?) {
+        app.shellState.requestAlarms(app.session, draft)
+        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun toast(context: Context, result: ApiResult?) {

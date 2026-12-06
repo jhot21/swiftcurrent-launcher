@@ -72,12 +72,19 @@ class AlarmApiTest {
         assertEquals(ApiResult.Set(saved, Instant.parse("2026-12-08T14:30:00Z")), result)
     }
 
-    // Until the editor exists (Task 10) a create that wants the owner's confirmation is saved too, and only toasted.
+    // The caller asked for the owner to confirm: the editor opens with the alarm, and nothing is saved until Save.
     @Test
-    fun create_withoutSkipUi_isSavedAsWell() = runTest {
-        val result = api.handle(ApiRequest.Create(once(7), skipUi = false))
-        assertTrue(result is ApiResult.Set)
-        assertEquals(1, store.readAll().size)
+    fun create_withoutSkipUi_savesNothing_andAsksTheOwner() = runTest {
+        val alarm = once(7, label = "Gym")
+        assertEquals(ApiResult.Confirm(alarm), api.handle(ApiRequest.Create(alarm, skipUi = false)))
+        assertEquals(0, store.readAll().size)
+        assertEquals(0, reconciles)
+    }
+
+    @Test
+    fun create_withoutSkipUi_beyondTheCap_isRefused() = runTest {
+        repeat(MAX_ALARMS) { store.save(once(7, label = "a$it")) }
+        assertTrue(api.handle(ApiRequest.Create(once(7), skipUi = false)) is ApiResult.Refused)
     }
 
     // A Tasker task run every evening must not pile up copies of the same alarm.

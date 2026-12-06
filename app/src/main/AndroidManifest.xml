@@ -191,9 +191,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- The only way in from other apps, and only with the permission Clock asks for too. SHOW_ALARMS opens a
-             list and changes nothing, so it will be open, on another component, once Swiftcurrent has its own list;
-             until then Clock's list answers it. -->
+        <!-- The way in from other apps for changing alarms, only with the permission Clock asks for too. -->
         <activity-alias
             android:name=".AlarmClockApi"
             android:exported="true"
@@ -203,6 +201,18 @@
                 <action android:name="android.intent.action.SET_ALARM" />
                 <action android:name="android.intent.action.DISMISS_ALARM" />
                 <action android:name="android.intent.action.SNOOZE_ALARM" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- SHOW_ALARMS opens Swiftcurrent's alarm list and changes nothing, so any app may ask. The activity refuses
+             every other action that arrives through this alias. -->
+        <activity-alias
+            android:name=".AlarmListApi"
+            android:exported="true"
+            android:targetActivity=".clock.api.ApiActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SHOW_ALARMS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
