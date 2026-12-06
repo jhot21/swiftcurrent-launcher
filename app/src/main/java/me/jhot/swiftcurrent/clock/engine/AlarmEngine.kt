@@ -37,7 +37,7 @@ private val LOCK_WAITS_MS = List(30) { minOf(50L * (it + 1), 500L) }
 class AlarmEngine(
     private val store: AlarmStore,
     private val scheduler: Scheduler,
-    private val ringer: (Effect) -> Unit,
+    private val ringer: suspend (Effect) -> Unit,
     private val now: () -> Instant,
     private val zone: () -> ZoneId,
 ) {
@@ -71,7 +71,7 @@ class AlarmEngine(
             emptySet()
         }
         for (gone in known + armed.keys - ids.toSet()) {
-            disarm(gone)
+            gone(gone)
             armed.remove(gone)
         }
     }
@@ -84,7 +84,7 @@ class AlarmEngine(
     private suspend fun step(id: Long, event: Event) {
         repeat(MAX_RACES) {
             val (alarm, occ) = retrying { store.readAll() }.firstOrNull { it.first.id == id } ?: run {
-                disarm(id)
+                gone(id)
                 return
             }
             // An event's own intent is used up even when the event changes nothing.
@@ -92,7 +92,8 @@ class AlarmEngine(
             // A save left the occurrence a revision behind: the event cannot match it, so bring it up to date.
             val current = if (occ != null && occ.revision != alarm.revision) Event.Recompute else event
             val settings = retrying { store.settings.first() }
-            val out = Lifecycle.step(alarm, occ, current, now(), zone(), settings)
+            val now = now()
+            val out = Lifecycle.step(alarm, occ, current, now, zone(), settings)
             val planned = out.occurrence?.takeIf { out.alarm != null }
             val wanted = if (planned == null) emptySet() else plan(out.alarm!!, planned)
             val stale = armed[id].let { it == null || (it - wanted).isNotEmpty() }
@@ -102,10 +103,28 @@ class AlarmEngine(
             if (!retrying { store.apply(id, alarm.revision to occ, written) }) return@repeat
             if (stale) prune(id, wanted)
             if (!ringSet) Log.w(TAG, "alarm $id could not be scheduled")
-            deliver(out.effects)
+            deliver(out.effects + upcoming(occ, planned, now))
             return
         }
         error("alarm $id kept changing during $event")
+    }
+
+    /**
+     * An occurrence made already inside the notice window gets no notice request (one already due would fire at once,
+     * and its re-arm again), so the step that makes its token shows the notice. Only that step: a later recompute of
+     * the same token must not bring back a notice the user swiped away.
+     */
+    private fun upcoming(before: Occurrence?, after: Occurrence?, now: Instant): List<Effect> {
+        if (after == null || after.token == before?.token) return emptyList()
+        if (after.phase != Phase.WAITING && after.phase != Phase.NOT_SCHEDULED) return emptyList()
+        val inWindow = after.ringsAt.minus(NOTICE_BEFORE) <= now && now < after.ringsAt
+        return if (inWindow) listOf(Effect.Upcoming(after.token)) else emptyList()
+    }
+
+    /** The alarm was deleted: anything set for it goes, and a ring or notice of it ends. */
+    private suspend fun gone(id: Long) {
+        disarm(id)
+        deliver(listOf(Effect.StopRinging(id), Effect.ClearNotices(id)))
     }
 
     private fun decide(occ: Occurrence, ringSet: Boolean) = when (occ.phase) {
@@ -126,6 +145,7 @@ class AlarmEngine(
                     is Request.Ring -> scheduler.ring(request.token, request.at)
                     is Request.Notice -> scheduler.notice(request.token, request.at)
                     is Request.Check -> scheduler.check(request.token, request.kind, request.at)
+                    is Request.Backstop -> scheduler.backstop(request.token, request.at)
                 }
             } catch (e: RuntimeException) {
                 Log.e(TAG, "request failed: $request", e)
@@ -156,8 +176,8 @@ class AlarmEngine(
         val token = occ.token
         val now = now()
         return when (occ.phase) {
-            // The ringing service owns the ring from here, its silence timer included.
-            Phase.RINGING -> emptySet()
+            // The ringing service owns the ring from here, its silence timer included; the backstop covers its death.
+            Phase.RINGING -> setOfNotNull(occ.deadline?.let { Request.Backstop(token, it) })
             Phase.SNOOZED -> setOf(Request.Ring(token, occ.ringsAt))
             Phase.WAITING, Phase.NOT_SCHEDULED -> buildSet {
                 add(Request.Ring(token, occ.ringsAt))
@@ -174,7 +194,9 @@ class AlarmEngine(
 
     private fun consume(id: Long, event: Event) {
         val used: (Request) -> Boolean = when (event) {
-            is Event.Fired -> { request -> request is Request.Ring && request.token == event.token }
+            is Event.Fired -> { request ->
+                (request is Request.Ring || request is Request.Backstop) && request.token == event.token
+            }
             is Event.Notice -> { request -> request is Request.Notice && request.token == event.token }
             else -> return
         }
@@ -186,10 +208,12 @@ class AlarmEngine(
         prune(id, emptySet())
     }
 
-    private fun deliver(effects: List<Effect>) {
+    private suspend fun deliver(effects: List<Effect>) {
         for (effect in effects) {
             try {
                 ringer(effect)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "effect $effect failed", e)
             }

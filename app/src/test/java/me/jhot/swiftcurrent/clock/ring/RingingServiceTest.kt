@@ -1,0 +1,498 @@
+package me.jhot.swiftcurrent.clock.ring
+
+import android.Manifest
+import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.Effect
+import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.Outcome
+import me.jhot.swiftcurrent.clock.Phase
+import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.Token
+import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
+import me.jhot.swiftcurrent.clock.engine.ClockGraph
+import me.jhot.swiftcurrent.clock.engine.FakeScheduler
+import me.jhot.swiftcurrent.clock.engine.FireReceiver
+import me.jhot.swiftcurrent.clock.engine.Request
+import me.jhot.swiftcurrent.clock.store.AlarmStore
+import me.jhot.swiftcurrent.clock.store.ClockDatabase
+import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Plays nothing; records what it was asked, into [log] too so the order against store writes can be checked. */
+private class FakeKlaxon(private val log: MutableList<String>) : Klaxon {
+    var starts = 0
+    var playing = false
+    var sounds: List<Uri>? = null
+    var vibrate: Boolean? = null
+
+    override fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration) {
+        starts++
+        playing = true
+        this.sounds = sounds
+        this.vibrate = vibrate
+        log += "play"
+    }
+
+    override fun stop() {
+        if (playing) log += "stop"
+        playing = false
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class RingingServiceTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val dispatcher = StandardTestDispatcher()
+    private val zone = ZoneId.of("America/Denver")
+    private val bundled = Uri.parse("android.resource://me.jhot.swiftcurrent/raw/alarm_fallback")
+
+    // Tuesday 07:30 in Denver, and the 07:31 after it.
+    private val tuesday = Instant.parse("2026-12-08T14:30:00Z")
+    private val wednesday = Instant.parse("2026-12-09T14:30:00Z")
+
+    // The test clock runs with virtual time, so the silence timer and the clock agree.
+    @Volatile private var base = Instant.parse("2026-12-07T17:00:00Z")
+    private fun now(): Instant = base.plusMillis(dispatcher.scheduler.currentTime)
+    private fun jumpTo(at: Instant) {
+        base = at.minusMillis(dispatcher.scheduler.currentTime)
+    }
+
+    private val log = CopyOnWriteArrayList<String>()
+    private var klaxon = FakeKlaxon(log)
+    private val scheduler = FakeScheduler()
+    private lateinit var db: ClockDatabase
+    private lateinit var store: AlarmStore
+    private lateinit var graph: ClockGraph
+
+    private val notifications get() = context.getSystemService(NotificationManager::class.java)
+
+    @Before
+    fun open() {
+        db = Room.inMemoryDatabaseBuilder(context, ClockDatabase::class.java)
+            .setQueryCoroutineContext(dispatcher)
+            // Room runs on the test dispatcher, which is the test thread: the whole ring is in virtual time.
+            .allowMainThreadQueries()
+            .build()
+        store = RoomAlarmStore(db)
+        graph = newGraph()
+    }
+
+    @After
+    fun close() {
+        ClockGraph.install(null)
+        db.close()
+    }
+
+    /** A new graph is what a new alarm process starts with: same store, nothing in memory. */
+    private fun newGraph(store: AlarmStore = this.store): ClockGraph {
+        klaxon = FakeKlaxon(log)
+        graph = ClockGraph(
+            context,
+            store,
+            scheduler,
+            now = ::now,
+            zone = { zone },
+            klaxon = klaxon,
+            sounds = SoundSource(bundled) { true },
+            defaultSound = { null },
+            unlocked = { true },
+            dispatcher = dispatcher,
+        )
+        ClockGraph.install(graph)
+        return graph
+    }
+
+    private val weekdays = Rule.Weekly(LocalTime.of(7, 30), DayOfWeek.entries.take(5).toSet())
+
+    private suspend fun TestScope.save(rule: Rule = weekdays, label: String = "Up"): Long {
+        val id = store.save(Alarm(0, rule, label, enabled = true))
+        graph.engine.handle(id, me.jhot.swiftcurrent.clock.Event.Recompute)
+        runCurrent()
+        return id
+    }
+
+    private suspend fun occurrence(id: Long): Occurrence? = store.readAll().singleOrNull { it.first.id == id }?.second
+
+    private fun ringIntent(token: Token) = RingingService.intent(context, RingingService.ACTION_RING, token)
+
+    private fun TestScope.startService(intent: Intent?): ServiceController<RingingService> {
+        val controller = Robolectric.buildService(RingingService::class.java, intent).create()
+        controller.get().onStartCommand(intent, 0, 1)
+        runCurrent()
+        return controller
+    }
+
+    private fun TestScope.command(controller: ServiceController<RingingService>, intent: Intent, startId: Int) {
+        controller.get().onStartCommand(intent, 0, startId)
+        runCurrent()
+    }
+
+    private fun stoppedBySelf(controller: ServiceController<RingingService>) = shadowOf(controller.get()).isStoppedBySelf
+
+    private fun missed(alarmId: Long): Notification? =
+        shadowOf(notifications).getNotification(RingNotifications.tag(alarmId), RingNotifications.MISSED_ID)
+
+    private fun status(alarmId: Long): Notification? =
+        shadowOf(notifications).getNotification(RingNotifications.tag(alarmId), RingNotifications.STATUS_ID)
+
+    private fun Notification.actionTitles() = actions.orEmpty().map { it.title.toString() }
+
+    @Test
+    fun fireIntent_throughServiceAndStore_persistsRingingThenPlays() = runTest(dispatcher) {
+        val watched = object : AlarmStore by store {
+            override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean =
+                store.apply(id, expected, outcome).also {
+                    if (it && outcome.occurrence?.phase == Phase.RINGING) log += "ringing written"
+                }
+        }
+        newGraph(watched)
+        val id = save()
+        val token = Token(id, 0, tuesday)
+        jumpTo(tuesday)
+
+        // What AlarmManager delivers: the receiver only starts the service, which is the one caller of Fired.
+        FireReceiver().onReceive(context, Intent(context, FireReceiver::class.java).setData(AndroidScheduler.uri(token, "ring")))
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RingingService::class.java.name, started.component!!.className)
+        assertEquals(RingingService.ACTION_RING, started.action)
+        assertEquals(token, AndroidScheduler.token(started.data))
+
+        val controller = startService(started)
+
+        assertEquals(listOf("ringing written", "play"), log.toList())
+        assertEquals(Phase.RINGING, occurrence(id)!!.phase)
+        assertEquals(token, graph.ringer.current.value?.token)
+        assertEquals(listOf(bundled), klaxon.sounds)
+        assertEquals(true, klaxon.vibrate)
+        val shadow = shadowOf(controller.get())
+        assertFalse(shadow.isForegroundStopped)
+        assertEquals(RingNotifications.RINGING_ID, shadow.lastForegroundNotificationId)
+        val ringing = shadow.lastForegroundNotification
+        assertEquals(Notification.CATEGORY_ALARM, ringing.category)
+        assertNotNull(ringing.fullScreenIntent)
+        assertEquals(listOf("Snooze", "Stop"), ringing.actionTitles())
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED, controller.get().foregroundServiceType)
+        // The silence deadline is backed by a wake-up of its own while ringing.
+        assertEquals(setOf(Request.Backstop(token, tuesday.plus(Duration.ofMinutes(5)))), scheduler.live[id])
+    }
+
+    @Test
+    fun soundPlays_withoutNotificationPermission() = runTest(dispatcher) {
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(notifications).setNotificationsEnabled(false)
+        val id = save()
+        jumpTo(tuesday)
+
+        startService(ringIntent(Token(id, 0, tuesday)))
+
+        assertTrue(klaxon.playing)
+        assertEquals(Phase.RINGING, occurrence(id)!!.phase)
+    }
+
+    @Test
+    fun secondAlarm_takesOver_firstReportedMissed() = runTest(dispatcher) {
+        val first = save(label = "First")
+        val sameMinute = save(label = "Same minute")
+        val nextMinute = save(weekdays.copy(time = LocalTime.of(7, 31)), label = "Next minute")
+        jumpTo(tuesday)
+        val controller = startService(ringIntent(Token(first, 0, tuesday)))
+        assertEquals(first, graph.ringer.current.value?.token?.alarmId)
+
+        command(controller, ringIntent(Token(sameMinute, 0, tuesday)), 2)
+
+        assertEquals(sameMinute, graph.ringer.current.value?.token?.alarmId)
+        assertTrue(klaxon.playing)
+        assertNotNull(missed(first))
+        assertEquals(Occurrence(first, 0, wednesday, Phase.WAITING, wednesday, lastDone = tuesday), occurrence(first))
+        assertEquals(Phase.RINGING, occurrence(sameMinute)!!.phase)
+
+        val later = tuesday.plus(Duration.ofMinutes(1))
+        jumpTo(later)
+        command(controller, ringIntent(Token(nextMinute, 0, later)), 3)
+
+        assertEquals(nextMinute, graph.ringer.current.value?.token?.alarmId)
+        assertNotNull(missed(sameMinute))
+        assertEquals(Phase.WAITING, occurrence(sameMinute)!!.phase)
+        assertEquals(Phase.RINGING, occurrence(nextMinute)!!.phase)
+        assertFalse(stoppedBySelf(controller))
+    }
+
+    // The same ring again (the backstop, a repeated intent, a recompute, an edit that keeps the time) carries on.
+    @Test
+    fun sameRingAgain_orAnEditKeepingItsTime_continuesWithoutRestarting() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        val controller = startService(ringIntent(token))
+
+        command(controller, ringIntent(token), 2)
+        graph.engine.recomputeAll()
+        runCurrent()
+        store.save(store.alarm(id)!!.copy(label = "Edited"))
+        graph.engine.recomputeAll()
+        runCurrent()
+
+        assertEquals(1, klaxon.starts)
+        assertTrue(klaxon.playing)
+        assertEquals(Token(id, 1, tuesday), graph.ringer.current.value?.token)
+        assertEquals("Edited", graph.ringer.current.value?.label)
+        assertNull(missed(id))
+        // The notification's buttons now carry the new revision, so they still work.
+        val snooze = shadowOf(controller.get()).lastForegroundNotification.actions.first { it.title == "Snooze" }
+        assertEquals(Token(id, 1, tuesday), AndroidScheduler.token(shadowOf(snooze.actionIntent).savedIntent.data))
+    }
+
+    @Test
+    fun restartWithNullIntent_resumesBeforeDeadline_elseMissed() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        startService(ringIntent(Token(id, 0, tuesday)))
+        assertTrue(klaxon.playing)
+
+        // The process dies; the system restarts the sticky service with no intent.
+        newGraph()
+        jumpTo(tuesday.plus(Duration.ofMinutes(4)))
+        startService(null)
+        assertTrue(klaxon.playing)
+        assertEquals(Token(id, 0, tuesday), graph.ringer.current.value?.token)
+        assertNull(missed(id))
+
+        newGraph()
+        jumpTo(tuesday.plus(Duration.ofMinutes(5)))
+        val late = startService(null)
+        assertFalse(klaxon.playing)
+        assertNotNull(missed(id))
+        assertEquals(Occurrence(id, 0, wednesday, Phase.WAITING, wednesday, lastDone = tuesday), occurrence(id))
+        assertTrue(stoppedBySelf(late))
+    }
+
+    @Test
+    fun alarmDeletedWhileRinging_stops() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val controller = startService(ringIntent(Token(id, 0, tuesday)))
+        assertTrue(klaxon.playing)
+
+        store.delete(id)
+        // What the launcher's save or delete sends.
+        graph.engine.recomputeAll()
+        runCurrent()
+
+        assertFalse(klaxon.playing)
+        assertNull(graph.ringer.current.value)
+        assertTrue(stoppedBySelf(controller))
+        assertTrue(shadowOf(controller.get()).isForegroundStopped)
+    }
+
+    @Test
+    fun silenceTimeout_isTheServicesOwn_andReportsMissed() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val controller = startService(ringIntent(Token(id, 0, tuesday)))
+
+        advanceTimeBy(Duration.ofMinutes(5).toMillis() - 1)
+        runCurrent()
+        assertTrue(klaxon.playing)
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertFalse(klaxon.playing)
+        assertNotNull(missed(id))
+        assertEquals(Phase.WAITING, occurrence(id)!!.phase)
+        assertTrue(stoppedBySelf(controller))
+    }
+
+    @Test
+    fun snoozeAction_stopsSound_andPostsTheSnoozedNotice() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        val controller = startService(ringIntent(token))
+
+        command(controller, RingingService.intent(context, RingingService.ACTION_SNOOZE, token), 2)
+
+        assertFalse(klaxon.playing)
+        assertEquals(Phase.SNOOZED, occurrence(id)!!.phase)
+        val snoozed = status(id)!!
+        assertEquals(listOf("Stop"), snoozed.actionTitles())
+        assertTrue(snoozed.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(stoppedBySelf(controller))
+    }
+
+    @Test
+    fun stopAction_endsTheRing() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        val controller = startService(ringIntent(token))
+
+        command(controller, RingingService.intent(context, RingingService.ACTION_STOP, token), 2)
+
+        assertFalse(klaxon.playing)
+        assertNull(missed(id))
+        assertEquals(Occurrence(id, 0, wednesday, Phase.WAITING, wednesday, lastDone = tuesday), occurrence(id))
+        assertTrue(stoppedBySelf(controller))
+    }
+
+    // Never silence: a store that cannot write still rings, with the default sounds.
+    @Test
+    fun persistFails_stillRings() = runTest(dispatcher) {
+        val id = save()
+        newGraph(
+            object : AlarmStore by store {
+                override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean =
+                    throw IllegalStateException("disk full")
+            },
+        )
+        jumpTo(tuesday)
+
+        startService(ringIntent(Token(id, 0, tuesday)))
+
+        assertTrue(klaxon.playing)
+        assertEquals(listOf(bundled), klaxon.sounds)
+    }
+
+    @Test
+    fun persistSlow_ringsAfterTheFallbackDelay() = runTest(dispatcher) {
+        val id = save()
+        newGraph(
+            object : AlarmStore by store {
+                override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean =
+                    awaitCancellation()
+            },
+        )
+        jumpTo(tuesday)
+        startService(ringIntent(Token(id, 0, tuesday)))
+        assertFalse(klaxon.playing)
+
+        advanceTimeBy(RingingService.FALLBACK_AFTER.toMillis() + 1)
+        runCurrent()
+
+        assertTrue(klaxon.playing)
+    }
+
+    // A fire for an occurrence the engine no longer rings (edited, or too late) is not a ring.
+    @Test
+    fun staleFire_ringsNothing_andStops() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+
+        val controller = startService(ringIntent(Token(id, 0, tuesday.minus(Duration.ofDays(1)))))
+        advanceTimeBy(RingingService.FALLBACK_AFTER.toMillis() + 1)
+        runCurrent()
+
+        assertEquals(0, klaxon.starts)
+        assertTrue(stoppedBySelf(controller))
+    }
+
+    // An overdue alarm found by a recompute outside the service rings through the service, by its token.
+    @Test
+    fun overdueRecompute_startsTheServiceWithTheToken() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday.plus(Duration.ofMinutes(2)))
+
+        graph.engine.recomputeAll()
+        runCurrent()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RingingService.ACTION_RING, started.action)
+        assertEquals(Token(id, 0, tuesday), AndroidScheduler.token(started.data))
+        startService(started)
+        assertTrue(klaxon.playing)
+        assertEquals(1, klaxon.starts)
+    }
+
+    @Test
+    fun refusedForegroundStart_stillAlerts() {
+        val refusing = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent) = throw ForegroundServiceStartNotAllowedException("not now")
+        }
+        val token = Token(3, 0, tuesday)
+
+        assertFalse(RingingService.start(refusing, token))
+
+        val backup = shadowOf(notifications).getNotification(RingNotifications.tag(3), RingNotifications.BACKUP_ID)!!
+        assertNotNull(backup.fullScreenIntent)
+        assertTrue(backup.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(Notification.CATEGORY_ALARM, backup.category)
+    }
+
+    // After a refusal the ring is written and the backup rings; once its screen starts the service, only the service rings.
+    @Test
+    fun serviceStartedAfterARefusal_silencesTheBackup() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        // What FireReceiver does when the service is refused: the engine writes RINGING without it.
+        graph.engine.handle(id, me.jhot.swiftcurrent.clock.Event.Fired(token))
+        graph.notifications.backup(token)
+        assertEquals(Phase.RINGING, occurrence(id)!!.phase)
+
+        startService(ringIntent(token))
+
+        assertTrue(klaxon.playing)
+        assertNull(shadowOf(notifications).getNotification(RingNotifications.tag(id), RingNotifications.BACKUP_ID))
+    }
+
+    @Test
+    fun effects_becomeNotifications_andClearingKeepsMissed() = runTest(dispatcher) {
+        val id = save(label = "Gym")
+        val token = Token(id, 0, tuesday)
+
+        graph.ringer.deliver(Effect.Upcoming(token))
+        assertEquals(listOf("Dismiss"), status(id)!!.actionTitles())
+        graph.ringer.deliver(Effect.Snoozed(token, tuesday.plus(Duration.ofMinutes(10))))
+        val snoozed = status(id)!!
+        assertEquals(listOf("Stop"), snoozed.actionTitles())
+        assertTrue(snoozed.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("7:40"))
+        graph.ringer.deliver(Effect.Missed(id, "Gym", tuesday))
+        assertNotNull(missed(id))
+
+        graph.ringer.deliver(Effect.ClearNotices(id))
+        assertNull(status(id))
+        assertNotNull(missed(id))
+        for (channel in RingNotifications.CHANNELS) assertNotNull(channel, notifications.getNotificationChannel(channel))
+        assertEquals(
+            NotificationManager.IMPORTANCE_HIGH,
+            notifications.getNotificationChannel(RingNotifications.CHANNEL_RINGING).importance,
+        )
+    }
+}

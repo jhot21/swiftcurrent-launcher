@@ -21,6 +21,15 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Alarms are set again after a reboot, before the first unlock. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- A ringing alarm plays from a foreground service, which USE_EXACT_ALARM lets be of the systemExempted type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- The ringing screen over the lock screen; granted at install when not from the Play Store. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Ringing, upcoming, snoozed and missed alarm notifications. Asked for at run time; a ring sounds without it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The device stays awake while an alarm rings. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
          search's pill is sent, to that engine. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -143,6 +152,26 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Rings an alarm. Started by FireReceiver, and by its own notification's Snooze and Stop. -->
+        <service
+            android:name=".clock.ring.RingingService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:process=":alarm" />
+
+        <!-- Only ever opened by the ring's full-screen intent; shows nothing but the ringing alarm. -->
+        <activity
+            android:name=".clock.ring.RingingActivity"
+            android:directBootAware="true"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:process=":alarm"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
 
         <!-- Room's, which is direct-boot aware. In the main process, opening the clock database from :alarm before the
              first unlock would start the launcher process, which crashes there. -->

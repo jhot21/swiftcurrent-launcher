@@ -1,0 +1,226 @@
+package me.jhot.swiftcurrent.clock.ring
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.provider.Settings
+import android.text.format.DateFormat
+import android.util.Log
+import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.clock.Token
+import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
+import me.jhot.swiftcurrent.clock.engine.CommandReceiver
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private const val TAG = "RingNotifications"
+
+/**
+ * The alarm process's notifications. Channels are made here, by the alarm process, before each post, so they exist
+ * before the first unlock and without the launcher ever having run. Nothing here reads credential-protected storage.
+ */
+class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneId::systemDefault) {
+    private val app = context.applicationContext
+    private val manager = app.getSystemService(NotificationManager::class.java)
+
+    fun ensureChannels() {
+        val alarmAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        manager.createNotificationChannels(
+            listOf(
+                // Sound and vibration come from the ringing service, so they do not depend on this channel.
+                channel(CHANNEL_RINGING, R.string.alarm_channel_ringing, NotificationManager.IMPORTANCE_HIGH) {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+                channel(CHANNEL_SERVICE, R.string.alarm_channel_service, NotificationManager.IMPORTANCE_LOW),
+                channel(CHANNEL_STATUS, R.string.alarm_channel_status, NotificationManager.IMPORTANCE_LOW),
+                channel(CHANNEL_MISSED, R.string.alarm_channel_missed, NotificationManager.IMPORTANCE_DEFAULT),
+                // Only for when the ringing service could not start: the notification is then the sound.
+                channel(CHANNEL_BACKUP, R.string.alarm_channel_backup, NotificationManager.IMPORTANCE_HIGH) {
+                    setSound(Settings.System.DEFAULT_ALARM_ALERT_URI, alarmAudio)
+                    enableVibration(true)
+                },
+            ),
+        )
+    }
+
+    private fun channel(id: String, name: Int, importance: Int, setup: NotificationChannel.() -> Unit = {}) =
+        NotificationChannel(id, app.getString(name), importance).apply {
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setup()
+        }
+
+    /** Shown for the moment between the service starting and knowing what rings. */
+    fun preparing(): Notification {
+        ensureChannels()
+        return Notification.Builder(app, CHANNEL_SERVICE)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(app.getString(R.string.alarm_default_label))
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .build()
+    }
+
+    /** The foreground notification of a ring. The system shows the ringing screen from its full-screen intent. */
+    fun ringing(token: Token, label: String?): Notification {
+        ensureChannels()
+        val screen = screen(token, start = false)
+        return Notification.Builder(app, CHANNEL_RINGING)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(title(label))
+            .setContentText(time(token.scheduledFor))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setContentIntent(screen)
+            .setFullScreenIntent(screen, true)
+            .addAction(action(R.string.alarm_snooze, serviceAction(RingingService.ACTION_SNOOZE, token)))
+            .addAction(action(R.string.alarm_stop, serviceAction(RingingService.ACTION_STOP, token)))
+            .build()
+    }
+
+    fun upcoming(token: Token, label: String?) = post(
+        token.alarmId,
+        STATUS_ID,
+        Notification.Builder(app, CHANNEL_STATUS)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(app.getString(R.string.alarm_upcoming))
+            .setContentText(line(label, time(token.scheduledFor)))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(action(R.string.alarm_dismiss, command(ClockCommands.ACTION_SKIP_UPCOMING, token)))
+            .build(),
+    )
+
+    /** Ongoing, as a recompute posts it again: swiped away, it would keep coming back. */
+    fun snoozed(token: Token, until: Instant, label: String?) = post(
+        token.alarmId,
+        STATUS_ID,
+        Notification.Builder(app, CHANNEL_STATUS)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(app.getString(R.string.alarm_snoozed))
+            .setContentText(line(label, app.getString(R.string.alarm_snoozed_until, time(until))))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .addAction(action(R.string.alarm_stop, command(ClockCommands.ACTION_STOP, token)))
+            .build(),
+    )
+
+    /** Stays until the user clears it; [clear] leaves it. */
+    fun missed(alarmId: Long, label: String?, at: Instant) = post(
+        alarmId,
+        MISSED_ID,
+        Notification.Builder(app, CHANNEL_MISSED)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(app.getString(R.string.alarm_missed))
+            .setContentText(line(label, time(at)))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .build(),
+    )
+
+    /**
+     * The ringing service was refused: the notification itself rings, insistently, on the alarm stream, and its screen
+     * starts the service from the foreground.
+     */
+    fun backup(token: Token) {
+        val screen = screen(token, start = true)
+        post(
+            token.alarmId,
+            BACKUP_ID,
+            Notification.Builder(app, CHANNEL_BACKUP)
+                .setSmallIcon(R.drawable.ic_alarm)
+                .setContentTitle(app.getString(R.string.alarm_default_label))
+                .setContentText(time(token.scheduledFor))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(screen)
+                .setFullScreenIntent(screen, true)
+                .setAutoCancel(true)
+                .build()
+                .apply { flags = flags or Notification.FLAG_INSISTENT },
+        )
+    }
+
+    /** Upcoming and snoozed notices; never the missed one, nor the ring. */
+    fun clear(alarmId: Long) {
+        manager.cancel(tag(alarmId), STATUS_ID)
+        manager.cancel(tag(alarmId), BACKUP_ID)
+    }
+
+    fun clearBackup(alarmId: Long) = manager.cancel(tag(alarmId), BACKUP_ID)
+
+    private fun post(alarmId: Long, id: Int, notification: Notification) {
+        ensureChannels()
+        try {
+            manager.notify(tag(alarmId), id, notification)
+        } catch (e: RuntimeException) {
+            // No notification permission is not a reason to lose the rest of the work.
+            Log.e(TAG, "cannot post notification for alarm $alarmId", e)
+        }
+    }
+
+    private fun title(label: String?) = label?.takeIf { it.isNotBlank() } ?: app.getString(R.string.alarm_default_label)
+
+    private fun line(label: String?, text: String) = app.getString(R.string.alarm_notice_line, title(label), text)
+
+    private fun time(at: Instant): String {
+        val skeleton = if (DateFormat.is24HourFormat(app)) "Hm" else "hm"
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+        return DateTimeFormatter.ofPattern(pattern).withZone(zone()).format(at)
+    }
+
+    private fun action(title: Int, intent: PendingIntent) =
+        Notification.Action.Builder(null, app.getString(title), intent).build()
+
+    private fun screen(token: Token, start: Boolean): PendingIntent = PendingIntent.getActivity(
+        app,
+        0,
+        RingingActivity.intent(app, token, start),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun serviceAction(action: String, token: Token): PendingIntent = PendingIntent.getForegroundService(
+        app,
+        0,
+        RingingService.intent(app, action, token),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun command(action: String, token: Token): PendingIntent = PendingIntent.getBroadcast(
+        app,
+        0,
+        Intent(app, CommandReceiver::class.java).setAction(action).setData(AndroidScheduler.uri(token, action.substringAfterLast('.'))),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    companion object {
+        const val CHANNEL_RINGING = "alarm_ringing"
+        const val CHANNEL_SERVICE = "alarm_service"
+        const val CHANNEL_STATUS = "alarm_status"
+        const val CHANNEL_MISSED = "alarm_missed"
+        const val CHANNEL_BACKUP = "alarm_backup"
+        val CHANNELS = listOf(CHANNEL_RINGING, CHANNEL_SERVICE, CHANNEL_STATUS, CHANNEL_MISSED, CHANNEL_BACKUP)
+
+        /** The foreground notifications: one ring at a time. */
+        const val RINGING_ID = 1
+        const val PREPARING_ID = 2
+
+        /** Per alarm, under [tag]: upcoming and snoozed share one slot, as they never stand together. */
+        const val STATUS_ID = 10
+        const val MISSED_ID = 11
+        const val BACKUP_ID = 12
+
+        fun tag(alarmId: Long) = "alarm:$alarmId"
+    }
+}

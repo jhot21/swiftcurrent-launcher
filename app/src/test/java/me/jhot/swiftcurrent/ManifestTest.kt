@@ -115,6 +115,54 @@ class ManifestTest {
         )
     }
 
+    private val permissions get() = elements("uses-permission").map { it.attr("name") }
+
+    @Test
+    fun ringing_has_the_permissions_it_needs() {
+        val needed = listOf(
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED",
+            "android.permission.USE_FULL_SCREEN_INTENT",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.WAKE_LOCK",
+        )
+        assertEquals(emptyList<String>(), needed - permissions.toSet())
+    }
+
+    // The spec's anti-list: nothing that reaches past an alarm's own business.
+    @Test
+    fun ringing_asks_for_no_overreaching_permission() {
+        val refused = setOf(
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.ACCESS_NOTIFICATION_POLICY",
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        )
+        assertEquals(emptySet<String>(), refused.intersect(permissions.toSet()))
+    }
+
+    @Test
+    fun ringing_service_runs_in_the_alarm_process_before_unlock() {
+        val service = elements("service").single { it.attr("name") == ".clock.ring.RingingService" }
+        assertEquals(":alarm", service.attr("process"))
+        assertEquals("true", service.attr("directBootAware"))
+        assertEquals("false", service.attr("exported"))
+        assertEquals("systemExempted", service.attr("foregroundServiceType"))
+    }
+
+    @Test
+    fun ringing_screen_shows_over_the_lock_screen_and_nowhere_else() {
+        val activity = elements("activity").single { it.attr("name") == ".clock.ring.RingingActivity" }
+        assertEquals(":alarm", activity.attr("process"))
+        assertEquals("true", activity.attr("directBootAware"))
+        assertEquals("false", activity.attr("exported"))
+        assertEquals("true", activity.attr("showWhenLocked"))
+        assertEquals("true", activity.attr("turnScreenOn"))
+        assertEquals("true", activity.attr("excludeFromRecents"))
+        assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
+        assertEquals("", activity.attr("taskAffinity"))
+        assertEquals(0, activity.getElementsByTagName("intent-filter").length)
+    }
+
     @Test
     fun the_launcher_itself_is_not_direct_boot_aware() {
         val application = elements("application").single()

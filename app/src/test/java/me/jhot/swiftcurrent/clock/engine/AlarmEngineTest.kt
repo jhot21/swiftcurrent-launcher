@@ -48,60 +48,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Records what the engine asked for; [fail] makes every request refused, as when exact alarms are not allowed,
- * [failNotices] only notices, and [throwFor] makes every request for that alarm throw.
- */
-private class FakeScheduler : Scheduler {
-    @Volatile var fail = false
-
-    @Volatile var failNotices = false
-
-    @Volatile var throwFor: Long? = null
-    val rings = CopyOnWriteArrayList<Pair<Token, Instant>>()
-    val notices = CopyOnWriteArrayList<Pair<Token, Instant>>()
-    val checks = CopyOnWriteArrayList<Triple<Token, CheckKind, Instant>>()
-    val cancels = CopyOnWriteArrayList<Long>()
-
-    /** What is set now, as the system would hold it. */
-    val live = mutableMapOf<Long, Set<Request>>()
-
-    override fun ring(token: Token, at: Instant) = record(Request.Ring(token, at)) { rings += token to at }
-    override fun notice(token: Token, at: Instant) =
-        !failNotices && record(Request.Notice(token, at)) { notices += token to at }
-    override fun check(token: Token, kind: CheckKind, at: Instant) =
-        record(Request.Check(token, kind, at)) { checks += Triple(token, kind, at) }
-
-    override fun cancel(alarmId: Long) = cancelExcept(alarmId, emptySet())
-
-    override fun cancelExcept(alarmId: Long, keep: Set<Request>) {
-        cancels += alarmId
-        synchronized(live) {
-            val left = live[alarmId].orEmpty().filter { kept -> keep.any { it.sameIntent(kept) } }.toSet()
-            if (left.isEmpty()) live -= alarmId else live[alarmId] = left
-        }
-    }
-
-    override fun scheduledAlarms(): Set<Long> = synchronized(live) { live.keys.toSet() }
-
-    private fun record(request: Request, add: () -> Unit): Boolean {
-        if (request.token.alarmId == throwFor) throw IllegalStateException("binder died")
-        if (fail) return false
-        add()
-        synchronized(live) {
-            live[request.token.alarmId] = live[request.token.alarmId].orEmpty().filterNot { it.sameIntent(request) }.toSet() + request
-        }
-        return true
-    }
-
-    // As with intents: a snooze set again replaces the last, whatever its time.
-    private fun Request.sameIntent(other: Request) = when (this) {
-        is Request.Ring -> other is Request.Ring && other.token == token && (other.at == token.scheduledFor) == (at == token.scheduledFor)
-        is Request.Notice -> other is Request.Notice && other.token == token
-        is Request.Check -> other is Request.Check && other.token == token && other.kind == kind
-    }
-}
-
 @RunWith(RobolectricTestRunner::class)
 class AlarmEngineTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -479,6 +425,88 @@ class AlarmEngineTest {
         }
     }
 
+    // While ringing only the service's timer would end it: if the service dies, this wake-up still re-rings or reports.
+    @Test
+    fun ringing_armsABackstopAtTheDeadline_cancelledWhenItEnds() = runTest {
+        val id = save()
+        val engine = engine()
+        engine.handle(id, Event.Recompute)
+        val token = Token(id, 0, tuesday)
+        now = tuesday
+
+        engine.handle(id, Event.Fired(token))
+        val deadline = tuesday.plus(Duration.ofMinutes(5))
+        assertEquals(Phase.RINGING, occurrence(id)!!.phase)
+        assertEquals(setOf(Request.Backstop(token, deadline)), scheduler.live[id])
+
+        now = deadline
+        engine.handle(id, Event.TimedOut(token))
+        assertTrue(scheduler.live[id].orEmpty().none { it is Request.Backstop })
+        assertEquals(Phase.WAITING, occurrence(id)!!.phase)
+    }
+
+    // A backstop that fires after the deadline, with the service gone, reports the alarm missed.
+    @Test
+    fun backstopAfterTheDeadline_reportsMissed() = runTest {
+        val id = save()
+        val engine = engine()
+        engine.handle(id, Event.Recompute)
+        val token = Token(id, 0, tuesday)
+        now = tuesday
+        engine.handle(id, Event.Fired(token))
+        effects.clear()
+
+        now = tuesday.plus(Duration.ofMinutes(5))
+        engine().handle(id, Event.Fired(token))
+
+        assertTrue(effects.any { it is Effect.Missed && it.alarmId == id })
+        assertTrue(effects.none { it is Effect.StartRinging })
+        assertEquals(Occurrence(id, 0, wednesday, Phase.WAITING, wednesday, lastDone = tuesday), occurrence(id))
+    }
+
+    // Too late for a notice request (one already due would fire at once), so the recompute that makes the token says so.
+    @Test
+    fun alarmCreatedInsideTwoHours_postsUpcomingOnce() = runTest {
+        val soon = Rule.Once(LocalTime.of(11, 0), LocalDate.of(2026, 12, 7))
+        val id = save(soon)
+        val engine = engine()
+        engine.handle(id, Event.Recompute)
+
+        val token = Token(id, 0, Instant.parse("2026-12-07T18:00:00Z"))
+        assertEquals(listOf(Effect.Upcoming(token)), effects.filterIsInstance<Effect.Upcoming>())
+        assertTrue(scheduler.notices.isEmpty())
+
+        // The user dismissed it by swiping: later recomputes, even by a new process, do not bring it back.
+        engine.recomputeAll()
+        engine().recomputeAll()
+        assertEquals(1, effects.filterIsInstance<Effect.Upcoming>().size)
+    }
+
+    @Test
+    fun alarmFurtherAhead_getsANoticeRequestNotAnUpcomingEffect() = runTest {
+        val id = save()
+        engine().handle(id, Event.Recompute)
+        assertTrue(effects.none { it is Effect.Upcoming })
+        assertEquals(1, scheduler.notices.size)
+    }
+
+    @Test
+    fun alarmDeletedWhileRinging_stopsTheRing() = runTest {
+        val id = save()
+        val engine = engine()
+        engine.handle(id, Event.Recompute)
+        now = tuesday
+        engine.handle(id, Event.Fired(Token(id, 0, tuesday)))
+        effects.clear()
+
+        store.delete(id)
+        engine.recomputeAll()
+
+        assertTrue(Effect.StopRinging(id) in effects)
+        assertTrue(Effect.ClearNotices(id) in effects)
+        assertTrue(scheduler.scheduledAlarms().isEmpty())
+    }
+
     @Test
     fun fireIntent_parsesBackToItsEvent() {
         val token = Token(7, 3, tuesday)
@@ -487,6 +515,8 @@ class AlarmEngineTest {
         assertEquals(Event.Fired(token), AndroidScheduler.event(ring))
         assertEquals(Event.Fired(token), AndroidScheduler.event(AndroidScheduler.uri(token, AndroidScheduler.ACTION_SNOOZE)))
         assertEquals(Event.Notice(token), AndroidScheduler.event(AndroidScheduler.uri(token, AndroidScheduler.ACTION_NOTICE)))
+        assertEquals(Event.Fired(token), AndroidScheduler.event(AndroidScheduler.uri(Request.Backstop(token, wednesday))))
+        assertEquals(token, AndroidScheduler.token(AndroidScheduler.uri(token, "anything")))
         assertNotNull(AndroidScheduler.event(AndroidScheduler.uri(token, AndroidScheduler.checkAction(CheckKind.LEAD))))
         assertNull(AndroidScheduler.event(Uri.parse("swiftcurrent-alarm://x/1/2/ring")))
     }

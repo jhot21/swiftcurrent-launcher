@@ -30,6 +30,11 @@ class AndroidScheduler(context: Context) : Scheduler {
 
     override fun check(token: Token, kind: CheckKind, at: Instant) = exact(uri(Request.Check(token, kind, at)), at)
 
+    // An alarm clock, not an exact alarm: the most sure to wake a dozing device, and the ring is due by then anyway.
+    override fun backstop(token: Token, at: Instant) = set(uri(Request.Backstop(token, at))) {
+        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at.toEpochMilli(), null), it)
+    }
+
     override fun cancel(alarmId: Long) = cancelExcept(alarmId, emptySet())
 
     override fun cancelExcept(alarmId: Long, keep: Set<Request>) {
@@ -73,6 +78,7 @@ class AndroidScheduler(context: Context) : Scheduler {
         const val ACTION_RING = "ring"
         const val ACTION_SNOOZE = "snooze"
         const val ACTION_NOTICE = "notice"
+        const val ACTION_BACKSTOP = "backstop"
 
         fun checkAction(kind: CheckKind) = "check-${kind.name.lowercase()}"
 
@@ -83,6 +89,7 @@ class AndroidScheduler(context: Context) : Scheduler {
                 is Request.Ring -> if (request.at == request.token.scheduledFor) ACTION_RING else ACTION_SNOOZE
                 is Request.Notice -> ACTION_NOTICE
                 is Request.Check -> checkAction(request.kind)
+                is Request.Backstop -> ACTION_BACKSTOP
             },
         )
 
@@ -97,18 +104,24 @@ class AndroidScheduler(context: Context) : Scheduler {
 
         fun alarmId(uri: Uri?): Long? = uri?.takeIf { it.scheme == SCHEME }?.authority?.toLongOrNull()
 
-        /** What a fired intent means, or null if it is not one of ours. */
-        fun event(uri: Uri?): Event? {
+        /** The occurrence a URI made by [uri] names, whatever its action; null if it is not one of ours. */
+        fun token(uri: Uri?): Token? {
             if (uri?.scheme != SCHEME) return null
             val segments = uri.pathSegments
             if (segments.size != 3) return null
-            val token = try {
+            return try {
                 Token(uri.authority!!.toLong(), segments[0].toInt(), Instant.parse(segments[1]))
             } catch (e: RuntimeException) {
-                return null
+                null
             }
-            return when (segments[2]) {
-                ACTION_RING, ACTION_SNOOZE -> Event.Fired(token)
+        }
+
+        /** What a fired intent means, or null if it is not one of ours. */
+        fun event(uri: Uri?): Event? {
+            val token = token(uri) ?: return null
+            return when (uri!!.lastPathSegment) {
+                // A backstop is the same ring again: the engine resumes it, or reports it missed past its deadline.
+                ACTION_RING, ACTION_SNOOZE, ACTION_BACKSTOP -> Event.Fired(token)
                 ACTION_NOTICE -> Event.Notice(token)
                 // The calendar check comes with event alarms moving over; until then a check brings the alarm up to date.
                 in CheckKind.entries.map(::checkAction) -> Event.Recompute

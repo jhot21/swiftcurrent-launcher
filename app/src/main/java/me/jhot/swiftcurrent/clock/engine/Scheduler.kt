@@ -19,6 +19,12 @@ sealed interface Request {
     data class Ring(override val token: Token, override val at: Instant) : Request
     data class Notice(override val token: Token, override val at: Instant) : Request
     data class Check(override val token: Token, val kind: CheckKind, override val at: Instant) : Request
+
+    /**
+     * At a ringing occurrence's silence deadline. The ringing service's own timer ends the ring; this wake-up is for
+     * when the service or its process has died, so the ring resumes or is reported missed.
+     */
+    data class Backstop(override val token: Token, override val at: Instant) : Request
 }
 
 /**
@@ -32,6 +38,8 @@ interface Scheduler {
     fun notice(token: Token, at: Instant): Boolean
 
     fun check(token: Token, kind: CheckKind, at: Instant): Boolean
+
+    fun backstop(token: Token, at: Instant): Boolean
 
     /** Cancels everything set for the alarm, by any earlier process too. */
     fun cancel(alarmId: Long)

@@ -442,4 +442,20 @@
     <string name="settings_advanced_setup">Setup</string>
     <string name="settings_advanced_setup_desc">Default launcher, contacts, calendar and quick lock</string>
     <string name="home_add_favorites">Add your favorites</string>
+    <!-- Alarm clock: ringing and its notifications. -->
+    <string name="alarm_default_label">Alarm</string>
+    <string name="alarm_snooze">Snooze</string>
+    <string name="alarm_stop">Stop</string>
+    <string name="alarm_dismiss">Dismiss</string>
+    <string name="alarm_upcoming">Upcoming alarm</string>
+    <string name="alarm_snoozed">Snoozed alarm</string>
+    <string name="alarm_snoozed_until">until %1$s</string>
+    <string name="alarm_missed">Missed alarm</string>
+    <!-- An alarm's name, then its time or snooze end. Quoted so that the spaces around the dot are kept. -->
+    <string name="alarm_notice_line">"%1$s  \u00b7  %2$s"</string>
+    <string name="alarm_channel_ringing">Ringing alarms</string>
+    <string name="alarm_channel_service">Alarm starting</string>
+    <string name="alarm_channel_status">Upcoming and snoozed alarms</string>
+    <string name="alarm_channel_missed">Missed alarms</string>
+    <string name="alarm_channel_backup">Alarms when ringing could not start</string>
 </resources>
