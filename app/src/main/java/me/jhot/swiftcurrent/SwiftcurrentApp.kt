@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
+import me.jhot.swiftcurrent.clock.engine.ClockGraph
+import me.jhot.swiftcurrent.clock.engine.isAlarmProcess
 import me.jhot.swiftcurrent.context.BLUETOOTH_CHANGE_ACTIONS
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -52,8 +55,16 @@ open class SwiftcurrentApp : Application() {
         }
     }
 
+    /** Seam for tests: Robolectric runs every app as the main process. */
+    protected open fun currentProcessName(): String = getProcessName().orEmpty()
+
     override fun onCreate() {
         super.onCreate()
+        // Before anything else: :alarm may run before the first unlock, where launcher storage cannot be read.
+        if (isAlarmProcess(currentProcessName())) {
+            ClockGraph.of(this)
+            return
+        }
         // App lifetime: never unregistered, so any screen-off resets the launcher.
         registerReceiver(ScreenResetReceiver(session), ScreenResetReceiver.filter(), Context.RECEIVER_NOT_EXPORTED)
 
@@ -91,5 +102,6 @@ open class SwiftcurrentApp : Application() {
         dependencies.refreshContext()
         // Also what re-arms the wake-up after a reboot: as home app, this process starts with the phone.
         reconcileAlarms()
+        ClockCommands.reconcile(this)
     }
 }

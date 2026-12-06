@@ -69,6 +69,60 @@ class ManifestTest {
         assertEquals("merge", service.getAttributeNS("http://schemas.android.com/tools", "node"))
     }
 
+    private fun elements(tag: String) = manifest.getElementsByTagName(tag).let { list ->
+        (0 until list.length).map { list.item(it) as Element }
+    }
+
+    private fun Element.attr(name: String) = getAttributeNS(androidNs, name)
+
+    private fun receiver(name: String) = elements("receiver").single { it.attr("name") == name }
+
+    private val alarmReceivers = listOf("CommandReceiver", "FireReceiver", "SystemReceiver").map { ".clock.engine.$it" }
+
+    @Test
+    fun alarms_need_exact_alarms_and_the_boot_broadcast() {
+        val names = elements("uses-permission").map { it.attr("name") }
+        assertTrue("android.permission.USE_EXACT_ALARM" in names)
+        assertTrue("android.permission.RECEIVE_BOOT_COMPLETED" in names)
+    }
+
+    // Before the first unlock only :alarm may run; the launcher process would crash on credential storage.
+    @Test
+    fun alarm_receivers_run_in_the_alarm_process_before_unlock() {
+        for (name in alarmReceivers) {
+            val receiver = receiver(name)
+            assertEquals(name, ":alarm", receiver.attr("process"))
+            assertEquals(name, "true", receiver.attr("directBootAware"))
+        }
+        assertEquals("false", receiver(".clock.engine.CommandReceiver").attr("exported"))
+        assertEquals("false", receiver(".clock.engine.FireReceiver").attr("exported"))
+    }
+
+    @Test
+    fun system_receiver_hears_boot_update_and_clock_changes() {
+        val actions = receiver(".clock.engine.SystemReceiver").getElementsByTagName("action").let { list ->
+            (0 until list.length).map { (list.item(it) as Element).attr("name") }.toSet()
+        }
+        assertEquals(
+            setOf(
+                "android.intent.action.LOCKED_BOOT_COMPLETED",
+                "android.intent.action.BOOT_COMPLETED",
+                "android.intent.action.MY_PACKAGE_REPLACED",
+                "android.intent.action.TIME_SET",
+                "android.intent.action.TIMEZONE_CHANGED",
+            ),
+            actions,
+        )
+    }
+
+    @Test
+    fun the_launcher_itself_is_not_direct_boot_aware() {
+        val application = elements("application").single()
+        assertTrue(application.attr("directBootAware") != "true")
+        assertTrue(home.attr("directBootAware") != "true")
+        assertTrue(application.attr("process").isEmpty())
+    }
+
     private val home: Element
         get() {
             val activities = manifest.getElementsByTagName("activity")

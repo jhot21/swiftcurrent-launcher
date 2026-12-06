@@ -1,0 +1,202 @@
+package me.jhot.swiftcurrent.clock.engine
+
+import android.database.sqlite.SQLiteException
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.Effect
+import me.jhot.swiftcurrent.clock.Event
+import me.jhot.swiftcurrent.clock.Lifecycle
+import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.Outcome
+import me.jhot.swiftcurrent.clock.Phase
+import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.Token
+import me.jhot.swiftcurrent.clock.store.AlarmStore
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+
+private const val TAG = "AlarmEngine"
+
+/** The upcoming notice comes this long before a ring. */
+private val NOTICE_BEFORE: Duration = Duration.ofHours(2)
+
+/** A compare-and-swap lost this many times in a row means something is wrong, not busy. */
+private const val MAX_RACES = 50
+
+/** Waits between tries while another process holds the database: about 15 s in all. */
+private val LOCK_WAITS_MS = List(30) { minOf(50L * (it + 1), 500L) }
+
+/**
+ * Runs [Lifecycle] against the store and keeps the system wake-ups in step with the result. One operation at a time:
+ * every call takes the same lock. A write refused because the alarm changed meanwhile is redone from a fresh read.
+ */
+class AlarmEngine(
+    private val store: AlarmStore,
+    private val scheduler: Scheduler,
+    private val ringer: (Effect) -> Unit,
+    private val now: () -> Instant,
+    private val zone: () -> ZoneId,
+) {
+    private val mutex = Mutex()
+
+    /**
+     * What this process has set per alarm, so a recompute with nothing new asks the system for nothing. An alarm
+     * missing here is unknown, as after a process start, and is cancelled before it is set again.
+     */
+    private val armed = mutableMapOf<Long, Set<Arm>>()
+
+    private sealed interface Arm {
+        data class Ring(val token: Token, val at: Instant) : Arm
+        data class Notice(val token: Token, val at: Instant) : Arm
+        data class Check(val token: Token, val kind: CheckKind, val at: Instant) : Arm
+    }
+
+    suspend fun handle(id: Long, event: Event) = mutex.withLock { step(id, event) }
+
+    suspend fun recomputeAll() = mutex.withLock {
+        val ids = retrying { store.readAll() }.map { it.first.id }
+        for (id in ids) {
+            try {
+                step(id, Event.Recompute)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One alarm that cannot be looked after must not keep the others from being scheduled.
+                Log.e(TAG, "recompute of alarm $id failed", e)
+            }
+        }
+        for (gone in scheduler.scheduledAlarms() + armed.keys - ids.toSet()) {
+            disarm(gone)
+            armed.remove(gone)
+        }
+    }
+
+    private suspend fun step(id: Long, event: Event) {
+        var next = event
+        repeat(MAX_RACES) {
+            val (alarm, occ) = retrying { store.readAll() }.firstOrNull { it.first.id == id } ?: run {
+                disarm(id)
+                return
+            }
+            // An event's own intent is used up even when the event changes nothing.
+            consume(id, next)
+            // A save left the occurrence a revision behind: the event cannot match it, so bring it up to date.
+            val current = if (occ != null && occ.revision != alarm.revision) Event.Recompute else next
+            val settings = retrying { store.settings.first() }
+            val out = Lifecycle.step(alarm, occ, current, now(), zone(), settings)
+            // Refused: the alarm changed meanwhile, so read it again and redo the same event.
+            if (!retrying { store.apply(id, alarm.revision to occ, out) }) return@repeat
+            val settled = settle(id, alarm.revision, out)
+            deliver(out.effects)
+            if (settled) return
+            // The launcher changed the alarm before its phase could be marked: whatever it is now, schedule that.
+            next = Event.Recompute
+        }
+        error("alarm $id kept changing during $event")
+    }
+
+    /**
+     * Sets the wake-ups [out] needs and records in the phase whether its ring could be set. Returns false if the alarm
+     * changed before that could be written.
+     */
+    private suspend fun settle(id: Long, revision: Int, out: Outcome): Boolean {
+        val occ = out.occurrence
+        val alarm = out.alarm
+        if (alarm == null || occ == null) {
+            disarm(id)
+            return true
+        }
+        val ringSet = arm(id, alarm, occ)
+        val phase = when {
+            ringSet && occ.phase == Phase.NOT_SCHEDULED -> Phase.WAITING
+            !ringSet && occ.phase == Phase.WAITING -> Phase.NOT_SCHEDULED
+            // A snooze or ring keeps its phase: losing it would ring the occurrence again or not at all.
+            else -> return true
+        }
+        if (!ringSet) Log.w(TAG, "alarm $id could not be scheduled")
+        return retrying { store.apply(id, revision to occ, Outcome(alarm, occ.copy(phase = phase), emptyList())) }
+    }
+
+    /** Returns whether the ring is set, or none is needed. */
+    private fun arm(id: Long, alarm: Alarm, occ: Occurrence): Boolean {
+        val wanted = plan(alarm, occ)
+        val ring = wanted.filterIsInstance<Arm.Ring>().singleOrNull()
+        if (armed[id] == wanted) return true
+        scheduler.cancel(id)
+        val set = wanted.filterTo(mutableSetOf()) { arm ->
+            val ok = when (arm) {
+                is Arm.Ring -> scheduler.ring(arm.token, arm.at)
+                is Arm.Notice -> scheduler.notice(arm.token, arm.at)
+                is Arm.Check -> scheduler.check(arm.token, arm.kind, arm.at)
+            }
+            if (!ok) Log.w(TAG, "refused: $arm")
+            ok
+        }
+        armed[id] = set
+        return ring == null || ring in set
+    }
+
+    private fun plan(alarm: Alarm, occ: Occurrence): Set<Arm> {
+        val token = occ.token
+        val now = now()
+        return when (occ.phase) {
+            // The ringing service owns the ring from here, its silence timer included.
+            Phase.RINGING -> emptySet()
+            Phase.SNOOZED -> setOf(Arm.Ring(token, occ.ringsAt))
+            Phase.WAITING, Phase.NOT_SCHEDULED -> buildSet {
+                add(Arm.Ring(token, occ.ringsAt))
+                // Only ahead of now: one already due would fire at once, and its re-arm would fire again.
+                occ.ringsAt.minus(NOTICE_BEFORE).takeIf { it > now }?.let { add(Arm.Notice(token, it)) }
+                if (alarm.rule is Rule.EventOffset || alarm.rule is Rule.EventFixed) {
+                    for (kind in CheckKind.entries) {
+                        occ.ringsAt.minus(kind.before).takeIf { it > now }?.let { add(Arm.Check(token, kind, it)) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun consume(id: Long, event: Event) {
+        val used: (Arm) -> Boolean = when (event) {
+            is Event.Fired -> { arm -> arm is Arm.Ring && arm.token == event.token }
+            is Event.Notice -> { arm -> arm is Arm.Notice && arm.token == event.token }
+            else -> return
+        }
+        armed[id]?.let { arms -> armed[id] = arms.filterNot(used).toSet() }
+    }
+
+    private fun disarm(id: Long) {
+        if (armed[id]?.isEmpty() == true) return
+        scheduler.cancel(id)
+        armed[id] = emptySet()
+    }
+
+    private fun deliver(effects: List<Effect>) {
+        for (effect in effects) {
+            try {
+                ringer(effect)
+            } catch (e: Exception) {
+                Log.e(TAG, "effect $effect failed", e)
+            }
+        }
+    }
+
+    /** The other process may hold the database for a moment; that is a wait, never an answer. */
+    private suspend fun <T> retrying(block: suspend () -> T): T {
+        for (wait in LOCK_WAITS_MS) {
+            try {
+                return block()
+            } catch (e: SQLiteException) {
+                Log.w(TAG, "database busy, retrying", e)
+                delay(wait)
+            }
+        }
+        return block()
+    }
+}

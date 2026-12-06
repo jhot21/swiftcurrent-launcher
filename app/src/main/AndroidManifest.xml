@@ -16,8 +16,11 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- Normal permission: event alarms are made and dismissed in the clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- Granted at install: an event alarm is handed to the clock app at a set time, also in Doze. -->
+    <!-- Granted at install: alarms ring at their exact time, also in Doze; an event alarm is still handed to the
+         clock app at a set time. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Alarms are set again after a reboot, before the first unlock. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
          search's pill is sent, to that engine. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -110,6 +113,36 @@
         <receiver
             android:name=".alarms.AlarmWakeReceiver"
             android:exported="false" />
+
+        <!-- The alarm clock runs in :alarm, direct-boot aware so it rings before the first unlock. Only :alarm sets
+             wake-ups or changes alarm state; the launcher asks it through CommandReceiver. -->
+        <receiver
+            android:name=".clock.engine.CommandReceiver"
+            android:directBootAware="true"
+            android:exported="false"
+            android:process=":alarm" />
+
+        <receiver
+            android:name=".clock.engine.FireReceiver"
+            android:directBootAware="true"
+            android:exported="false"
+            android:process=":alarm" />
+
+        <!-- Exported to hear the system: each action is a protected broadcast no app can send, and all it does is an
+             idempotent recompute. -->
+        <receiver
+            android:name=".clock.engine.SystemReceiver"
+            android:directBootAware="true"
+            android:exported="true"
+            android:process=":alarm">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Room's, which is direct-boot aware. In the main process, opening the clock database from :alarm before the
              first unlock would start the launcher process, which crashes there. -->
