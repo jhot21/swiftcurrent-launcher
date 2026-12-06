@@ -37,7 +37,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -48,8 +47,7 @@ private object QuietKlaxon : Klaxon {
 }
 
 @RunWith(AndroidJUnit4::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi", sdk = [34])
+@Config(application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
 class RingingActivityTest {
     @get:Rule
     val compose = createEmptyComposeRule()

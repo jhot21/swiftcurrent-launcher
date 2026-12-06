@@ -59,18 +59,19 @@ object RingScreen {
         fullScreenAllowed: () -> Boolean,
         interactive: () -> Boolean,
         keyguardLocked: () -> Boolean,
+        warn: (RuntimeException) -> Unit = { Log.w(TAG, "cannot read the screen state", it) },
     ) = ScreenState(
-        notificationsShown = guard(false, notificationsShown),
-        fullScreenAllowed = guard(false, fullScreenAllowed),
-        interactive = guard(false, interactive),
-        keyguardLocked = guard(true, keyguardLocked),
+        notificationsShown = guard(false, warn, notificationsShown),
+        fullScreenAllowed = guard(false, warn, fullScreenAllowed),
+        interactive = guard(false, warn, interactive),
+        keyguardLocked = guard(true, warn, keyguardLocked),
         screenShown = screenShown,
     )
 
-    private fun guard(fallback: Boolean, read: () -> Boolean): Boolean = try {
+    private fun guard(fallback: Boolean, warn: (RuntimeException) -> Unit, read: () -> Boolean): Boolean = try {
         read()
     } catch (e: RuntimeException) {
-        Log.w(TAG, "cannot read the screen state", e)
+        warn(e)
         fallback
     }
 }

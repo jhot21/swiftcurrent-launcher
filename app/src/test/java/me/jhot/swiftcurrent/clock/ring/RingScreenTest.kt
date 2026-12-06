@@ -2,13 +2,7 @@ package me.jhot.swiftcurrent.clock.ring
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-// Robolectric for android.util.Log, which the failure path writes to.
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class RingScreenTest {
     private fun state(
         notifications: Boolean = true,
@@ -52,7 +46,7 @@ class RingScreenTest {
         fullScreen: () -> Boolean = { true },
         interactive: () -> Boolean = { true },
         locked: () -> Boolean = { false },
-    ) = RingScreen.startsItself(RingScreen.read(false, notifications, fullScreen, interactive, locked))
+    ) = RingScreen.startsItself(RingScreen.read(false, notifications, fullScreen, interactive, locked, warn = {}))
 
     // Review 11a: each system read that fails must fall to the side that opens the screen, so a ring is never left
     // without one because a state could not be read. Each case is one where only that read decides.
