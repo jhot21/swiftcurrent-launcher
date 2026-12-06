@@ -7,13 +7,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Effect
 import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.Lifecycle
 import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.Schedule
+import me.jhot.swiftcurrent.clock.events.FollowCalendar
+import me.jhot.swiftcurrent.clock.events.FollowResult
+import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import java.time.Duration
 import java.time.Instant
@@ -26,6 +32,12 @@ private val NOTICE_BEFORE: Duration = Duration.ofHours(2)
 
 /** A compare-and-swap lost this many times in a row means something is wrong, not busy. */
 private const val MAX_RACES = 50
+
+/** An all-day event's own times can sit a day away from the instant stored for it. */
+private val CALENDAR_SLACK: Duration = Duration.ofDays(1)
+
+/** As far ahead as search reads, so a long postponement is still a move and not a deletion. */
+private val CALENDAR_HORIZON: Duration = Duration.ofDays(365)
 
 /** Waits between tries while another process holds the database: about 15 s in all. */
 private val LOCK_WAITS_MS = List(30) { minOf(50L * (it + 1), 500L) }
@@ -40,6 +52,9 @@ class AlarmEngine(
     private val ringer: suspend (Effect) -> Unit,
     private val now: () -> Instant,
     private val zone: () -> ZoneId,
+    private val calendar: CalendarRepository,
+    /** Whether the user has unlocked since boot: the calendar is not readable before. */
+    private val unlocked: () -> Boolean,
 ) {
     private val mutex = Mutex()
 
@@ -50,9 +65,20 @@ class AlarmEngine(
      */
     private val armed = mutableMapOf<Long, Set<Request>>()
 
-    suspend fun handle(id: Long, event: Event) = mutex.withLock { step(id, event) }
+    suspend fun handle(id: Long, event: Event) = mutex.withLock {
+        if (event is Event.CalendarCheck) followCalendar()
+        step(id, event)
+    }
 
-    suspend fun recomputeAll() = mutex.withLock {
+    suspend fun recomputeAll() = mutex.withLock { recompute() }
+
+    /** What the launcher asks for after an edit, at Home resume and at screen off: the calendar is checked too. */
+    suspend fun reconcile() = mutex.withLock {
+        followCalendar()
+        recompute()
+    }
+
+    private suspend fun recompute() {
         val ids = retrying { store.readAll() }.map { it.first.id }
         for (id in ids) {
             try {
@@ -74,6 +100,56 @@ class AlarmEngine(
             gone(gone)
             armed.remove(gone)
         }
+    }
+
+    /**
+     * Brings event alarms in step with the calendar. Changes nothing unless the read worked: a failed or partial read,
+     * a missing permission or a locked user leaves every alarm as it is. An alarm ringing or snoozed is left alone, so
+     * a check never ends a ring. Each write is a compare-and-swap, so an edit the owner made meanwhile stands.
+     */
+    private suspend fun followCalendar() {
+        if (!unlocked()) return
+        val rows = retrying { store.readAll() }.filter { (alarm, occ) ->
+            alarm.rule.eventLink != null && occ?.phase != Phase.RINGING && occ?.phase != Phase.SNOOZED
+        }
+        if (rows.isEmpty()) return
+        val now = now()
+        val zone = zone()
+        val from = minOf(rows.minOf { it.first.rule.eventLink!!.start }, now).minus(CALENDAR_SLACK)
+        val events = try {
+            calendar.alarmEvents(from, now.plus(CALENDAR_HORIZON))
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "calendar read failed", e)
+            null
+        } ?: return
+        for ((alarm, occ) in rows) {
+            try {
+                when (val result = FollowCalendar.apply(alarm, FollowCalendar.match(alarm.rule.eventLink!!, events, zone), now)) {
+                    is FollowResult.Keep -> if (result.alarm != alarm &&
+                        retrying { store.replace(alarm.id, alarm.revision to occ, result.alarm) }
+                    ) {
+                        step(alarm.id, Event.Recompute)
+                    }
+                    is FollowResult.Removed -> removeCancelled(alarm, occ, zone)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "calendar follow of alarm ${alarm.id} failed", e)
+            }
+        }
+    }
+
+    private suspend fun removeCancelled(alarm: Alarm, occ: Occurrence?, zone: ZoneId) {
+        val at = occ?.scheduledFor ?: Schedule.nextRing(alarm.rule, Instant.MIN, zone)
+        val effects = listOfNotNull(
+            Effect.ClearNotices(alarm.id),
+            // A dropped or switched-off alarm was not going to ring, so its going needs no word.
+            Effect.Cancelled(alarm.id, alarm.label, at).takeIf { alarm.enabled && !alarm.dropped },
+        )
+        if (!retrying { store.apply(alarm.id, alarm.revision to occ, Outcome(null, null, effects)) }) return
+        disarm(alarm.id)
+        deliver(effects)
     }
 
     /**
@@ -198,6 +274,7 @@ class AlarmEngine(
                 (request is Request.Ring || request is Request.Backstop) && request.token == event.token
             }
             is Event.Notice -> { request -> request is Request.Notice && request.token == event.token }
+            is Event.CalendarCheck -> { request -> request is Request.Check && request.token == event.token }
             else -> return
         }
         armed[id]?.let { requests -> armed[id] = requests.filterNot(used).toSet() }

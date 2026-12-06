@@ -1,6 +1,5 @@
 package me.jhot.swiftcurrent.clock
 
-import me.jhot.swiftcurrent.clock.OccurrenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -507,5 +506,26 @@ class LifecycleTest {
         val edited = daily.copy(revision = 4)
         val out = step(edited, stopped.occurrence, Event.Recompute, ring.minus(min(5)))
         assertEquals(waiting(edited, next, lastDone = ring), out.occurrence)
+    }
+
+    // A dropped event alarm stays to be explained on the agenda until its event starts, then goes.
+    @Test
+    fun droppedEventAlarm_isDeletedOnceItsEventStarts() {
+        val dropped = event.copy(dropped = true)
+        val start = (event.rule as Rule.EventOffset).event.start
+
+        val before = step(dropped, null, Event.Recompute, start.minusSeconds(1))
+        assertEquals(dropped, before.alarm)
+        assertNull(before.occurrence)
+
+        val after = step(dropped, null, Event.Recompute, start)
+        assertNull(after.alarm)
+    }
+
+    @Test
+    fun calendarCheck_isARecompute() {
+        val occ = waiting(event)
+        val now = ring.minus(min(10))
+        assertEquals(step(event, occ, Event.Recompute, now), step(event, occ, Event.CalendarCheck(occ.token), now))
     }
 }

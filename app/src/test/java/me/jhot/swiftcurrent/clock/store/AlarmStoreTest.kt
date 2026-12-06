@@ -196,6 +196,26 @@ class AlarmStoreTest {
     }
 
     @Test
+    fun replace_bumpsRevision_andKeepsTheOccurrence() = runTest {
+        val (alarm, occurrence) = scheduled()
+
+        assertTrue(store.replace(alarm.id, 0 to occurrence, alarm.copy(label = "Followed")))
+
+        assertEquals(listOf(alarm.copy(label = "Followed", revision = 1) to occurrence), store.readAll())
+    }
+
+    @Test
+    fun replace_afterInterleavedSave_returnsFalse_andKeepsTheSave() = runTest {
+        val (alarm, occurrence) = scheduled()
+        store.save(alarm.copy(label = "Mine"))
+
+        assertFalse(store.replace(alarm.id, 0 to occurrence, alarm.copy(label = "Followed")))
+        assertFalse(store.replace(alarm.id + 1, 0 to null, alarm.copy(label = "Followed")))
+
+        assertEquals(listOf(alarm.copy(label = "Mine", revision = 1) to occurrence), store.readAll())
+    }
+
+    @Test
     fun apply_afterInterleavedDisable_doesNotReenable() = runTest {
         val (alarm, occurrence) = scheduled()
         store.save(alarm.copy(enabled = false))

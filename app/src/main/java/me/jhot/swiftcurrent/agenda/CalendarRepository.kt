@@ -6,6 +6,7 @@ import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
 import android.provider.CalendarContract
+import android.util.Log
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -14,6 +15,8 @@ import me.jhot.swiftcurrent.clock.OccurrenceKey
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+
+private const val TAG = "CalendarRepository"
 
 /**
  * One occurrence of a calendar event. For an all-day event [start] and [end] are LOCAL midnights
@@ -64,8 +67,9 @@ interface CalendarRepository {
     fun occurrences(now: Instant, days: Int, enabled: Set<Long>?): List<EventOccurrence> = emptyList()
 
     /**
-     * Every occurrence between [from] and [to] in every calendar, for the alarm reconcile: cancelled rows are left
-     * out and declined ones kept. Blocking, like [load]; null means the read failed and nothing should be changed.
+     * Every occurrence between [from] and [to] in every calendar, for the alarm calendar check: cancelled rows are left
+     * out and declined ones kept. Blocking, like [load]; null means the read failed in any way and nothing should be
+     * changed. Needs no credential-protected storage, so the alarm process may call it, once the user is unlocked.
      */
     fun alarmEvents(from: Instant, to: Instant): List<AgendaEvent>? = null
 
@@ -200,7 +204,10 @@ class ContentResolverCalendarRepository(
             }
             rows
         }
-    } catch (e: SecurityException) {
+    } catch (e: RuntimeException) {
+        // Any failure, a refusal or a cursor that dies part way, says nothing about the events: a short list would
+        // read as cancellations.
+        Log.w(TAG, "alarm read failed", e)
         null
     }
 

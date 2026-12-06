@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.jhot.swiftcurrent.agenda.CalendarRepository
+import me.jhot.swiftcurrent.agenda.ContentResolverCalendarRepository
 import me.jhot.swiftcurrent.clock.ring.AndroidKlaxon
 import me.jhot.swiftcurrent.clock.ring.Klaxon
 import me.jhot.swiftcurrent.clock.ring.RingNotifications
@@ -55,13 +57,15 @@ class ClockGraph(
     val sounds: SoundSource = SoundSource.of(context),
     val unlocked: () -> Boolean = { context.getSystemService(UserManager::class.java).isUserUnlocked },
     val defaultSound: () -> Uri? = { SoundSource.systemDefault(context, unlocked()) },
+    /** The provider read needs no credential-protected storage; the engine reads it only once unlocked. */
+    val calendar: CalendarRepository = ContentResolverCalendarRepository(context, zone),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Work that outlives the receiver or service call that started it. */
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val notifications = RingNotifications(context, zone)
     val ringer = Ringer(context.applicationContext, store, notifications)
-    val engine = AlarmEngine(store, scheduler, ringer::deliver, now, zone)
+    val engine = AlarmEngine(store, scheduler, ringer::deliver, now, zone, calendar, unlocked)
 
     /** Runs [block] for a receiver that called goAsync, finishing it however the block ends. */
     fun run(pending: BroadcastReceiver.PendingResult, block: suspend (AlarmEngine) -> Unit) {

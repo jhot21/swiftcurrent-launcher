@@ -33,6 +33,13 @@ interface AlarmStore {
      */
     suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean
 
+    /**
+     * A save, made only if the alarm's revision and occurrence are still [expected]: so a change the alarm process
+     * works out (a calendar follow) never overwrites the owner's edit made meanwhile. Bumps the revision and leaves
+     * the occurrence, as [save] does. False, writing nothing, if the alarm changed or is gone. Throws like [apply].
+     */
+    suspend fun replace(id: Long, expected: Pair<Int, Occurrence?>, alarm: Alarm): Boolean
+
     suspend fun delete(id: Long)
 
     suspend fun saveSettings(s: Settings)
@@ -87,6 +94,18 @@ class RoomAlarmStore(private val db: ClockDatabase) : AlarmStore {
                 val occurrence = outcome.occurrence
                 if (occurrence == null) dao.deleteOccurrence(id) else dao.putOccurrence(occurrence.toRow())
             }
+            true
+        }
+
+    override suspend fun replace(id: Long, expected: Pair<Int, Occurrence?>, alarm: Alarm): Boolean =
+        db.withTransaction {
+            val stored = dao.row(id)
+            if (stored == null || stored.revision != expected.first ||
+                dao.occurrence(id)?.toOccurrence() != expected.second
+            ) {
+                return@withTransaction false
+            }
+            dao.update(alarm.copy(id = id, revision = stored.revision + 1).toRow(stored.legacyId))
             true
         }
 

@@ -72,6 +72,7 @@ class Ringer(
             is Effect.Upcoming -> notifications.upcoming(effect.token, info(effect.token.alarmId).alarm?.label)
             is Effect.Snoozed -> notifications.snoozed(effect.token, effect.until, info(effect.token.alarmId).alarm?.label)
             is Effect.ClearNotices -> notifications.clear(effect.alarmId)
+            is Effect.Cancelled -> notifications.cancelled(effect.alarmId, effect.label, effect.at)
         }
     }
 

@@ -123,8 +123,7 @@ class AndroidScheduler(context: Context) : Scheduler {
                 // A backstop is the same ring again: the engine resumes it, or reports it missed past its deadline.
                 ACTION_RING, ACTION_SNOOZE, ACTION_BACKSTOP -> Event.Fired(token)
                 ACTION_NOTICE -> Event.Notice(token)
-                // The calendar check comes with event alarms moving over; until then a check brings the alarm up to date.
-                in CheckKind.entries.map(::checkAction) -> Event.Recompute
+                in CheckKind.entries.map(::checkAction) -> Event.CalendarCheck(token)
                 else -> null
             }
         }

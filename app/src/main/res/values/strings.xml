@@ -458,4 +458,6 @@
     <string name="alarm_channel_status">Upcoming and snoozed alarms</string>
     <string name="alarm_channel_missed">Missed alarms</string>
     <string name="alarm_channel_backup">Alarms when ringing could not start</string>
+    <string name="alarm_channel_changes">Alarms changed by the calendar</string>
+    <string name="alarm_cancelled">Event cancelled, alarm removed</string>
 </resources>

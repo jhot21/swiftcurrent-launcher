@@ -39,6 +39,9 @@ sealed interface Event {
     data class SkipUpcoming(val token: Token) : Event
     data class TimedOut(val token: Token) : Event
     data class Notice(val token: Token) : Event
+
+    /** A calendar check wake-up. The engine follows the calendar first; for the alarm itself it is a recompute. */
+    data class CalendarCheck(val token: Token) : Event
 }
 
 sealed interface Effect {
@@ -48,6 +51,9 @@ sealed interface Effect {
     data class Upcoming(val token: Token) : Effect
     data class Snoozed(val token: Token, val until: Instant) : Effect
     data class ClearNotices(val alarmId: Long) : Effect
+
+    /** An event alarm was removed because its event was cancelled or deleted; [at] is when it would have rung. */
+    data class Cancelled(val alarmId: Long, val label: String, val at: Instant?) : Effect
 }
 
 data class Outcome(val alarm: Alarm?, val occurrence: Occurrence?, val effects: List<Effect>)
@@ -59,7 +65,7 @@ data class Outcome(val alarm: Alarm?, val occurrence: Occurrence?, val effects: 
 object Lifecycle {
     fun step(alarm: Alarm, occ: Occurrence?, event: Event, now: Instant, zone: ZoneId, settings: Settings): Outcome {
         val token = when (event) {
-            Event.Recompute -> return recompute(alarm, occ, now, zone, settings)
+            Event.Recompute, is Event.CalendarCheck -> return recompute(alarm, occ, now, zone, settings)
             is Event.Fired -> event.token
             is Event.Snooze -> event.token
             is Event.Stop -> event.token
@@ -75,7 +81,7 @@ object Lifecycle {
         val unchanged = Outcome(alarm, occ, emptyList())
         val waiting = occ.phase == Phase.WAITING || occ.phase == Phase.NOT_SCHEDULED
         return when (event) {
-            Event.Recompute -> error("handled above")
+            Event.Recompute, is Event.CalendarCheck -> error("handled above")
             is Event.Fired -> when {
                 occ.phase == Phase.RINGING -> recompute(alarm, occ, now, zone, settings)
                 occ.phase == Phase.SNOOZED && now < occ.ringsAt -> unchanged
@@ -102,9 +108,19 @@ object Lifecycle {
 
     private val Alarm.isLive get() = enabled && !dropped
 
+    private fun Alarm.eventStart() = when (val r = rule) {
+        is Rule.EventOffset -> r.event.start
+        is Rule.EventFixed -> r.event.start
+        else -> null
+    }
+
     private val Occurrence.isWaiting get() = phase == Phase.WAITING || phase == Phase.NOT_SCHEDULED
 
     private fun recompute(alarm: Alarm, occ: Occurrence?, now: Instant, zone: ZoneId, settings: Settings): Outcome {
+        // Kept only so the agenda can explain it, which it does until the event starts.
+        if (alarm.dropped && alarm.eventStart()?.let { it <= now } == true) {
+            return outcome(null, null, if (occ == null) emptyList() else ended(occ))
+        }
         if (!alarm.isLive) return outcome(alarm, null, if (occ == null) emptyList() else ended(occ))
         if (occ == null) return fresh(alarm, null, now, zone, settings)
         if (occ.revision != alarm.revision) return edited(alarm, occ, now, zone, settings)

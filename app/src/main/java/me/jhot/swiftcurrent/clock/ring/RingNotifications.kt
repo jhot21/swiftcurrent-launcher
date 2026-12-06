@@ -45,6 +45,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
                 channel(CHANNEL_SERVICE, R.string.alarm_channel_service, NotificationManager.IMPORTANCE_LOW),
                 channel(CHANNEL_STATUS, R.string.alarm_channel_status, NotificationManager.IMPORTANCE_LOW),
                 channel(CHANNEL_MISSED, R.string.alarm_channel_missed, NotificationManager.IMPORTANCE_DEFAULT),
+                channel(CHANNEL_CHANGES, R.string.alarm_channel_changes, NotificationManager.IMPORTANCE_DEFAULT),
                 // Only for when the ringing service could not start: the notification is then the sound.
                 channel(CHANNEL_BACKUP, R.string.alarm_channel_backup, NotificationManager.IMPORTANCE_HIGH) {
                     setSound(Settings.System.DEFAULT_ALARM_ALERT_URI, alarmAudio)
@@ -144,6 +145,19 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
             .build(),
     )
 
+    /** An event alarm went with its cancelled or deleted event. Under its own id, so a later ring cannot clear it. */
+    fun cancelled(alarmId: Long, label: String?, at: Instant?) = post(
+        alarmId,
+        CANCELLED_ID,
+        Notification.Builder(app, CHANNEL_CHANGES)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(app.getString(R.string.alarm_cancelled))
+            .setContentText(if (at == null) title(label) else line(label, time(at)))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .build(),
+    )
+
     /**
      * The ringing service was refused: the notification itself rings, insistently, on the alarm stream, and its screen
      * starts the service from the foreground.
@@ -225,7 +239,8 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         const val CHANNEL_STATUS = "alarm_status"
         const val CHANNEL_MISSED = "alarm_missed"
         const val CHANNEL_BACKUP = "alarm_backup"
-        val CHANNELS = listOf(CHANNEL_RINGING, CHANNEL_SERVICE, CHANNEL_STATUS, CHANNEL_MISSED, CHANNEL_BACKUP)
+        const val CHANNEL_CHANGES = "alarm_changes"
+        val CHANNELS = listOf(CHANNEL_RINGING, CHANNEL_SERVICE, CHANNEL_STATUS, CHANNEL_MISSED, CHANNEL_BACKUP, CHANNEL_CHANGES)
 
         /** The foreground notifications: one ring at a time. */
         const val RINGING_ID = 1
@@ -235,6 +250,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         const val STATUS_ID = 10
         const val MISSED_ID = 11
         const val BACKUP_ID = 12
+        const val CANCELLED_ID = 13
 
         fun tag(alarmId: Long) = "alarm:$alarmId"
     }

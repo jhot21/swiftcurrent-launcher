@@ -63,7 +63,7 @@ class AlarmEngineTest {
     private val wednesday = Instant.parse("2026-12-09T14:30:00Z")
 
     private fun engine(store: AlarmStore = this.store, scheduler: Scheduler = this.scheduler) =
-        AlarmEngine(store, scheduler, { effects += it }, { now }, { zone })
+        AlarmEngine(store, scheduler, { effects += it }, { now }, { zone }, me.jhot.swiftcurrent.clock.events.FakeAlarmCalendar(), { true })
 
     @Before
     fun open() {
@@ -517,7 +517,7 @@ class AlarmEngineTest {
         assertEquals(Event.Notice(token), AndroidScheduler.event(AndroidScheduler.uri(token, AndroidScheduler.ACTION_NOTICE)))
         assertEquals(Event.Fired(token), AndroidScheduler.event(AndroidScheduler.uri(Request.Backstop(token, wednesday))))
         assertEquals(token, AndroidScheduler.token(AndroidScheduler.uri(token, "anything")))
-        assertNotNull(AndroidScheduler.event(AndroidScheduler.uri(token, AndroidScheduler.checkAction(CheckKind.LEAD))))
+        assertEquals(Event.CalendarCheck(token), AndroidScheduler.event(AndroidScheduler.uri(token, AndroidScheduler.checkAction(CheckKind.LEAD))))
         assertNull(AndroidScheduler.event(Uri.parse("swiftcurrent-alarm://x/1/2/ring")))
     }
 }

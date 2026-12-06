@@ -9,7 +9,7 @@ import me.jhot.swiftcurrent.clock.Event
 class CommandReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ClockCommands.ACTION_RECONCILE) {
-            ClockGraph.of(context).run(goAsync()) { it.recomputeAll() }
+            ClockGraph.of(context).run(goAsync()) { it.reconcile() }
             return
         }
         val token = AndroidScheduler.token(intent.data) ?: return
