@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
@@ -49,13 +51,15 @@ class AlarmFormats(
     val meridiem: DateTimeFormatter? = null,
     /** "Sun 1:58 AM": a snooze's end. */
     val dayAndTime: DateTimeFormatter = time,
+    /** "December 15": a card's date, as Clock writes it there; the editor keeps [date]. */
+    val monthDay: DateTimeFormatter = date,
 ) {
     fun timeParts(time: LocalTime): Pair<String, String?> = digits.format(time) to meridiem?.format(time)
 
     fun dayTime(at: Instant): String = dayAndTime.format(at.atZone(zone))
 
     fun withWeekStart(start: DayOfWeek) =
-        AlarmFormats(time, date, locale, zone, start, digits, meridiem, dayAndTime)
+        AlarmFormats(time, date, locale, zone, start, digits, meridiem, dayAndTime, monthDay)
 }
 
 /**
@@ -83,13 +87,13 @@ fun dayText(day: Day, formats: AlarmFormats): String = when (day) {
         if (day.days.size == 7) stringResource(R.string.alarm_every_day) else daysText(day.days, formats.weekStart, formats.locale)
     Day.Today -> stringResource(R.string.alarm_today)
     Day.Tomorrow -> stringResource(R.string.alarm_tomorrow)
-    is Day.On -> stringResource(R.string.alarm_scheduled_for, formats.date.format(day.date))
+    is Day.On -> stringResource(R.string.alarm_scheduled_for, formats.monthDay.format(day.date))
     is Day.Event -> stringResource(R.string.alarm_event_before, day.title, day.minutes)
     is Day.EventAt -> day.title
     Day.NotScheduled -> stringResource(R.string.alarm_not_scheduled)
     is Day.Resume -> stringResource(
         R.string.alarm_resume_on,
-        if (day.withinAWeek) day.date.dayOfWeek.getDisplayName(TextStyle.FULL, formats.locale) else formats.date.format(day.date),
+        if (day.withinAWeek) day.date.dayOfWeek.getDisplayName(TextStyle.FULL, formats.locale) else formats.monthDay.format(day.date),
     )
 }
 
@@ -130,15 +134,18 @@ fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) ->
             // Clock swaps the card's colour at once when it is switched (NOTES: no cross-fade).
             .background(if (card.on) AlarmLook.cardOn else AlarmLook.cardOff)
             .clickable(onClick = onOpen)
-            .padding(start = AlarmLook.cardInset, end = 20.dp, top = 32.dp, bottom = 15.dp),
+            // The header row is 48dp so Dismiss takes a finger's touch; 10dp of Clock's 32dp top and its 12dp gap
+            // below are inside it, so the text sits where Clock's does.
+            .padding(start = AlarmLook.cardInset, end = 20.dp, top = 22.dp, bottom = 15.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (card.day is Day.Resume) {
                 AlarmIcon(text) { alarmClock(it, check = true) }
                 Spacer(Modifier.width(8.dp))
             }
-            AppText(dayText(card.day, formats), AppType.row, Modifier.testTag("alarm-day-$id"), color = text, maxLines = 1)
+            // Large font sizes wrap the day and the status onto a second line rather than cut them.
+            AppText(dayText(card.day, formats), AppType.row, Modifier.testTag("alarm-day-$id"), color = text, maxLines = 2)
             if (card.alarm.label.isNotBlank() && card.day !is Day.Event && card.day !is Day.EventAt) {
                 Spacer(Modifier.width(12.dp))
                 AppText(
@@ -146,22 +153,26 @@ fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) ->
                     color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
             val until = card.snoozedUntil
+            // Unweighted, the status is measured with what the day leaves, so it wraps only when it must; the name gets
+            // what is left after both.
+            Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
             when {
                 until != null -> AppText(
                     stringResource(R.string.alarm_snoozing_until, formats.dayTime(until)),
-                    AppType.rowStrong, Modifier.testTag("alarm-status-$id"), color = text, maxLines = 1,
+                    AppType.rowStrong, Modifier.testTag("alarm-status-$id"), color = text, maxLines = 2,
+                    textAlign = TextAlign.End,
                 )
                 card.upcoming != null -> AppText(
                     stringResource(R.string.alarm_dismiss),
                     AppType.rowStrong,
-                    Modifier.testTag("alarm-dismiss-$id").clickable(role = Role.Button, onClick = onDismiss),
+                    Modifier.testTag("alarm-dismiss-$id").clickable(role = Role.Button, onClick = onDismiss)
+                        .heightIn(min = 48.dp).wrapContentHeight(),
                     color = text,
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(2.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 AlarmTimeText(card.time, formats, if (card.on) AppType.alarmTimeOn else AppType.alarmTime, text, tag = "alarm-time-$id")

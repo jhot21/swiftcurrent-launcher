@@ -122,17 +122,23 @@ internal fun AlarmSwitch(
     )
     // Clock swaps the colours at once (NOTES: "snaps"); only the thumb's travel is animated.
     val travel by animateDpAsState(if (on) 20.dp else 0.dp, tween(150), label = "travel")
+    // Clock's switch is 32dp tall but takes a finger's 48dp: the touch box is taller than the track it centres.
     Box(
         Modifier
             .testTag(tag)
             .semantics { contentDescription = label }
             .toggleable(value = on, interactionSource = interaction, indication = null, role = Role.Switch, onValueChange = onChange)
-            .size(width = 52.dp, height = 32.dp)
-            .background(if (on) AlarmLook.accent else trackOff, CircleShape)
-            .then(if (on) Modifier else Modifier.border(2.dp, AlarmLook.outline, CircleShape)),
-        contentAlignment = Alignment.CenterStart,
+            .size(width = 52.dp, height = 48.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.padding(start = 16.dp + travel - thumb / 2).size(thumb).background(if (on) thumbOn else AlarmLook.outline, CircleShape))
+        Box(
+            Modifier.size(width = 52.dp, height = 32.dp)
+                .background(if (on) AlarmLook.accent else trackOff, CircleShape)
+                .then(if (on) Modifier else Modifier.border(2.dp, AlarmLook.outline, CircleShape)),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.padding(start = 16.dp + travel - thumb / 2).size(thumb).background(if (on) thumbOn else AlarmLook.outline, CircleShape))
+        }
     }
 }
 

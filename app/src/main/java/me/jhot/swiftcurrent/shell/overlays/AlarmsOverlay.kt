@@ -260,6 +260,7 @@ internal fun rememberAlarmFormats(zone: ZoneId): AlarmFormats {
             digits = DateTimeFormatter.ofPattern(time.replace(MERIDIEM, "").trim(), locale),
             meridiem = if (time.contains('a')) DateTimeFormatter.ofPattern("a", locale) else null,
             dayAndTime = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (is24Hour) "EEEHm" else "EEEhma"), locale),
+            monthDay = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMd"), locale),
         )
     }
 }

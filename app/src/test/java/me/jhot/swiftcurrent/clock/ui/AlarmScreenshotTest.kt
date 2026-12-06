@@ -1,16 +1,26 @@
 package me.jhot.swiftcurrent.clock.ui
 
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.EventLink
 import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Token
+import me.jhot.swiftcurrent.clock.store.ClockDatabase
+import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.ui.ScreenshotBackdrop
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +61,7 @@ class AlarmScreenshotTest {
         digits = DateTimeFormatter.ofPattern("h:mm", Locale.US),
         meridiem = DateTimeFormatter.ofPattern("a", Locale.US),
         dayAndTime = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.US),
+        monthDay = DateTimeFormatter.ofPattern("MMMM d", Locale.US),
     )
 
     private val event = EventLink(OccurrenceKey(9, null), 1, "Standup", at(9, 0, today.plusDays(1)))
@@ -95,6 +106,33 @@ class AlarmScreenshotTest {
 
     @Test
     fun list_snackbar() = list("alarmList_snackbar", listOf(weekly, off), AlarmSnack("Alarm deleted", 1, "Undo") {})
+
+    // Review 10b: the presenter puts cards in Clock's order, by time of day whether on or off, whatever order they were
+    // made in.
+    @Test
+    fun list_inClockOrder() {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClockDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val store = RoomAlarmStore(db)
+        val cards = runBlocking {
+            store.save(Alarm(0, Rule.Weekly(LocalTime.of(21, 30), setOf(SUNDAY, SATURDAY)), "Late", true))
+            store.save(Alarm(0, Rule.Once(LocalTime.of(5, 30), today), "", false))
+            store.save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY, WEDNESDAY, FRIDAY)), "Gym", true))
+            store.save(Alarm(0, Rule.Once(LocalTime.of(6, 45), today.plusDays(1)), "", true))
+            AlarmsPresenter(store, {}, { at(5, 0) }, { zone }).cards.first()
+        }
+        db.close()
+        list("alarmList_clock_order", cards)
+    }
+
+    // Review 10b: at twice the font size the cards grow rather than clip, and the long snoozing text gives way.
+    @Test
+    fun list_atTwiceTheFontSize() = shoot("alarmList_font_2x") {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+            AlarmListScreen(listOf(snoozing, paused, dated, off), formats, onToggle = { _, _ -> }, onOpen = {}, onAdd = {}, onClose = {}, onSettings = {})
+        }
+    }
 
     private fun editor(name: String, draft: AlarmDraft, upcomingDate: LocalDate?) = shoot(name) {
         AlarmEditorSheet(

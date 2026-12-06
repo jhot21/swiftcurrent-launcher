@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -207,7 +208,9 @@ private fun OverflowMenu(onDismiss: () -> Unit, onSettings: () -> Unit) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
     ) {
         Column(
-            Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars)
+            // Below the toolbar's button, as Clock's (ref 14a): the status bar's own height, read raw since the inset is
+            // already used up above this, then 56dp.
+            Modifier.align(Alignment.TopEnd).padding(WindowInsets.statusBars.asPaddingValues())
                 .padding(top = 56.dp, end = 12.dp).widthIn(min = 196.dp)
                 .background(AlarmLook.snackbar, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
         ) {

@@ -3,10 +3,12 @@ package me.jhot.swiftcurrent.clock.ui
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -15,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -128,7 +132,7 @@ class AlarmScreensTest {
         compose.onNodeWithTag("alarm-name-$gym", useUnmergedTree = true).assertTextEquals("Gym")
         compose.onNodeWithTag("alarm-time-$gym", useUnmergedTree = true).assertTextEquals(time.format(LocalTime.of(7, 0)))
         compose.onNodeWithTag("alarm-switch-$gym").assertIsOn()
-        compose.onNodeWithTag("alarm-day-$trip", useUnmergedTree = true).assertTextEquals("Scheduled for Tue, Dec 15")
+        compose.onNodeWithTag("alarm-day-$trip", useUnmergedTree = true).assertTextEquals("Scheduled for December 15")
         compose.onNodeWithTag("alarm-day-$off", useUnmergedTree = true).assertTextEquals("Not scheduled")
         compose.onNodeWithTag("alarm-switch-$off").assertIsOff()
     }
@@ -305,6 +309,29 @@ class AlarmScreensTest {
         assertEquals(me.jhot.swiftcurrent.clock.Token(id, 0, at), skipped.single())
     }
 
+    // Review 10b: Dismiss and the switch are small to the eye but take a finger's 48dp, as Clock's do; a tap just
+    // outside what is drawn must still reach them, not the card under them (which would open the editor).
+    @Test
+    fun dismissAndSwitch_takeA48dpTouch() {
+        val skipped = mutableListOf<me.jhot.swiftcurrent.clock.Token>()
+        val at = ZonedDateTime.of(2026, 12, 7, 11, 0, 0, 0, zone).toInstant()
+        val id = runBlocking {
+            store.importAlarm(1, Alarm(0, Rule.Weekly(LocalTime.of(11, 0), setOf(MONDAY)), "", true), me.jhot.swiftcurrent.clock.Occurrence(0, 0, at, me.jhot.swiftcurrent.clock.Phase.WAITING, at))
+        }
+        show(presenter = AlarmsPresenter(store, { }, { now }, { zone }, skipUpcoming = { skipped += it }))
+        waitForTag("alarm-dismiss-$id")
+        // Dismiss is drawn about 24dp tall and the switch 32dp: taps 10dp and 6dp past those, from their middles.
+        fun px(dp: Int) = with(compose.density) { dp.dp.toPx() }
+        compose.onNodeWithTag("alarm-dismiss-$id", useUnmergedTree = true)
+            .performTouchInput { click(Offset(centerX, centerY - px(22))) }
+        compose.waitUntil(5_000) { skipped.isNotEmpty() }
+
+        compose.onNodeWithTag("alarm-switch-$id", useUnmergedTree = true)
+            .performTouchInput { click(Offset(centerX, centerY + px(22))) }
+        compose.waitUntil(5_000) { !stored().single().enabled }
+        assertFalse(exists("alarm-editor-save"))
+    }
+
     // Carried from 10a: a pause under way began in the past; moving only its end must be saved, not refused.
     @Test
     fun editor_movingOnlyTheEndOfAPauseUnderWay_isSaved() {
@@ -355,6 +382,15 @@ class AlarmScreensTest {
 
         compose.mainClock.advanceTimeBy(3 * 60_000L)
         assertEquals(before, nowReads)
+    }
+
+    // Review 10b: a dated card says the date as Clock does (ref 07d), the month written out and no weekday.
+    @Test
+    fun datedCard_saysScheduledForTheMonthAndDay() {
+        val id = save(Alarm(0, Rule.Once(LocalTime.of(9, 15), today.plusDays(8)), "", enabled = true))
+        show()
+        waitForTag("alarm-day-$id")
+        compose.onNodeWithTag("alarm-day-$id", useUnmergedTree = true).assertTextEquals("Scheduled for December 15")
     }
 
     @Test

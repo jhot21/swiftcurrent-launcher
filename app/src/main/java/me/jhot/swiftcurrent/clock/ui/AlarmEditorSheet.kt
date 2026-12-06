@@ -373,7 +373,8 @@ private fun OptionRow(
     Row(
         // A background shape, not a clip, which in Robolectric drops the touches of what is inside.
         Modifier.fillMaxWidth().heightIn(min = 48.dp).background(AlarmLook.row, shape).then(modifier)
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            // No padding above or below: the 48dp minimum makes the height, and the switch's 48dp touch box fits it.
+            .padding(start = 20.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlarmIcon(draw = icon)
