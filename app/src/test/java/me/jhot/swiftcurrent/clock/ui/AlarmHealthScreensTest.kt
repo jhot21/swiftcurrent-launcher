@@ -178,13 +178,49 @@ class AlarmHealthScreensTest {
         granted = true
         show()
         val before = reconciles
-        assertTrue(exists("health-NOT_SCHEDULED"))
+        waitForTag("health-NOT_SCHEDULED")
         // The set works this time: the warning goes at once, not at the next minute's tick.
         system.state = HealthState()
         tap("health-fix-NOT_SCHEDULED")
         assertEquals(before + 1, reconciles)
         assertTrue(opened.isEmpty())
         compose.waitUntil(5_000) { !exists("health-banner") }
+    }
+
+    /**
+     * The retry's own success: the engine moves the occurrence from not scheduled to waiting, which changes no card,
+     * and the warning goes on that write, with no minute's tick.
+     */
+    @Test
+    fun notScheduled_clearsWhenTheEngineWritesTheOccurrence() {
+        val at = ZonedDateTime.of(2026, 12, 8, 7, 0, 0, 0, zone).toInstant()
+        val alarm = me.jhot.swiftcurrent.clock.Alarm(0, me.jhot.swiftcurrent.clock.Rule.Once(LocalTime.of(7, 0), java.time.LocalDate.of(2026, 12, 8)), "", true)
+        val id = runBlocking { store.importAlarm(1, alarm, null) }
+        val stored = runBlocking { store.readAll() }.single()
+        val notScheduled = me.jhot.swiftcurrent.clock.Occurrence(id, stored.first.revision, at, me.jhot.swiftcurrent.clock.Phase.NOT_SCHEDULED, at)
+        runBlocking { store.apply(id, stored.first.revision to null, me.jhot.swiftcurrent.clock.Outcome(stored.first, notScheduled, emptyList())) }
+        system.state = HealthState(notScheduled = 1)
+        granted = true
+        show()
+        waitForTag("health-fix-NOT_SCHEDULED")
+        compose.waitForIdle()
+        val before = system.reads.get()
+        tap("health-fix-NOT_SCHEDULED")
+        // Read again at the tap, before the engine has set it: still not scheduled.
+        compose.waitUntil(5_000) { system.reads.get() > before }
+        compose.waitForIdle()
+        assertTrue(exists("health-NOT_SCHEDULED"))
+        val afterTap = system.reads.get()
+        system.state = HealthState()
+        runBlocking {
+            store.apply(
+                id,
+                stored.first.revision to notScheduled,
+                me.jhot.swiftcurrent.clock.Outcome(stored.first, notScheduled.copy(phase = me.jhot.swiftcurrent.clock.Phase.WAITING), emptyList()),
+            )
+        }
+        compose.waitUntil(5_000) { !exists("health-banner") }
+        assertTrue(system.reads.get() > afterTap)
     }
 
     /** Granted, with the app's notifications turned off in settings: no dialog can help, so the button says Settings. */

@@ -181,7 +181,10 @@ internal class FakeSetupEnv(
 /** The alarm list's system: a health state set by the test, fix pages as plain intents named by page. */
 internal class FakeAlarmSystem : me.jhot.swiftcurrent.clock.AlarmSystem {
     @Volatile var state = me.jhot.swiftcurrent.clock.HealthState()
-    override suspend fun health() = state
+
+    /** How many times the health was read. */
+    val reads = java.util.concurrent.atomic.AtomicInteger()
+    override suspend fun health() = state.also { reads.incrementAndGet() }
     override fun fixIntent(page: me.jhot.swiftcurrent.clock.FixPage) = Intent("fix.${page.name}")
 
     @Volatile var level = 4

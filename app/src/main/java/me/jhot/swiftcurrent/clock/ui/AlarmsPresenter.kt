@@ -135,6 +135,12 @@ class AlarmsPresenter(
         cards(alarms.map { it to byId[it.id] }, now(), zone())
     }
 
+    /**
+     * Each write to the alarms or their occurrences, equal content or not: the engine setting a retried alarm only
+     * moves its phase, which changes no card.
+     */
+    val changes: Flow<Unit> = combine(store.alarms, store.occurrences) { _, _ -> }
+
     /** The first day of the week the editor and cards use, from the alarm settings. */
     val weekStart: Flow<DayOfWeek> = store.settings.map { it.weekStart }
 

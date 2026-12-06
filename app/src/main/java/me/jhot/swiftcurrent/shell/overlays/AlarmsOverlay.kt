@@ -12,7 +12,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -120,10 +119,10 @@ internal fun AlarmsOverlay(
         presenter.cards(ticks).flowOn(io).collect { value = it }
     }
     // Read again on each tick (each return to the list, so a fix made in settings shows at once), on each answer to
-    // the notification permission, and on each change to the alarms, so a retried set shows once the engine wrote it.
+    // the notification permission, and on each write to the alarms, so a retried set shows once the engine wrote it.
     val health by produceState(HealthView(emptyList(), true), presenter, system, notifications, io) {
         system ?: return@produceState
-        combine(ticks, notifications?.answers ?: flowOf(0), snapshotFlow { cards }) { _, _, _ -> }.collect {
+        combine(ticks, notifications?.answers ?: flowOf(0), presenter.changes) { _, _, _ -> }.collect {
             value = withContext(io) {
                 // "Allow" only where the system dialog can still come up: granted with the app's notifications off,
                 // or refused for good, the fix is in settings.
