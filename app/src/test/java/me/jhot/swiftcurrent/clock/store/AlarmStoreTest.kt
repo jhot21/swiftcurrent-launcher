@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.EventLink
+import me.jhot.swiftcurrent.clock.Lifecycle
 import me.jhot.swiftcurrent.clock.Occurrence
 import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
@@ -29,6 +31,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class AlarmStoreTest {
@@ -236,6 +239,23 @@ class AlarmStoreTest {
 
         assertEquals(listOf(alarm to occurrence), store.readAll())
         assertEquals(listOf(occurrence), store.occurrences.first())
+    }
+
+    // Between a save and the next Recompute the stored occurrence is a revision behind, and a stale event passes it
+    // through unchanged.
+    @Test
+    fun apply_acceptsTheStoredOccurrenceUnchanged_afterASave() = runTest {
+        val (alarm, occurrence) = scheduled()
+        store.save(alarm.copy(label = "New"))
+        val edited = store.alarm(alarm.id)!!
+        val outcome = Lifecycle.step(
+            edited, occurrence, Event.Stop(occurrence.token), at, ZoneOffset.UTC, Settings(),
+        )
+        assertEquals(Outcome(edited, occurrence, emptyList()), outcome)
+
+        assertTrue(store.apply(alarm.id, 1 to occurrence, outcome))
+
+        assertEquals(listOf(edited to occurrence), store.readAll())
     }
 
     @Test
