@@ -345,4 +345,18 @@ class UserShortcutsTest {
         webShortcuts().addLink(icon = drawable)
         assertEquals(null, stored().iconBytes)
     }
+
+    // The launcher holds SET_ALARM, so a stored shortcut must not be a way to set, dismiss or snooze alarms in its name.
+    @Test
+    fun alarm_changing_intents_are_never_a_shortcut_target() {
+        for (action in listOf(
+            android.provider.AlarmClock.ACTION_SET_ALARM,
+            android.provider.AlarmClock.ACTION_DISMISS_ALARM,
+            android.provider.AlarmClock.ACTION_SNOOZE_ALARM,
+        )) {
+            assertEquals(action, false, UserShortcuts.targetsOnly(Intent(action), "com.example.app"))
+            assertEquals(action, false, UserShortcuts.targetsOnly(Intent(action).setPackage("com.example.app"), "com.example.app"))
+        }
+        assertTrue(UserShortcuts.targetsOnly(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), "com.example.app"))
+    }
 }
