@@ -130,6 +130,16 @@ class AlarmHealthScreensTest {
             Problem.FULL_SCREEN to HealthState(fullScreenAllowed = false),
         )
         assertEquals(Problem.entries.toSet() - Problem.NOTIFICATIONS - Problem.NOT_SCHEDULED, states.keys)
+        // Spelled out, so a swap in the problem's own mapping fails here.
+        val pages = mapOf(
+            Problem.EXACT_ALARMS to "fix.EXACT_ALARMS",
+            Problem.DND_SILENCE to "fix.DND",
+            Problem.DND_BLOCKS_ALARMS to "fix.DND",
+            Problem.VOLUME_ZERO to "fix.SOUND",
+            Problem.NOT_HOME_APP to "fix.HOME_APP",
+            Problem.RING_CHANNEL to "fix.RING_CHANNEL",
+            Problem.FULL_SCREEN to "fix.FULL_SCREEN",
+        )
         granted = true
         show()
         for ((problem, state) in states) {
@@ -139,7 +149,7 @@ class AlarmHealthScreensTest {
             compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
             compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             tap("health-fix-${problem.name}")
-            assertEquals(problem.name, listOf("fix.${problem.fix!!.name}"), opened.map { it.action })
+            assertEquals(problem.name, listOf(pages.getValue(problem)), opened.map { it.action })
         }
     }
 
@@ -149,9 +159,26 @@ class AlarmHealthScreensTest {
         granted = true
         show()
         val before = reconciles
+        assertTrue(exists("health-NOT_SCHEDULED"))
+        // The set works this time: the warning goes at once, not at the next minute's tick.
+        system.state = HealthState()
         tap("health-fix-NOT_SCHEDULED")
         assertEquals(before + 1, reconciles)
         assertTrue(opened.isEmpty())
+        compose.waitUntil(5_000) { !exists("health-banner") }
+    }
+
+    /** Granted, with the app's notifications turned off in settings: no dialog can help, so the button says Settings. */
+    @Test
+    fun notifications_grantedButOff_buttonSaysSettings() {
+        granted = true
+        system.state = HealthState(notificationsAllowed = false)
+        show()
+        waitForTag("health-fix-NOTIFICATIONS")
+        compose.onNodeWithTag("health-fix-NOTIFICATIONS", useUnmergedTree = true).assertTextEquals("Settings")
+        tap("health-fix-NOTIFICATIONS")
+        assertTrue(permissions.requests.isEmpty())
+        assertEquals(listOf("fix.APP_NOTIFICATIONS"), opened.map { it.action })
     }
 
     @Test

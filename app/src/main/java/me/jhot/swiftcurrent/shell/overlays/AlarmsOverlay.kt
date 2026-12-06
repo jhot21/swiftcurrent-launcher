@@ -12,6 +12,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -118,13 +119,15 @@ internal fun AlarmsOverlay(
     val cards by produceState(emptyList(), presenter, io) {
         presenter.cards(ticks).flowOn(io).collect { value = it }
     }
-    // Read again on each tick (each return to the list, so a fix made in settings shows at once) and on each answer
-    // to the notification permission.
+    // Read again on each tick (each return to the list, so a fix made in settings shows at once), on each answer to
+    // the notification permission, and on each change to the alarms, so a retried set shows once the engine wrote it.
     val health by produceState(HealthView(emptyList(), true), presenter, system, notifications, io) {
         system ?: return@produceState
-        combine(ticks, notifications?.answers ?: flowOf(0)) { _, _ -> }.collect {
+        combine(ticks, notifications?.answers ?: flowOf(0), snapshotFlow { cards }) { _, _, _ -> }.collect {
             value = withContext(io) {
-                HealthView(Health.problems(system.health()), notifications?.deniedForGood() != true)
+                // "Allow" only where the system dialog can still come up: granted with the app's notifications off,
+                // or refused for good, the fix is in settings.
+                HealthView(Health.problems(system.health()), notifications?.canAsk() == true)
             }
         }
     }
@@ -258,7 +261,11 @@ internal fun AlarmsOverlay(
         onFix = { problem ->
             val page = problem.fix
             when {
-                page == null -> presenter.retry()
+                // Read again at once: a failed set that now works leaves no warning standing until the next minute.
+                page == null -> {
+                    presenter.retry()
+                    ticks.value++
+                }
                 problem == Problem.NOTIFICATIONS && notifications != null -> notifications.fix()
                 system != null -> openSettings(system.fixIntent(page))
             }

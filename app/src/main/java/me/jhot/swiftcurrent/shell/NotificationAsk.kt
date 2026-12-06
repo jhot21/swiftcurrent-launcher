@@ -47,6 +47,9 @@ class NotificationAsk(
     /** True once the owner chose "don't ask again" and the permission is still missing. */
     fun deniedForGood(): Boolean = !granted() && system.notificationsBlocked
 
+    /** Whether a request would bring up the system dialog: not granted, and not refused for good. */
+    fun canAsk(): Boolean = !granted() && !system.notificationsBlocked
+
     /** After a save: asks if the dialog can show; true if it asked. */
     fun afterSave(): Boolean = askQuietly()
 
