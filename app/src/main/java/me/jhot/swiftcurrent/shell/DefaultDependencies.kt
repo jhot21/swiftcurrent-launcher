@@ -37,6 +37,7 @@ import me.jhot.swiftcurrent.clock.events.Import
 import me.jhot.swiftcurrent.clock.ring.RingNotifications
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
+import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import me.jhot.swiftcurrent.context.BluetoothDevices
 import me.jhot.swiftcurrent.context.ContextMonitor
 import me.jhot.swiftcurrent.context.DefaultBluetoothDevices
@@ -128,6 +129,15 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         { Instant.ofEpochMilli(nowMs()) },
         ::zone,
     )
+    override val alarms = AlarmsPresenter(
+        alarmStore,
+        { ClockCommands.reconcile(app) },
+        { Instant.ofEpochMilli(nowMs()) },
+        ::zone,
+    )
+
+    override fun clockApp(): Intent? = ClockApp.intent(app.packageManager, app.packageName)
+
     private val oldAlarms = Import(
         database.eventAlarms(),
         alarmStore,

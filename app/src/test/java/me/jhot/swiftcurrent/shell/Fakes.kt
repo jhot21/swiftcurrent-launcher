@@ -262,6 +262,17 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         ::zone,
     )
 
+    override val alarms = me.jhot.swiftcurrent.clock.ui.AlarmsPresenter(
+        alarmStore,
+        { alarmReconciles.incrementAndGet() },
+        { java.time.Instant.ofEpochMilli(nowMillis) },
+        ::zone,
+    )
+
+    /** What a long press on the time opens; null is a phone with no clock app. */
+    @Volatile var clockAppIntent: Intent? = null
+    override fun clockApp(): Intent? = clockAppIntent
+
     /** Counted down when the old alarms' import runs. */
     val imported = java.util.concurrent.CountDownLatch(1)
     override suspend fun importOldAlarms() = imported.countDown()

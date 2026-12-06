@@ -3,7 +3,6 @@ package me.jhot.swiftcurrent.shell
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
@@ -104,6 +103,7 @@ import me.jhot.swiftcurrent.search.sources.UserShortcutSource
 import me.jhot.swiftcurrent.search.sources.webSearchRow
 import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shell.overlays.ActionSheetOverlay
+import me.jhot.swiftcurrent.shell.overlays.AlarmsOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventAlarmOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
 import me.jhot.swiftcurrent.shell.overlays.PopupOverlay
@@ -256,6 +256,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val apps by model.namedApps.collectAsState()
     val scope = rememberCoroutineScope()
     val failedText = stringResource(R.string.search_launch_failed)
+    val noClockApp = stringResource(R.string.home_clock_no_app)
     val packageName = LocalContext.current.packageName
 
     val loadFailed by model.loadFailed.collectAsState()
@@ -448,7 +449,12 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             ) {
                 HomeScreen(
                     state = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail),
-                    onClock = { launcher.intent(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
+                    // Without the alarm logic (a fake with none) there is no list to open.
+                    onClock = { if (deps.alarms != null) state.openAlarms() },
+                    onClockHold = {
+                        gestureTick()
+                        launcher.run { deps.clockApp()?.let(deps::startActivity) ?: LaunchOutcome.Failed(noClockApp) }
+                    },
                     // Without calendar access there is no agenda to show, so the tap offers to grant it.
                     onAgenda = { if (agenda.calendarGranted) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
                     onItem = ::activate,
@@ -621,6 +627,18 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 zone = agendaZone,
                 onShowAgenda = state::openAgenda,
             )
+            is Overlay.Alarms -> deps.alarms?.let { alarms ->
+                AlarmsOverlay(
+                    overlay = o,
+                    presenter = alarms,
+                    scope = scope,
+                    io = io,
+                    now = { Instant.ofEpochMilli(deps.nowMs()) },
+                    zone = deps.zone(),
+                    onMessage = { state.showMessage(ShellMessage.Notice(it)) },
+                    onDismiss = state::dismissOverlay,
+                )
+            }
             is Overlay.Rename -> RenameOverlay(
                 overlay = o,
                 data = data,

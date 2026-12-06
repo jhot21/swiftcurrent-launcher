@@ -1,7 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
 import android.content.Intent
-import android.provider.AlarmClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
@@ -931,20 +930,34 @@ class LauncherShellTest {
     }
 
     @Test
-    fun clock_tap_starts_the_default_clock_app() {
+    fun tapClock_opensAlarms() {
         val deps = start()
         compose.onNodeWithTag("clock").performClick()
-        compose.waitUntil(5_000) { deps.started.isNotEmpty() }
-        assertEquals(AlarmClock.ACTION_SHOW_ALARMS, deps.started.single().action)
+        waitForTag("alarms")
+        assertTrue("the tap no longer hands over to Clock", deps.started.isEmpty())
+        back()
+        waitForNoTag("alarms")
+        compose.onNodeWithTag("clock").assertIsDisplayed()
     }
 
     @Test
-    fun a_clock_app_that_cannot_start_shows_a_message() {
+    fun holdClock_opensSystemClock() {
         val deps = start()
-        deps.startOutcome = LaunchOutcome.Failed("No clock app")
-        compose.onNodeWithTag("clock").performClick()
+        val clock = Intent(Intent.ACTION_MAIN).setClassName("com.google.android.deskclock", "com.android.deskclock.DeskClock")
+        deps.clockAppIntent = clock
+        compose.onNodeWithTag("clock").performTouchInput { longClick() }
+        compose.waitUntil(5_000) { deps.started.isNotEmpty() }
+        assertEquals(clock, deps.started.single())
+    }
+
+    @Test
+    fun holdClock_noClock_saysSo() {
+        val deps = start()
+        deps.clockAppIntent = null
+        compose.onNodeWithTag("clock").performTouchInput { longClick() }
         waitForTag("shell-message")
-        compose.onNodeWithText("No clock app").assertIsDisplayed()
+        compose.onNodeWithText("No clock app found").assertIsDisplayed()
+        assertTrue(deps.started.isEmpty())
     }
 
     @Test

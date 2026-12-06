@@ -460,4 +460,38 @@
     <string name="alarm_still_in_clock">Alarm still set in Clock</string>
     <string name="alarm_still_in_clock_text">%1$s: Swiftcurrent no longer removes this from Clock. Delete it there if you don\'t want it.</string>
     <string name="alarm_open_clock">Open Clock</string>
+    <!-- The time on Home: a tap opens the alarm list, a long press the phone's own clock app. -->
+    <string name="home_clock_alarms">Alarms</string>
+    <string name="home_clock_open_app">Open clock app</string>
+    <string name="home_clock_no_app">No clock app found</string>
+    <!-- Alarm list and editor. -->
+    <string name="alarms_title">Alarms</string>
+    <string name="alarm_add">Add alarm</string>
+    <string name="alarm_today">Today</string>
+    <string name="alarm_tomorrow">Tomorrow</string>
+    <string name="alarm_every_day">Every day</string>
+    <string name="alarm_not_scheduled">Not scheduled</string>
+    <string name="alarm_scheduled_for">Scheduled for %1$s</string>
+    <!-- An event alarm's card: the event's title, then how long before its start it rings. -->
+    <string name="alarm_event_before">%1$s, %2$d min before</string>
+    <string name="alarm_snoozing_until">Snoozing until %1$s</string>
+    <!-- The switch on a card; the argument is the alarm's time. -->
+    <string name="alarm_switch">%1$s alarm</string>
+    <string name="alarm_edit">Edit</string>
+    <string name="alarm_schedule">Schedule alarm</string>
+    <string name="alarm_cancel">Cancel</string>
+    <string name="alarm_pause">Pause alarm</string>
+    <!-- The first and last date of a weekly alarm's pause. -->
+    <string name="alarm_paused">Pause alarm %1$s – %2$s</string>
+    <string name="alarm_name">Alarm name</string>
+    <string name="alarm_sound">Sound</string>
+    <string name="alarm_sound_default">Default</string>
+    <string name="alarm_sound_silent">Silent</string>
+    <string name="alarm_sound_chosen">Chosen sound</string>
+    <string name="alarm_vibrate">Vibrate</string>
+    <string name="alarm_delete">Delete</string>
+    <string name="alarm_deleted">Alarm deleted</string>
+    <string name="alarm_too_many">There are too many alarms already.</string>
+    <string name="alarm_gone">That alarm is gone.</string>
+    <string name="alarm_cannot_ring">That alarm can no longer ring.</string>
 </resources>

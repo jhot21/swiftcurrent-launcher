@@ -9,6 +9,7 @@ import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
 import me.jhot.swiftcurrent.clock.api.AlarmApi
 import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import me.jhot.swiftcurrent.context.BluetoothDevices
 import me.jhot.swiftcurrent.context.MeldModes
 import me.jhot.swiftcurrent.context.NoBluetoothDevices
@@ -50,6 +51,12 @@ interface LauncherDependencies {
 
     /** What other apps ask of the alarms through Android's AlarmClock intents; null where there is none. */
     val alarmApi: AlarmApi? get() = null
+
+    /** The alarm list and editor's logic; null where there is none, so fakes need not provide it. */
+    val alarms: AlarmsPresenter? get() = null
+
+    /** The phone's own clock app's launcher entry, never this app; null if there is none. Blocking (package manager). */
+    fun clockApp(): Intent? = null
 
     /** Moves alarms an older version kept for the Clock handoff into the alarm store; nothing by default. */
     suspend fun importOldAlarms() {}

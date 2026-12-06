@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,8 @@ fun HomeScreen(
     onAgenda: () -> Unit,
     onItem: (Entry) -> Unit,
     onAddFavorites: () -> Unit = {},
+    // A long press on the time: the phone's own clock app.
+    onClockHold: () -> Unit = {},
     insets: WindowInsets = WindowInsets.systemBars,
     // How many favorites fit, reported for the spacing preview (HomeSpacingPage), which says when a row drops off.
     onCapacity: (Int) -> Unit = {},
@@ -95,7 +98,15 @@ fun HomeScreen(
             verticalArrangement = Arrangement.Bottom,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = Tokens.homeGutter)) {
-                AppText(state.clock, AppType.clock, Modifier.testTag("clock").clickable(onClick = onClock))
+                AppText(
+                    state.clock, AppType.clock,
+                    Modifier.testTag("clock").combinedClickable(
+                        onClickLabel = stringResource(R.string.home_clock_alarms),
+                        onLongClickLabel = stringResource(R.string.home_clock_open_app),
+                        onLongClick = onClockHold,
+                        onClick = onClock,
+                    ),
+                )
                 AppText(
                     state.date, AppType.body, Modifier.testTag("date").clickable(onClick = onAgenda),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
