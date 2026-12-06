@@ -33,7 +33,9 @@ fun rememberActivityPermissionRequester(onResult: (String, Boolean) -> Unit): Pe
     // answer to a request made before a rotation arrives in the recreated one.
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        pending?.let { latest(it, granted) }
+        val asked = pending
+        pending = null
+        asked?.let { latest(it, granted) }
     }
     return remember(launcher, context) {
         object : PermissionRequester {
