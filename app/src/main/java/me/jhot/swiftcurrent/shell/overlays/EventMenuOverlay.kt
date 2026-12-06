@@ -7,7 +7,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.EventLink
 import me.jhot.swiftcurrent.agenda.EventMenuIcon
-import me.jhot.swiftcurrent.alarms.EventAlarm
+import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.shell.EventMenuEntry
 import me.jhot.swiftcurrent.shell.EventOverlayActions
 import me.jhot.swiftcurrent.shell.Overlay
@@ -26,7 +26,7 @@ internal fun EventMenuOverlay(
     actions: EventOverlayActions,
     sendTargets: Set<String>,
     title: String,
-    alarmRows: List<EventAlarm>,
+    alarmRows: List<Alarm>,
     zone: ZoneId,
     locale: Locale,
     onLaunching: () -> Unit,

@@ -40,8 +40,8 @@ import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.EventMenuIcon
-import me.jhot.swiftcurrent.alarms.AlarmRule
-import me.jhot.swiftcurrent.alarms.AlarmRules
+import me.jhot.swiftcurrent.clock.events.EventTiming
+import me.jhot.swiftcurrent.clock.events.FollowCalendar
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.SheetCard
@@ -106,8 +106,7 @@ fun EventMenuSheet(
 
 /**
  * Places an alarm for [event]: minutes before a timed event's start, a picked time on its date, or, for an all-day
- * event, a picked time on that day or the evening before. The alarm's own instant decides whether Save is offered, and
- * [warnNotHome] with more than [AlarmRules.LEAD] to go explains that the launcher cannot hand it to Clock.
+ * event, a picked time on that day or the evening before. The alarm's own instant decides whether Save is offered.
  *
  * [pickTime] is the platform dialog in the app and a fake in tests.
  */
@@ -116,8 +115,7 @@ fun EventAlarmSheet(
     event: AgendaEvent,
     now: Instant,
     zone: ZoneId,
-    warnNotHome: Boolean,
-    onSave: (AlarmRule) -> Unit,
+    onSave: (EventTiming) -> Unit,
     onDismiss: () -> Unit,
     pickTime: (initial: LocalTime, onPicked: (LocalTime) -> Unit) -> Unit = rememberPlatformTimePicker(),
 ) {
@@ -142,7 +140,7 @@ fun EventAlarmSheet(
     val minutesValue = if (custom) customText.toIntOrNull() else minutes
     val minutesValid = minutesValue != null && minutesValue in CUSTOM_LEAST..CUSTOM_MOST
     val beforeStart = minutesValue?.takeIf { it in CUSTOM_LEAST..CUSTOM_MOST }
-        ?.let { AlarmRules.alarmAt(AlarmRule.BeforeStart(it), event.start) }
+        ?.let { EventTiming.BeforeStart(it).ringsAt(event.start) }
     val atInstant = pickedAt ?: LocalDateTime.of(eventDate, defaultAtTime).atZone(zone).toInstant()
     val allDayDate = if (eveningBefore) eventDate.minusDays(1) else eventDate
     val allDayTimeNow = allDayTime ?: if (eveningBefore) EVENING else MORNING
@@ -153,8 +151,7 @@ fun EventAlarmSheet(
         byMinutes -> beforeStart
         else -> atInstant
     }
-    val canSave = at != null && AlarmRules.canSave(at, now)
-    val warn = warnNotHome && at != null && Duration.between(now, at) > AlarmRules.LEAD
+    val canSave = at != null && FollowCalendar.canSave(at, now)
 
     fun pick(initial: LocalTime, onPicked: (LocalTime) -> Unit) = pickTime(initial) { onPicked(it) }
 
@@ -210,14 +207,11 @@ fun EventAlarmSheet(
                 )
             }
         }
-        if (warn) {
-            AppText(stringResource(R.string.alarm_not_home), AppType.label, Modifier.testTag("alarm-warn-not-home"), color = Tokens.dimText)
-        }
         SaveButton(canSave) {
             val rule = when {
-                event.allDay -> AlarmRule.At(allDayInstant)
-                byMinutes -> minutesValue?.takeIf { it in CUSTOM_LEAST..CUSTOM_MOST }?.let { AlarmRule.BeforeStart(it) }
-                else -> AlarmRule.At(atInstant)
+                event.allDay -> EventTiming.At(allDayInstant)
+                byMinutes -> minutesValue?.takeIf { it in CUSTOM_LEAST..CUSTOM_MOST }?.let { EventTiming.BeforeStart(it) }
+                else -> EventTiming.At(atInstant)
             }
             if (rule != null) onSave(rule)
         }

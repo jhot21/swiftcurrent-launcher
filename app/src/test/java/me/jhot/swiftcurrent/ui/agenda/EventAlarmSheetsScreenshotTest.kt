@@ -51,7 +51,7 @@ class EventAlarmSheetsScreenshotTest {
     fun eventAlarm_timed() {
         compose.setContent {
             ScreenshotBackdrop {
-                EventAlarmSheet(standup, now, zone, warnNotHome = true, onSave = {}, onDismiss = {}, pickTime = { _, _ -> })
+                EventAlarmSheet(standup, now, zone, onSave = {}, onDismiss = {}, pickTime = { _, _ -> })
             }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/eventAlarm_timed.png")
@@ -61,7 +61,7 @@ class EventAlarmSheetsScreenshotTest {
     fun eventAlarm_allDay() {
         compose.setContent {
             ScreenshotBackdrop {
-                EventAlarmSheet(holiday, now, zone, warnNotHome = false, onSave = {}, onDismiss = {}, pickTime = { _, _ -> })
+                EventAlarmSheet(holiday, now, zone, onSave = {}, onDismiss = {}, pickTime = { _, _ -> })
             }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/eventAlarm_allDay.png")
@@ -73,7 +73,7 @@ class EventAlarmSheetsScreenshotTest {
         val picks: (LocalTime, (LocalTime) -> Unit) -> Unit = { _, onPicked -> onPicked(LocalTime.of(9, 15)) }
         compose.setContent {
             ScreenshotBackdrop {
-                EventAlarmSheet(standup, now, zone, warnNotHome = false, onSave = {}, onDismiss = {}, pickTime = picks)
+                EventAlarmSheet(standup, now, zone, onSave = {}, onDismiss = {}, pickTime = picks)
             }
         }
         compose.onNodeWithText("At a time").performClick()

@@ -14,10 +14,10 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- CALL_PHONE implies a telephony radio to the store; the launcher runs without one. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <!-- Normal permission: event alarms are made and dismissed in the clock app. -->
+    <!-- Normal permission: the clock app guards its alarm list with it, which the time on Home opens until
+         Swiftcurrent has its own list. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- Granted at install: alarms ring at their exact time, also in Doze; an event alarm is still handed to the
-         clock app at a set time. -->
+    <!-- Granted at install: alarms ring at their exact time, also in Doze. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Alarms are set again after a reboot, before the first unlock. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -118,10 +118,17 @@
             </intent-filter>
         </activity>
 
-        <!-- The one wake-up for event alarms. -->
+        <!-- Moves the event alarms an older version kept for the Clock handoff into the alarm store. In the launcher
+             process, whose database holds them, so it hears BOOT_COMPLETED only after the first unlock. Exported to
+             hear the system: both actions are protected broadcasts, and the import is safe to run again. -->
         <receiver
-            android:name=".alarms.AlarmWakeReceiver"
-            android:exported="false" />
+            android:name=".clock.events.ImportReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The alarm clock runs in :alarm, direct-boot aware so it rings before the first unlock. Only :alarm sets
              wake-ups or changes alarm state; the launcher asks it through CommandReceiver. -->

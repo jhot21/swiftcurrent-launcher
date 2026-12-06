@@ -1,9 +1,8 @@
 package me.jhot.swiftcurrent
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import me.jhot.swiftcurrent.alarms.ClockIntents
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.core.LauncherData
-import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.shell.FakeDependencies
 import me.jhot.swiftcurrent.shell.LauncherDependencies
 import org.junit.Assert.assertEquals
@@ -11,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Runs the real activity against fakes, so the app's own start-up read is the baseline to count from. */
@@ -40,23 +40,26 @@ class HomeActivityResumeTest {
         assertEquals(afterFirstResume + 1, fake.contextRefreshes.get())
     }
 
-    // The launcher covers the clock app again after a dismissal; that is no Home press and no return from an app.
+    // Home resuming is one of the calendar check's triggers; the alarm process does the work.
     @Test
-    fun the_return_from_clock_neither_opens_search_nor_navigates() {
-        for (stopped in listOf(false, true)) {
-            val controller = Robolectric.buildActivity(HomeActivity::class.java).setup()
-            val app = controller.get().application as FakeDependenciesApp
-            app.session.navigate(Screen.AppList)
-            if (stopped) controller.pause().stop().restart().start()
+    fun every_resume_asks_the_alarm_process_to_reconcile() {
+        val controller = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        val app = controller.get().application
+        fun reconciles() = shadowOf(app).broadcastIntents.count { it.action == ClockCommands.ACTION_RECONCILE }
+        val afterFirstResume = reconciles()
+        assertTrue("first resume should ask", afterFirstResume >= 1)
 
-            controller.newIntent(ClockIntents.returnHome(app))
-            if (stopped) controller.resume()
+        controller.pause().stop().restart().start().resume()
 
-            assertEquals(Screen.AppList, app.session.screen.value)
-            app.session.navigate(Screen.Home)
-            controller.newIntent(ClockIntents.returnHome(app))
-            assertEquals(Screen.Home, app.session.screen.value)
-            controller.pause().stop().destroy()
-        }
+        assertEquals(afterFirstResume + 1, reconciles())
+    }
+
+    // The import of the Clock-handoff alarms runs when the launcher process starts, as after an update.
+    @Test
+    fun the_process_start_imports_old_alarms() {
+        val controller = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        val fake = (controller.get().application as FakeDependenciesApp).fake
+        fake.imported.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0, fake.imported.count)
     }
 }

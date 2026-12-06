@@ -24,11 +24,13 @@ import me.jhot.swiftcurrent.agenda.send.EventSendAction
 import me.jhot.swiftcurrent.agenda.send.SendContent
 import me.jhot.swiftcurrent.agenda.send.ShareAction
 import me.jhot.swiftcurrent.agenda.send.TaskAction
-import me.jhot.swiftcurrent.alarms.AlarmRule
-import me.jhot.swiftcurrent.alarms.AlarmState
-import me.jhot.swiftcurrent.alarms.EventAlarm
-import me.jhot.swiftcurrent.alarms.EventAlarms
+import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.OccurrenceKey
+import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.events.EventTiming
+import me.jhot.swiftcurrent.clock.events.FollowCalendar
+import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.search.LaunchGate
 import me.jhot.swiftcurrent.search.LaunchOutcome
@@ -78,16 +80,22 @@ class EventOverlayActionsTest {
         AgendaEvent(title, start, start.plusSeconds(3600), false, null, 0, 1, eventId = id)
 
     private fun alarm(
-        state: AlarmState,
         key: OccurrenceKey = event().key,
-        at: Instant = Instant.parse("2026-12-12T17:50:00Z"),
-    ) = EventAlarm(0, key, 1, "Standup", at.plusSeconds(600), AlarmRule.BeforeStart(10), at, "label", state)
+        enabled: Boolean = true,
+        dropped: Boolean = false,
+    ) = Alarm(
+        0,
+        Rule.EventOffset(10, FollowCalendar.link(event()).copy(key = key)),
+        "Standup",
+        enabled = enabled,
+        dropped = dropped,
+    )
 
     private suspend fun join(scope: CoroutineScope = this.scope) {
         scope.coroutineContext[Job]!!.children.toList().joinAll()
     }
 
-    private fun stored(): List<EventAlarm> = runBlocking { deps.eventAlarms.all.first() }
+    private fun stored(): List<Alarm> = runBlocking { deps.eventAlarms.all.first() }
 
     @Test
     fun the_menu_lists_installed_send_apps_then_links_then_share() {
@@ -110,15 +118,14 @@ class EventOverlayActionsTest {
     }
 
     @Test
-    fun only_a_waiting_or_in_clock_row_counts_as_an_alarm() {
+    fun only_a_live_alarm_of_the_occurrence_counts() {
         val key = event().key
         val subject = actions()
 
-        assertTrue(subject.hasAlarm(listOf(alarm(AlarmState.WAITING)), key))
-        assertTrue(subject.hasAlarm(listOf(alarm(AlarmState.IN_CLOCK)), key))
-        assertFalse(subject.hasAlarm(listOf(alarm(AlarmState.REMOVE)), key))
-        assertFalse(subject.hasAlarm(listOf(alarm(AlarmState.DROPPED)), key))
-        assertFalse(subject.hasAlarm(listOf(alarm(AlarmState.WAITING, OccurrenceKey(99, null))), key))
+        assertTrue(subject.hasAlarm(listOf(alarm()), key))
+        assertFalse(subject.hasAlarm(listOf(alarm(dropped = true)), key))
+        assertFalse(subject.hasAlarm(listOf(alarm(enabled = false)), key))
+        assertFalse(subject.hasAlarm(listOf(alarm(OccurrenceKey(99, null))), key))
     }
 
     @Test
@@ -164,63 +171,69 @@ class EventOverlayActionsTest {
         deps.nowMillis = Instant.parse("2026-12-04T12:00:00Z").toEpochMilli()
         val subject = actions()
 
-        subject.create(event(start = Instant.parse("2026-12-04T11:00:00Z")), AlarmRule.BeforeStart(10), "no clock", "past")
+        subject.create(event(start = Instant.parse("2026-12-04T11:00:00Z")), EventTiming.BeforeStart(10), "past")
         join()
         assertEquals(listOf("past"), notices)
+        assertEquals(0, deps.alarmReconciles.get())
 
-        subject.create(event(start = Instant.parse("2026-12-12T18:00:00Z")), AlarmRule.BeforeStart(10), "no clock", "past")
+        val later = event(start = Instant.parse("2026-12-12T18:00:00Z"))
+        subject.create(later, EventTiming.BeforeStart(10), "past")
         join()
         assertEquals(listOf("past"), notices)
-        assertEquals(1, stored().size)
+        // Labelled by the event's title alone, and set by the alarm process, never here.
+        assertEquals(listOf(Alarm(stored().single().id, Rule.EventOffset(10, FollowCalendar.link(later)), "Standup", true)), stored())
+        assertEquals(1, deps.alarmReconciles.get())
     }
 
     @Test
-    fun create_says_when_no_clock_took_it() = runBlocking {
+    fun a_picked_time_is_kept_as_its_instant() = runBlocking {
         deps.nowMillis = Instant.parse("2026-12-04T12:00:00Z").toEpochMilli()
-        deps.fakeAlarmPlatform.takesAlarms = false
-        val subject = actions()
+        val at = Instant.parse("2026-12-12T07:30:00Z")
 
-        subject.create(event(start = Instant.parse("2026-12-04T12:10:00Z")), AlarmRule.BeforeStart(5), "no clock", "past")
+        actions().create(event(), EventTiming.At(at), "past")
         join()
 
-        assertEquals(listOf("no clock"), notices)
-        assertTrue(stored().isEmpty())
+        assertEquals(Rule.EventFixed(at, FollowCalendar.link(event())), stored().single().rule)
+    }
+
+    @Test
+    fun create_replaces_the_occurrences_alarm_dropped_or_not() = runBlocking {
+        deps.nowMillis = Instant.parse("2026-12-04T12:00:00Z").toEpochMilli()
+        deps.alarmStore.save(alarm(dropped = true))
+        deps.alarmStore.save(alarm())
+        val other = event("Other", id = 8)
+        deps.eventAlarms.create(other, EventTiming.BeforeStart(10))
+
+        actions().create(event(), EventTiming.BeforeStart(30), "past")
+        join()
+
+        assertEquals(
+            setOf(other.key to 10, event().key to 30),
+            stored().map { it.rule.eventLink!!.key to (it.rule as Rule.EventOffset).minutes }.toSet(),
+        )
     }
 
     @Test
     fun remove_for_drops_the_occurrences_alarm() = runBlocking {
         val subject = actions()
-        deps.eventAlarms.create(event(), AlarmRule.BeforeStart(10))
-        assertEquals(1, stored().size)
+        deps.eventAlarms.create(event(), EventTiming.BeforeStart(10))
+        deps.eventAlarms.create(event("Two", id = 2), EventTiming.BeforeStart(10))
+        assertEquals(2, stored().size)
+        val asked = deps.alarmReconciles.get()
 
         subject.removeFor(event().key)
         join()
 
-        assertTrue(stored().isEmpty())
-    }
-
-    @Test
-    fun remove_drops_one_row() = runBlocking {
-        val subject = actions()
-        val one = event("One", id = 1)
-        val two = event("Two", id = 2)
-        deps.eventAlarms.create(one, AlarmRule.BeforeStart(10))
-        deps.eventAlarms.create(two, AlarmRule.BeforeStart(10))
-        val id = stored().first { it.key == one.key }.id
-
-        subject.remove(id)
-        join()
-
-        assertEquals(listOf(two.key), stored().map { it.key })
+        assertEquals(listOf(OccurrenceKey(2, null)), stored().map { it.rule.eventLink!!.key })
+        assertEquals(asked + 1, deps.alarmReconciles.get())
     }
 
     @Test
     fun without_alarm_logic_nothing_happens() = runBlocking {
         val subject = actions(alarms = null)
 
-        subject.create(event(), AlarmRule.BeforeStart(10), "no clock", "past")
+        subject.create(event(), EventTiming.BeforeStart(10), "past")
         subject.removeFor(event().key)
-        subject.remove(1)
         join()
 
         assertTrue(notices.isEmpty())
@@ -233,7 +246,7 @@ class EventOverlayActionsTest {
         val child = CoroutineScope(SupervisorJob() + dispatcher)
         val subject = actions(scope = child)
 
-        subject.create(event(), AlarmRule.BeforeStart(10), "no clock", "past")
+        subject.create(event(), EventTiming.BeforeStart(10), "past")
         child.cancel()
         advanceUntilIdle()
 

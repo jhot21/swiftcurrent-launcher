@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.CalendarAccess
-import me.jhot.swiftcurrent.alarms.AlarmState
-import me.jhot.swiftcurrent.alarms.EventAlarm
+import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.events.eventLink
+import me.jhot.swiftcurrent.clock.events.eventRingsAt
 import java.time.Instant
 import java.time.ZoneId
 
@@ -23,13 +24,21 @@ data class AgendaState(
     val events: List<AgendaEvent> = emptyList(),
     val now: Instant,
     val zone: ZoneId,
-    val storedAlarms: List<EventAlarm> = emptyList(),
+    val storedAlarms: List<Alarm> = emptyList(),
 ) {
     /**
-     * The stored alarms still worth showing. A rung alarm's row lasts until the next reconcile, and showing it would
-     * claim an alarm that is no longer set; a dropped one is past by definition and stays to be explained.
+     * The stored event alarms still worth showing. One ringing, snoozed or past lasts until it is stopped or the next
+     * recompute, and showing it would claim an alarm still to come; a switched-off one will not ring. A dropped one is
+     * past by definition and is explained until its event starts.
      */
-    val alarmRows: List<EventAlarm> get() = storedAlarms.filter { it.state == AlarmState.DROPPED || it.at.isAfter(now) }
+    val alarmRows: List<Alarm>
+        get() = storedAlarms.filter {
+            if (it.dropped) {
+                it.rule.eventLink?.start?.isAfter(now) == true
+            } else {
+                it.enabled && it.eventRingsAt()?.isAfter(now) == true
+            }
+        }
 }
 
 /** What the agenda knows: permissions, upcoming events, the time they were read at, and the stored event alarms. */

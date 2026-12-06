@@ -263,9 +263,6 @@
     <string name="alarm_hold">Hold to change its alarm</string>
     <string name="alarm_dropped">Alarm dropped: the event moved and its alarm time had passed</string>
     <string name="alarm_why_dropped">Why the alarm was dropped</string>
-    <string name="alarm_remove">Remove</string>
-    <string name="alarm_removal_cancelled">%1$s was cancelled, alarm still set for %2$s</string>
-    <string name="alarm_removal_moved">%1$s moved, alarm still set for %2$s</string>
     <string name="alarm_menu_create">Create alarm</string>
     <string name="alarm_menu_change">Change alarm</string>
     <string name="alarm_menu_remove">Remove alarm</string>
@@ -283,10 +280,8 @@
     <string name="alarm_custom_minutes">Minutes before start</string>
     <string name="alarm_starts">Starts %1$s</string>
     <string name="alarm_at_time">Alarm at %1$s</string>
-    <string name="alarm_not_home">Swiftcurrent isn\'t your home app, so this alarm won\'t be set.</string>
     <string name="alarm_save">Save</string>
     <string name="alarm_past">That time has already passed.</string>
-    <string name="alarm_no_clock">No clock app took the alarm.</string>
     <string name="calendar_access_needed">Allow calendar access to see your agenda</string>
     <string name="calendar_access_grant">Grant</string>
     <string name="calendar_filter_title">Calendars</string>
@@ -460,4 +455,7 @@
     <string name="alarm_channel_backup">Alarms when ringing could not start</string>
     <string name="alarm_channel_changes">Alarms changed by the calendar</string>
     <string name="alarm_cancelled">Event cancelled, alarm removed</string>
+    <string name="alarm_still_in_clock">Alarm still set in Clock</string>
+    <string name="alarm_still_in_clock_text">%1$s: Swiftcurrent no longer removes this from Clock. Delete it there if you don\'t want it.</string>
+    <string name="alarm_open_clock">Open Clock</string>
 </resources>

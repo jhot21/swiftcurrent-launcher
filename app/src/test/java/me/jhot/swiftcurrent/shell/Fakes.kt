@@ -15,13 +15,12 @@ import me.jhot.swiftcurrent.agenda.AgendaMapper
 import me.jhot.swiftcurrent.agenda.CalendarAccess
 import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.agenda.CalendarRepository
-import me.jhot.swiftcurrent.alarms.AlarmPlatform
-import me.jhot.swiftcurrent.alarms.AlarmRules
-import me.jhot.swiftcurrent.alarms.EventAlarms
-import me.jhot.swiftcurrent.alarms.RoomEventAlarmStore
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
+import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.store.ClockDatabase
+import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.context.MeldModes
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.LauncherData
@@ -231,16 +230,26 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     val fakeCalendar = FakeCalendar()
     override val calendar: CalendarRepository = fakeCalendar
 
-    val fakeAlarmPlatform = FakeAlarmPlatform()
+    private val clockDatabase = androidx.room.Room.inMemoryDatabaseBuilder(
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(),
+        ClockDatabase::class.java,
+    ).build()
+    val alarmStore = RoomAlarmStore(clockDatabase)
 
-    /** Real alarm logic over the in-memory database, the fake calendar and a fake platform, so the sheet's calls really run. */
+    /** How many times the launcher asked the alarm process to act on the store. */
+    val alarmReconciles = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The real launcher side over an in-memory alarm store, so the sheet's calls really write. */
     override val eventAlarms = EventAlarms(
-        RoomEventAlarmStore(database.eventAlarms()),
-        fakeCalendar,
-        fakeAlarmPlatform,
+        alarmStore,
+        { alarmReconciles.incrementAndGet() },
         { java.time.Instant.ofEpochMilli(nowMillis) },
-        { zone() },
-    ) { title, start -> AlarmRules.label(title, start, zone(), java.util.Locale.US, false, "Event") }
+        "Event",
+    )
+
+    /** Counted down when the old alarms' import runs. */
+    val imported = java.util.concurrent.CountDownLatch(1)
+    override suspend fun importOldAlarms() = imported.countDown()
 
     /** The phone's contacts, one row per way to reach them. */
     @Volatile var contactRows: List<ContactRow> = emptyList()
@@ -362,30 +371,6 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         override fun modes() = meldModeNames
         override fun active(): List<String>? = null
     }
-}
-
-/** Records Clock and wake-up requests; [takesAlarms] false stands for a phone with no clock app. */
-internal class FakeAlarmPlatform : AlarmPlatform {
-    @Volatile var home = true
-
-    @Volatile var foreground = true
-
-    @Volatile var screen = true
-
-    @Volatile var takesAlarms = true
-
-    val sets = CopyOnWriteArrayList<java.time.Instant>()
-    val dismissals = CopyOnWriteArrayList<String>()
-    val scheduled = CopyOnWriteArrayList<java.time.Instant?>()
-
-    override fun canLaunch() = foreground || home
-    override fun screenOn() = screen
-    override fun isHome() = home
-    override fun set(at: java.time.Instant, label: String): Boolean = takesAlarms.also { if (it) sets += at }
-    override fun dismiss(label: String): Boolean = takesAlarms.also { if (it) dismissals += label }
-    override suspend fun settle() {}
-    override fun returnHome() {}
-    override fun schedule(at: java.time.Instant?) { scheduled += at }
 }
 
 /** What the launcher asked the vibrator for, so a test can tell which tick fired and how strong. */

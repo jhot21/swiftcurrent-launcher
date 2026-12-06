@@ -26,13 +26,15 @@ import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.agenda.ContentResolverCalendarRepository
-import me.jhot.swiftcurrent.alarms.AlarmRules
-import me.jhot.swiftcurrent.alarms.AndroidAlarmPlatform
-import me.jhot.swiftcurrent.alarms.EventAlarms
-import me.jhot.swiftcurrent.alarms.RoomEventAlarmStore
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.LauncherAppsCatalog
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
+import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.events.Import
+import me.jhot.swiftcurrent.clock.ring.RingNotifications
+import me.jhot.swiftcurrent.clock.store.ClockDatabase
+import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.context.BluetoothDevices
 import me.jhot.swiftcurrent.context.ContextMonitor
 import me.jhot.swiftcurrent.context.DefaultBluetoothDevices
@@ -107,15 +109,26 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     override fun packagesChanged() = connectedApps.clear()
     override val calendar: CalendarRepository = ContentResolverCalendarRepository(app)
+
+    // The alarm process's own store, opened here too (one instance per process) so the launcher writes event alarms
+    // and shows their marks; the alarm process sets and rings them.
+    private val alarmStore = RoomAlarmStore(ClockDatabase.open(app))
     override val eventAlarms = EventAlarms(
-        RoomEventAlarmStore(database.eventAlarms()),
-        calendar,
-        AndroidAlarmPlatform(app, { session.launcherVisible }, ::zone),
+        alarmStore,
+        { ClockCommands.reconcile(app) },
         { Instant.ofEpochMilli(nowMs()) },
-        ::zone,
-    ) { title, start ->
-        AlarmRules.label(title, start, zone(), Locale.getDefault(), DateFormat.is24HourFormat(app), app.getString(R.string.alarm_untitled))
-    }
+        app.getString(R.string.alarm_untitled),
+    )
+    private val oldAlarms = Import(
+        database.eventAlarms(),
+        alarmStore,
+        { app.getSystemService(android.os.UserManager::class.java).isUserUnlocked },
+        app.getString(R.string.alarm_untitled),
+        { id, label -> RingNotifications(app).stillInClock(id, label) },
+        { ClockCommands.reconcile(app) },
+    )
+
+    override suspend fun importOldAlarms() = oldAlarms.run()
     override val lock: LockController = AccessibilityLockController()
     override val setupEnv: SetupEnv = AndroidSetupEnv(app)
     override val haptics: HapticPlayer = VibratorHaptics(app)

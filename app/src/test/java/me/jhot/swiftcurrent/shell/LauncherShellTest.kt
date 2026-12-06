@@ -503,42 +503,15 @@ class LauncherShellTest {
     }
 
     @Test
-    fun removing_now_from_the_agenda_drops_the_removal_line() {
+    fun a_saved_alarm_is_marked_and_handed_to_the_alarm_process() {
         val deps = holdEvent(teamSync)
         compose.onNodeWithText("Create alarm").performClick()
         waitForTag("event-alarm-sheet")
         compose.onNodeWithTag("alarm-save").performClick()
+
         waitForTag("agenda-alarm")
-        // The event is cancelled, so the alarm the clock holds is now one to be dismissed.
-        deps.fakeCalendar.alarmRows = emptyList()
-        val id = kotlinx.coroutines.runBlocking {
-            deps.eventAlarms.reconcile()
-            deps.eventAlarms.all.first().single().id
-        }
-        waitForTag("agenda-removal-$id")
-        compose.onNodeWithText(res(R.string.alarm_remove)).performClick()
-        waitForNoTag("agenda-removal-$id")
         waitForTag("agenda-sheet")
-    }
-
-    @Test
-    fun an_alarm_no_clock_app_took_says_so_and_leaves_the_agenda_open() {
-        val deps = startWithAgenda(listOf(teamSync))
-        deps.fakeAlarmPlatform.takesAlarms = false
-        waitForTag("event")
-        compose.onNodeWithTag("date").performClick()
-        waitForTag("agenda-sheet")
-
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
-        compose.onNodeWithText("Create alarm").performClick()
-        waitForTag("event-alarm-sheet")
-        compose.onNodeWithTag("alarm-save").performClick()
-
-        waitForTag("shell-message")
-        compose.onNodeWithText("No clock app took the alarm.").assertIsDisplayed()
-        waitForTag("agenda-sheet")
-        assertTrue(!exists("agenda-alarm"))
+        compose.waitUntil(5_000) { deps.alarmReconciles.get() > 0 }
     }
 
     @Test

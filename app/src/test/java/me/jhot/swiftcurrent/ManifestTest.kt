@@ -193,4 +193,18 @@ class ManifestTest {
     fun home_is_locked_to_portrait_because_the_capacity_math_is_portrait_only() {
         assertEquals("portrait", home.getAttributeNS(androidNs, "screenOrientation"))
     }
+
+    // The import reads the launcher's credential-protected database, so its receiver is in the main process and not
+    // direct-boot aware: BOOT_COMPLETED arrives after the first unlock.
+    @Test
+    fun the_old_alarm_import_runs_in_the_main_process_after_boot_and_update() {
+        val import = receiver(".clock.events.ImportReceiver")
+        assertEquals("", import.attr("process"))
+        assertEquals("", import.attr("directBootAware"))
+        val actions = import.getElementsByTagName("action").let { list ->
+            (0 until list.length).map { (list.item(it) as Element).attr("name") }.toSet()
+        }
+        assertEquals(setOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"), actions)
+        assertTrue(elements("receiver").none { it.attr("name") == ".alarms.AlarmWakeReceiver" })
+    }
 }

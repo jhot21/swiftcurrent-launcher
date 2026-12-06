@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.provider.AlarmClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Log
@@ -159,6 +161,46 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     )
 
     /**
+     * An alarm an older version left in the clock app and meant to dismiss, which nothing here dismisses any more. Its
+     * button opens the clock app's alarms, so the owner can delete it there. Posted by the launcher process.
+     */
+    fun stillInClock(legacyId: Long, label: String) {
+        val clock = clockApp()
+        post(
+            legacyId,
+            STILL_IN_CLOCK_ID,
+            Notification.Builder(app, CHANNEL_CHANGES)
+                .setSmallIcon(R.drawable.ic_alarm)
+                .setContentTitle(app.getString(R.string.alarm_still_in_clock))
+                .setContentText(label)
+                .setStyle(Notification.BigTextStyle().bigText(app.getString(R.string.alarm_still_in_clock_text, label)))
+                .setAutoCancel(true)
+                .apply {
+                    if (clock != null) {
+                        val open = PendingIntent.getActivity(app, legacyId.toInt(), clock, PendingIntent.FLAG_IMMUTABLE)
+                        setContentIntent(open)
+                        addAction(action(R.string.alarm_open_clock, open))
+                    }
+                }
+                .build(),
+            tag = legacyTag(legacyId),
+        )
+    }
+
+    /** The clock app's alarm list, never this app's own. */
+    private fun clockApp(): Intent? {
+        val show = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+        val target = try {
+            app.packageManager.queryIntentActivities(show, PackageManager.ResolveInfoFlags.of(0))
+                .firstOrNull { it.activityInfo.packageName != app.packageName }?.activityInfo
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "cannot look for the clock app", e)
+            null
+        } ?: return null
+        return show.setClassName(target.packageName, target.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
      * The ringing service was refused: the notification itself rings, insistently, on the alarm stream, and its screen
      * starts the service from the foreground.
      */
@@ -189,10 +231,10 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
 
     fun clearBackup(alarmId: Long) = manager.cancel(tag(alarmId), BACKUP_ID)
 
-    private fun post(alarmId: Long, id: Int, notification: Notification) {
+    private fun post(alarmId: Long, id: Int, notification: Notification, tag: String = tag(alarmId)) {
         ensureChannels()
         try {
-            manager.notify(tag(alarmId), id, notification)
+            manager.notify(tag, id, notification)
         } catch (e: RuntimeException) {
             // No notification permission is not a reason to lose the rest of the work.
             Log.e(TAG, "cannot post notification for alarm $alarmId", e)
@@ -251,7 +293,11 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         const val MISSED_ID = 11
         const val BACKUP_ID = 12
         const val CANCELLED_ID = 13
+        const val STILL_IN_CLOCK_ID = 14
 
         fun tag(alarmId: Long) = "alarm:$alarmId"
+
+        /** Old rows' ids are not alarm ids, so they get their own tag. */
+        fun legacyTag(legacyId: Long) = "legacy-alarm:$legacyId"
     }
 }

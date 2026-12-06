@@ -41,14 +41,17 @@ open class SwiftcurrentApp : Application() {
 
     private val alarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Brings the stored alarms up to date; [done] runs when that has finished, however it went. */
-    fun reconcileAlarms(done: () -> Unit = {}) {
+    /**
+     * Moves the event alarms an older version kept for the Clock handoff into the alarm store; [done] runs when that
+     * has finished, however it went. Safe to run any number of times.
+     */
+    fun importOldAlarms(done: () -> Unit = {}) {
         alarmScope.launch {
             try {
-                dependencies.eventAlarms?.reconcile()
+                dependencies.importOldAlarms()
             } catch (e: Exception) {
-                // An alarm that could not be looked after must not take the launcher down with it.
-                Log.e("EventAlarms", "reconcile failed", e)
+                // An import that failed is tried again at the next start; it must not take the launcher down.
+                Log.e("AlarmImport", "import failed", e)
             } finally {
                 done()
             }
@@ -68,10 +71,10 @@ open class SwiftcurrentApp : Application() {
         // App lifetime: never unregistered, so any screen-off resets the launcher.
         registerReceiver(ScreenResetReceiver(session), ScreenResetReceiver.filter(), Context.RECEIVER_NOT_EXPORTED)
 
-        // A removal waits for the screen to go off, so that the clock app is never seen.
+        // Screen off is one of the calendar check's triggers, while this process runs.
         registerReceiver(
             object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = reconcileAlarms()
+                override fun onReceive(context: Context, intent: Intent) = ClockCommands.reconcile(context)
             },
             ScreenResetReceiver.filter(),
             Context.RECEIVER_NOT_EXPORTED,
@@ -100,8 +103,8 @@ open class SwiftcurrentApp : Application() {
         )
         // A stopped process missed every broadcast, so read once at start.
         dependencies.refreshContext()
-        // Also what re-arms the wake-up after a reboot: as home app, this process starts with the phone.
-        reconcileAlarms()
+        // After an update the launcher starts (as home app) before anything else touches the old alarms.
+        importOldAlarms()
         ClockCommands.reconcile(this)
     }
 }

@@ -56,7 +56,6 @@ import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
-import me.jhot.swiftcurrent.alarms.EventAlarm
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
 import me.jhot.swiftcurrent.context.DefaultMeldModes
@@ -118,9 +117,7 @@ import me.jhot.swiftcurrent.shortcuts.userShortcutAppLabel
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
-import me.jhot.swiftcurrent.ui.agenda.RemovalTemplates
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
-import me.jhot.swiftcurrent.ui.agenda.removalLines
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -312,15 +309,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val agendaFormatter = rememberAgendaFormatter()
     val locale = LocalLocale.current.platformLocale
     val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    val removalTemplates = RemovalTemplates(
-        untitled = stringResource(R.string.alarm_untitled),
-        cancelled = stringResource(R.string.alarm_removal_cancelled),
-        moved = stringResource(R.string.alarm_removal_moved),
-    )
     val marks = remember(alarmRows, agendaZone, alarmTimeFormat) { alarmMarks(alarmRows, agendaZone, alarmTimeFormat) }
-    val removals = remember(alarmRows, agendaZone, alarmTimeFormat, removalTemplates) {
-        removalLines(alarmRows, agendaZone, alarmTimeFormat, removalTemplates)
-    }
     // One pass gives the whole line and the part after the title, so Home can cut only the title.
     val nextLine = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone, agenda.calendarGranted) {
         if (agenda.calendarGranted) agendaFormatter.nextLineParts(agendaEvents, agendaNow, agendaZone) else null
@@ -589,10 +578,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 zone = agendaZone,
                 onEvent = { e -> state.dismissOverlay(); launcher.intent(AgendaIntents.view(e, agendaZone)) },
                 alarms = marks,
-                removals = removals,
                 // Without the alarm logic (a fake with no clock) a hold has nothing to open.
                 onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
-                onRemoveNow = eventActions::remove,
             )
         }
         when (val o = overlay) {
@@ -629,8 +616,6 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             )
             is Overlay.EventAlarm -> EventAlarmOverlay(
                 overlay = o,
-                io = io,
-                isNotHome = { deps.eventAlarms?.isHome == false },
                 actions = eventActions,
                 now = agendaNow,
                 zone = agendaZone,
