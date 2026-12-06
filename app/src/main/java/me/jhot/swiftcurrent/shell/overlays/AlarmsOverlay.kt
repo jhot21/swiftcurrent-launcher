@@ -32,6 +32,7 @@ import me.jhot.swiftcurrent.clock.ui.rememberSoundPicker
 import me.jhot.swiftcurrent.clock.ui.rememberTimePicker
 import me.jhot.swiftcurrent.shell.Overlay
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -92,16 +93,26 @@ internal fun AlarmsOverlay(
         }
     }
 
+    // Cleared only while an editor stays open, or when another one opens: a save that closed the editor keeps it set,
+    // so a tap that lands before the sheet has gone cannot save the same draft twice.
+    LaunchedEffect(editing) { if (editing != null) saving = false }
+
     fun save(write: suspend () -> SaveResult) {
         if (saving) return
         saving = true
         scope.launch {
+            var result: SaveResult? = null
             try {
-                report(withContext(io) { write() })
+                result = withContext(io) { write() }
+                report(result)
             } finally {
-                saving = false
+                if (result !is SaveResult.Saved && result != SaveResult.Gone) saving = false
             }
         }
+    }
+
+    fun create(time: LocalTime) {
+        scope.launch { report(withContext(io) { presenter.create(time) }) }
     }
 
     AlarmListScreen(
@@ -120,7 +131,7 @@ internal fun AlarmsOverlay(
         onOpen = { id -> scope.launch { editing = withContext(io) { presenter.draftFor(id) } } },
         onAdd = {
             pickTime(nextWholeHour(now().atZone(zone).toLocalTime())) { time ->
-                save { presenter.create(time) }
+                create(time)
             }
         },
         onClose = onDismiss,

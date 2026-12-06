@@ -27,7 +27,6 @@ import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.shell.Overlay
 import me.jhot.swiftcurrent.shell.overlays.AlarmsOverlay
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,8 +65,8 @@ class AlarmScreensTest {
     private val messages = mutableListOf<String>()
     private var dismissed = false
 
-    @After
-    fun close() = db.close()
+    // Not closed: the compose rule disposes the screen only after @After, so the list's flow and a save in flight would
+    // still be reading a closed database, and their exceptions would surface in a later test.
 
     private fun save(alarm: Alarm) = runBlocking { store.save(alarm) }
     private fun stored() = runBlocking { store.readAll() }.map { it.first }
