@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -90,10 +92,9 @@ fun AlarmListScreen(
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
     var menu by remember { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxSize().testTag("alarms").background(AlarmLook.background)
-            // Nothing below (Home) may be touched through the list.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
+        Modifier.fillMaxSize().testTag("alarms").background(AlarmLook.background),
     ) {
+        TouchShield()
         Column(Modifier.fillMaxSize()) {
             // The toolbar takes a lighter grey once the cards scroll under it, as Clock's does.
             Row(
@@ -206,6 +207,19 @@ private fun AlarmSnackbar(snack: AlarmSnack?, onGone: () -> Unit) {
 }
 
 private const val SNACK_MS = 5_000L
+
+/**
+ * Keeps touches from reaching what is under a full-screen page (Home). A sibling behind the content rather than a
+ * click on the page itself, which would merge every plain text on the page into one node for accessibility tools.
+ */
+@Composable
+internal fun BoxScope.TouchShield() {
+    Spacer(
+        Modifier.matchParentSize()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+            .clearAndSetSemantics {},
+    )
+}
 
 /** The toolbar's menu, as Clock's (ref 14a): a rounded card at the top right; a tap outside closes it. */
 @Composable

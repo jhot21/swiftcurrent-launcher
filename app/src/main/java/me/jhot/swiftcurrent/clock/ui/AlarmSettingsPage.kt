@@ -106,9 +106,9 @@ fun AlarmSettingsPage(
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     var open by rememberSaveable { mutableStateOf<Choice?>(null) }
     Box(
-        Modifier.fillMaxSize().testTag("alarm-settings").background(AlarmLook.background)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
+        Modifier.fillMaxSize().testTag("alarm-settings").background(AlarmLook.background),
     ) {
+        TouchShield()
         Column(Modifier.fillMaxSize()) {
             // The large title scrolls away into the toolbar, as Clock's collapsing one does (ref 14c).
             Row(

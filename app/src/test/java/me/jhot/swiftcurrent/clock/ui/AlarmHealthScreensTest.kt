@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -151,6 +153,23 @@ class AlarmHealthScreensTest {
             tap("health-fix-${problem.name}")
             assertEquals(problem.name, listOf(pages.getValue(problem)), opened.map { it.action })
         }
+    }
+
+    /**
+     * Accessibility tools (and uiautomator) read the warning's words as their own nodes: nothing on the page merges
+     * them into one, as a click on the whole page did.
+     */
+    @Test
+    fun pages_keepTheirTextsApart() {
+        system.state = HealthState(alarmVolumeZero = true)
+        granted = true
+        show()
+        waitForTag("health-banner")
+        fun texts(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
+        assertEquals(null, texts("alarms"))
+        assertTrue(compose.onAllNodesWithTag("health-VOLUME_ZERO").fetchSemanticsNodes().size == 1)
+        openSettings()
+        assertEquals(null, texts("alarm-settings"))
     }
 
     @Test
