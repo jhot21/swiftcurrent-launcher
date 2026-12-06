@@ -31,6 +31,7 @@ import me.jhot.swiftcurrent.clock.ui.AlarmListScreen
 import me.jhot.swiftcurrent.clock.ui.AlarmSnack
 import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import me.jhot.swiftcurrent.clock.ui.PickDate
+import me.jhot.swiftcurrent.clock.ui.PickRange
 import me.jhot.swiftcurrent.clock.ui.PickSound
 import me.jhot.swiftcurrent.clock.ui.PickTime
 import me.jhot.swiftcurrent.clock.ui.SaveResult
@@ -38,6 +39,7 @@ import me.jhot.swiftcurrent.clock.ui.ToggleResult
 import me.jhot.swiftcurrent.clock.ui.alarmSetText
 import me.jhot.swiftcurrent.clock.ui.nextWholeHour
 import me.jhot.swiftcurrent.clock.ui.rememberDatePicker
+import me.jhot.swiftcurrent.clock.ui.rememberRangePicker
 import me.jhot.swiftcurrent.clock.ui.rememberSoundPicker
 import me.jhot.swiftcurrent.clock.ui.rememberTimePicker
 import me.jhot.swiftcurrent.shell.Overlay
@@ -67,8 +69,10 @@ internal fun AlarmsOverlay(
     onEditorClosed: () -> Unit = {},
     onSettings: (() -> Unit)? = {},
     pickTime: PickTime = rememberTimePicker(),
-    /** Null is the platform dialog, its weeks starting as the settings say. */
+    /** Null is Clock's date picker, its weeks starting as the settings say. */
     pickDate: PickDate? = null,
+    /** Null is Clock's range picker for a pause, its weeks starting as the settings say. */
+    pickRange: PickRange? = null,
     pickSound: PickSound = rememberSoundPicker(),
 ) {
     val res = LocalContext.current.resources
@@ -76,8 +80,8 @@ internal fun AlarmsOverlay(
         presenter.weekStart.flowOn(io).collect { value = it }
     }
     val formats = rememberAlarmFormats(zone).withWeekStart(weekStart)
-    val platformDates = rememberDatePicker(weekStart)
-    val dates = pickDate ?: platformDates
+    val dates = pickDate ?: rememberDatePicker(weekStart)
+    val ranges = pickRange ?: rememberRangePicker(weekStart)
     // Cards are worked out again on each tick: every minute, so Today/Tomorrow and Dismiss follow the clock, and on
     // each return to the screen, since a minute's wait does not run while the phone sleeps.
     val ticks = remember { MutableStateFlow(0) }
@@ -234,6 +238,7 @@ internal fun AlarmsOverlay(
             visible = editing != null,
             pickTime = pickTime,
             pickDate = dates,
+            pickRange = ranges,
             pickSound = pickSound,
         )
     }

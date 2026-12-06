@@ -89,6 +89,7 @@ class AlarmScreensTest {
         overlay: Overlay.Alarms = Overlay.Alarms(),
         pickTime: PickTime = { _, _ -> },
         pickDate: PickDate = { _, _, _ -> },
+        pickRange: PickRange = { _, _, _ -> },
         presenter: AlarmsPresenter = this.presenter,
     ) {
         shown = overlay
@@ -108,6 +109,7 @@ class AlarmScreensTest {
                 onDismiss = { dismissed = true },
                 pickTime = pickTime,
                 pickDate = pickDate,
+                pickRange = pickRange,
                 pickSound = { _, _ -> },
             )
         }
@@ -337,21 +339,52 @@ class AlarmScreensTest {
     fun editor_movingOnlyTheEndOfAPauseUnderWay_isSaved() {
         val pause = today.minusDays(2)..today.plusDays(1)
         val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY), pause), "", enabled = true))
-        // The start dialog offers nothing the presenter refuses (review 10b): today at the earliest, and today keeps the
-        // pause's own start, since a pause under way already covers today.
-        val picks = ArrayDeque(listOf(today, today.plusDays(6)))
-        val earliest = mutableListOf<LocalDate>()
-        show(Overlay.Alarms(editId = id), pickDate = { _, first, picked ->
-            earliest += first
-            picked(picks.removeFirst().also { assertTrue(it >= first) })
+        // One range dialog, as Clock's (task 10c). It offers nothing the presenter refuses: today at the earliest, so the
+        // pause shows from today, and today keeps the pause's own start, since a pause under way already covers today.
+        val asked = mutableListOf<Pair<ClosedRange<LocalDate>?, LocalDate>>()
+        show(Overlay.Alarms(editId = id), pickRange = { shown, first, picked ->
+            asked += shown to first
+            picked(today..today.plusDays(6))
         })
         waitForTag("alarm-pause")
         compose.onNodeWithTag("alarm-pause").performClick()
         compose.onNodeWithTag("alarm-editor-save").performClick()
 
         compose.waitUntil(5_000) { (stored().single().rule as Rule.Weekly).pause != pause }
-        assertEquals(listOf(today, today), earliest)
+        assertEquals(listOf<Pair<ClosedRange<LocalDate>?, LocalDate>>(today..today.plusDays(1) to today), asked)
         assertEquals(pause.start..today.plusDays(6), (stored().single().rule as Rule.Weekly).pause)
+    }
+
+    @Test
+    fun editor_newPause_isOneRangeFromToday() {
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "", enabled = true))
+        val asked = mutableListOf<Pair<ClosedRange<LocalDate>?, LocalDate>>()
+        show(Overlay.Alarms(editId = id), pickRange = { shown, first, picked ->
+            asked += shown to first
+            picked(today.plusDays(1)..today.plusDays(3))
+        })
+        waitForTag("alarm-pause")
+        compose.onNodeWithTag("alarm-pause").performClick()
+        compose.onNodeWithTag("alarm-editor-save").performClick()
+
+        compose.waitUntil(5_000) { (stored().single().rule as Rule.Weekly).pause != null }
+        assertEquals(listOf<Pair<ClosedRange<LocalDate>?, LocalDate>>(null to today), asked)
+        assertEquals(today.plusDays(1)..today.plusDays(3), (stored().single().rule as Rule.Weekly).pause)
+    }
+
+    // Clock's "Schedule alarm" opens the date picker with no day picked (ref 07); editing a scheduled one picks its date.
+    @Test
+    fun editor_schedule_offersNoDayPicked_andEditOffersTheScheduledOne() {
+        val offered = mutableListOf<LocalDate?>()
+        show(Overlay.Alarms(draft = AlarmDraft(time = LocalTime.of(7, 0))), pickDate = { initial, _, picked ->
+            offered += initial
+            picked(today.plusDays(8))
+        })
+        waitForTag("alarm-schedule")
+        compose.onNodeWithTag("alarm-schedule").performClick()
+        waitForTag("alarm-schedule-cancel")
+        compose.onAllNodesWithTag("alarm-schedule")[0].performClick()
+        assertEquals(listOf(null, today.plusDays(8)), offered)
     }
 
     // The list may stay open past midnight, or be returned to the next morning: "Tomorrow" must then say "Today".

@@ -140,7 +140,7 @@ class AlarmScreenshotTest {
             scheduleDate = { d, _ -> d }, pause = { d, _, _ -> d },
             onSave = {}, onDelete = if (draft.id == 0L) null else ({}), onDismiss = {},
             upcoming = { upcomingDate },
-            pickTime = { _, _ -> }, pickDate = { _, _, _ -> }, pickSound = { _, _ -> },
+            pickTime = { _, _ -> }, pickDate = { _, _, _ -> }, pickRange = { _, _, _ -> }, pickSound = { _, _ -> },
         )
     }
 

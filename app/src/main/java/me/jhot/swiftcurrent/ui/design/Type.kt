@@ -53,6 +53,9 @@ object AppType {
     /** An alarm's time: thin when it is off (and in the editor), heavier when it is on, as Clock draws them. */
     val alarmTime = TextStyle(fontFamily = thin, fontWeight = FontWeight(200), fontSize = 48.sp, lineHeight = 56.sp)
     val alarmTimeOn = alarmTime.copy(fontFamily = regular, fontWeight = FontWeight(400))
+
+    /** The font the alarm pickers put in Material 3's own type scale; their sizes stay Material's, as Clock's do. */
+    val materialFont: FontFamily = regular
 }
 
 @Composable

@@ -105,6 +105,7 @@ fun AlarmEditorSheet(
     visible: Boolean = true,
     pickTime: PickTime = rememberTimePicker(),
     pickDate: PickDate = rememberDatePicker(formats.weekStart),
+    pickRange: PickRange = rememberRangePicker(formats.weekStart),
     pickSound: PickSound = rememberSoundPicker(),
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
@@ -135,14 +136,11 @@ fun AlarmEditorSheet(
                 draft.pause,
                 onPick = {
                     val paused = current.pause
-                    // The dialog offers no date the presenter refuses, so nothing before today. A pause under way already
-                    // covers today, so picking today keeps its own start in the past; only its end really moves then.
-                    val underWay = paused != null && paused.start < today
-                    pickDate(if (underWay) today else paused?.start ?: today, today) { picked ->
-                        val start = paused?.start?.takeIf { underWay && picked == today } ?: picked
-                        pickDate(maxOf(start, paused?.endInclusive ?: start), maxOf(start, today)) { end ->
-                            pause(current, start, end)?.let { draft = it }
-                        }
+                    // One range, as Clock's. It offers no day the presenter refuses, so nothing before today; a pause
+                    // under way shows from today, and keeps its own start if today is still picked.
+                    pickRange(pauseShown(paused, today), today) { picked ->
+                        val range = pauseFrom(paused, today, picked)
+                        pause(current, range.start, range.endInclusive)?.let { draft = it }
                     }
                 },
                 onCancel = { draft = current.copy(pause = null) },
@@ -265,7 +263,8 @@ private fun StatusLine(
     today: LocalDate,
     next: LocalDate?,
     editable: Boolean,
-    pickDate: (LocalDate) -> Unit,
+    /** Opens the date picker with that date picked, or none. */
+    pickDate: (LocalDate?) -> Unit,
     onCancelDate: () -> Unit,
 ) {
     val date = draft.date
@@ -301,7 +300,7 @@ private fun StatusLine(
             Row(
                 Modifier.heightIn(min = 48.dp)
                     .testTag(if (date != null) "alarm-schedule-cancel" else "alarm-schedule")
-                    .clickable(role = Role.Button) { if (date != null) onCancelDate() else pickDate(today) }
+                    .clickable(role = Role.Button) { if (date != null) onCancelDate() else pickDate(null) }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
