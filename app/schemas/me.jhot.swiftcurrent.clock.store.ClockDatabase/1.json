@@ -1,0 +1,248 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "cf3b60ea19eae75535a93114010f2712",
+    "entities": [
+      {
+        "tableName": "alarm",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `legacyId` INTEGER, `label` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `vibrate` INTEGER NOT NULL, `ringtone` TEXT, `revision` INTEGER NOT NULL, `dropped` INTEGER NOT NULL, `kind` TEXT NOT NULL, `timeNanos` INTEGER, `date` INTEGER, `days` INTEGER, `pauseStart` INTEGER, `pauseEnd` INTEGER, `minutes` INTEGER, `fixedAt` TEXT, `event_seriesId` INTEGER, `event_instanceMs` INTEGER, `event_calendarId` INTEGER, `event_title` TEXT, `event_start` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "legacyId",
+            "columnName": "legacyId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vibrate",
+            "columnName": "vibrate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ringtone",
+            "columnName": "ringtone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dropped",
+            "columnName": "dropped",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rule.kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rule.timeNanos",
+            "columnName": "timeNanos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.date",
+            "columnName": "date",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.days",
+            "columnName": "days",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.pauseStart",
+            "columnName": "pauseStart",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.pauseEnd",
+            "columnName": "pauseEnd",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.minutes",
+            "columnName": "minutes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.fixedAt",
+            "columnName": "fixedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rule.event.seriesId",
+            "columnName": "event_seriesId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.event.instanceMs",
+            "columnName": "event_instanceMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.event.calendarId",
+            "columnName": "event_calendarId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rule.event.title",
+            "columnName": "event_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rule.event.start",
+            "columnName": "event_start",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alarm_legacyId",
+            "unique": true,
+            "columnNames": [
+              "legacyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_alarm_legacyId` ON `${TABLE_NAME}` (`legacyId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "occurrence",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alarmId` INTEGER NOT NULL, `revision` INTEGER NOT NULL, `scheduledFor` TEXT NOT NULL, `phase` TEXT NOT NULL, `ringsAt` TEXT NOT NULL, `deadline` TEXT, `lastDone` TEXT, PRIMARY KEY(`alarmId`))",
+        "fields": [
+          {
+            "fieldPath": "alarmId",
+            "columnName": "alarmId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduledFor",
+            "columnName": "scheduledFor",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phase",
+            "columnName": "phase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ringsAt",
+            "columnName": "ringsAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deadline",
+            "columnName": "deadline",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastDone",
+            "columnName": "lastDone",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alarmId"
+          ]
+        }
+      },
+      {
+        "tableName": "settings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `silenceAfterMs` INTEGER NOT NULL, `snoozeMs` INTEGER NOT NULL, `crescendoMs` INTEGER NOT NULL, `volumeButtons` TEXT NOT NULL, `weekStart` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "silenceAfterMs",
+            "columnName": "silenceAfterMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoozeMs",
+            "columnName": "snoozeMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "crescendoMs",
+            "columnName": "crescendoMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "volumeButtons",
+            "columnName": "volumeButtons",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weekStart",
+            "columnName": "weekStart",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'cf3b60ea19eae75535a93114010f2712')"
+    ]
+  }
+}
