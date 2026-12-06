@@ -77,7 +77,8 @@ class ApiActivityTest {
 
     @Test
     fun showAlarms_opensTheOverlay() {
-        val activity = start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+        // Through the open alias's own class, the one SHOW_ALARMS reaches.
+        val activity = start(Intent(AlarmClock.ACTION_SHOW_ALARMS), AlarmListActivity::class.java)
 
         assertTrue(activity.isFinishing)
         assertEquals(HomeActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
@@ -117,6 +118,38 @@ class ApiActivityTest {
 
         assertTrue(activity.isFinishing)
         assertEquals(0, runBlocking { app.fake.alarmStore.readAll() }.size)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    /** Each alarm-changing action, sent straight to the open class, changes nothing and opens nothing. */
+    @Test
+    fun openClass_refusesEveryGuardedAction() {
+        val all = { a: String -> Intent(a).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_ALL) }
+        runBlocking { app.fake.alarmStore.save(me.jhot.swiftcurrent.clock.Alarm(0, Rule.Once(LocalTime.of(9, 0), java.time.LocalDate.of(2099, 1, 1)), "Kept", true)) }
+        for (intent in listOf(set(7, "Gym"), all(AlarmClock.ACTION_DISMISS_ALARM), Intent(AlarmClock.ACTION_SNOOZE_ALARM))) {
+            val activity = start(intent, AlarmListActivity::class.java)
+            assertTrue(intent.action, activity.isFinishing)
+            assertNull(intent.action, shadowOf(activity).nextStartedActivity)
+        }
+        assertEquals(listOf("Kept"), labels())
+        assertTrue(app.fake.alarmActions.isEmpty())
+        assertEquals(0, app.fake.alarmReconciles.get())
+    }
+
+    /** A SET_ALARM with no hour reads as "show the list", but only SHOW_ALARMS itself may use the open class. */
+    @Test
+    fun openClass_refusesSetAlarmWithoutAnHour() {
+        val activity = start(Intent(AlarmClock.ACTION_SET_ALARM), AlarmListActivity::class.java)
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    /** Ruling R11b-6: a headless request never brings up the notification permission dialog. */
+    @Test
+    fun setAlarm_skipUi_asksForNoPermission() {
+        val activity = start(set(7, "Gym"))
+        assertEquals(listOf("Gym"), labels())
+        assertNull(shadowOf(activity).lastRequestedPermission)
         assertNull(shadowOf(activity).nextStartedActivity)
     }
 

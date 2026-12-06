@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.text.format.DateUtils
 import android.util.Log
 import android.widget.Toast
@@ -29,6 +30,9 @@ private const val TAG = "ApiActivity"
  * filled in and nothing saved. The draft goes through the app's shell state in this process
  * ([me.jhot.swiftcurrent.shell.ShellState.requestAlarms]), never as extras to Home, which is exported and would have
  * to trust them. A create with skip UI is saved and toasted.
+ *
+ * A request from another app never asks for the notification permission here (no dialog over a headless request):
+ * the launcher's start-time ask and the alarm list's warning cover it.
  *
  * In the launcher process, which is not direct-boot aware: before the first unlock these intents reach nothing here.
  */
@@ -71,7 +75,8 @@ abstract class ApiActivity(
         // The open alias is only for showing the list; an explicit intent to it must not change alarms. Its own class
         // says so: an alias or intent component cannot, as a singleTop instance opened through one alias would
         // receive intents sent through the other.
-        val request = if (!mayChange && parsed != ApiRequest.Show) {
+        // Only SHOW_ALARMS itself: a SET_ALARM without an hour also reads as Show, and is not this alias's to take.
+        val request = if (!mayChange && (intent.action != AlarmClock.ACTION_SHOW_ALARMS || parsed != ApiRequest.Show)) {
             ApiRequest.Invalid("only SHOW_ALARMS without the SET_ALARM permission")
         } else {
             parsed
