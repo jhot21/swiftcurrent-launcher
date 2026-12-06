@@ -72,14 +72,19 @@ class AlarmScreensTest {
     private fun save(alarm: Alarm) = runBlocking { store.save(alarm) }
     private fun stored() = runBlocking { store.readAll() }.map { it.first }
 
+    /** The shell's overlay, as the editor leaves it. */
+    private var shown: Overlay.Alarms? = null
+
     private fun show(
         overlay: Overlay.Alarms = Overlay.Alarms(),
         pickTime: PickTime = { _, _ -> },
         pickDate: PickDate = { _, _, _ -> },
     ) {
+        shown = overlay
         compose.setContent {
             AlarmsOverlay(
                 overlay = overlay,
+                onEditorClosed = { shown = Overlay.Alarms() },
                 presenter = presenter,
                 scope = rememberCoroutineScope(),
                 io = Dispatchers.IO,
@@ -232,5 +237,38 @@ class AlarmScreensTest {
         assertFalse(dismissed)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntil(5_000) { dismissed }
+    }
+
+    // Review M4: a second tap while the first save is under way must not add a second alarm.
+    @Test
+    fun editor_doubleSaveTap_savesOnce() {
+        show(Overlay.Alarms(draft = AlarmDraft(time = LocalTime.of(5, 30))))
+        waitForTag("alarm-editor-save")
+        compose.onNodeWithTag("alarm-editor-save").performClick()
+        compose.onNodeWithTag("alarm-editor-save").performClick()
+        compose.waitUntil(5_000) { stored().isNotEmpty() }
+        Thread.sleep(300)
+        compose.waitForIdle()
+        assertEquals(1, stored().size)
+    }
+
+    // Review M5: once saved, the shell's overlay no longer holds the draft, so a recreated activity cannot reopen it.
+    @Test
+    fun editor_saved_leavesThePlainListAsTheOverlay() {
+        show(Overlay.Alarms(draft = AlarmDraft(time = LocalTime.of(5, 30))))
+        waitForTag("alarm-editor-save")
+        compose.onNodeWithTag("alarm-editor-save").performClick()
+        waitForNoTag("alarm-editor")
+        assertEquals(Overlay.Alarms(), shown)
+    }
+
+    @Test
+    fun editor_dismissed_leavesThePlainListAsTheOverlay() {
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "", enabled = true))
+        show(Overlay.Alarms(editId = id))
+        waitForTag("alarm-editor")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitForNoTag("alarm-editor")
+        assertEquals(Overlay.Alarms(), shown)
     }
 }

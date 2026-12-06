@@ -494,4 +494,6 @@
     <string name="alarm_too_many">There are too many alarms already.</string>
     <string name="alarm_gone">That alarm is gone.</string>
     <string name="alarm_cannot_ring">That alarm can no longer ring.</string>
+    <!-- The alarm kept changing (it rang or snoozed) while it was being saved; nothing was written. -->
+    <string name="alarm_busy">The alarm just changed. Try again.</string>
 </resources>

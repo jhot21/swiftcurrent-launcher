@@ -10,6 +10,7 @@ import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Schedule
 import me.jhot.swiftcurrent.clock.api.MAX_ALARMS
+import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.clock.events.eventRingsAt
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import java.time.DayOfWeek
@@ -83,7 +84,12 @@ sealed interface SaveResult {
 
     /** Deleted meanwhile (it rang and was a one-off, say): nothing was written. */
     data object Gone : SaveResult
+
+    /** The alarm process kept changing it; nothing was written and the edits can be saved again. */
+    data object Busy : SaveResult
 }
+
+enum class ToggleResult { Done, CannotRing, Gone, Busy }
 
 /**
  * The alarm list and editor's logic, so the screens only draw. It writes the alarm store and asks the alarm process to
@@ -116,9 +122,9 @@ class AlarmsPresenter(
     /** The editor's starting point for a stored alarm; null if it is gone. */
     suspend fun draftFor(id: Long): AlarmDraft? = store.alarm(id)?.let { draftOf(it, now(), zone()) }
 
-    /** Switches an alarm on or off. False, writing nothing, if it is gone or can no longer ring. */
-    suspend fun toggle(id: Long, on: Boolean): Boolean = lock.withLock {
-        val changed = change(id) { alarm ->
+    /** Switches an alarm on or off, writing nothing unless [ToggleResult.Done]. */
+    suspend fun toggle(id: Long, on: Boolean): ToggleResult = lock.withLock {
+        val result = change(id) { alarm ->
             if (!on) return@change alarm.copy(enabled = false)
             if (alarm.dropped) return@change null
             val now = now()
@@ -131,29 +137,57 @@ class AlarmsPresenter(
             if (Schedule.nextRing(rule, now, zone) == null) return@change null
             alarm.copy(enabled = true, rule = rule)
         }
-        if (changed != null) reconcile()
-        changed != null
+        when (result) {
+            is Change.Written -> {
+                reconcile()
+                ToggleResult.Done
+            }
+            Change.Refused -> ToggleResult.CannotRing
+            Change.Gone -> ToggleResult.Gone
+            Change.Busy -> ToggleResult.Busy
+        }
     }
 
     /** A new alarm from the time picker, on and ringing the next time the clock reads [time], as Clock makes one. */
     suspend fun create(time: LocalTime): SaveResult = save(AlarmDraft(time = time))
 
-    /** Writes the draft and switches the alarm on. */
+    /**
+     * Writes the draft. A new alarm is switched on. A stored one keeps its rule and its switch unless the time, days,
+     * date or pause changed, so a name, sound or vibration change never re-dates (and so ends) a ring or snooze under
+     * way, never switches it on, and never undoes a calendar follow; an event alarm always keeps its stored rule.
+     * A changed schedule is written as a new rule and switched on.
+     */
     suspend fun save(draft: AlarmDraft): SaveResult = lock.withLock {
         val now = now()
         val zone = zone()
-        val rule = draft.event ?: ruleOf(draft, now, zone) ?: return@withLock SaveResult.PastDate
-        val result = if (draft.id == 0L) {
+        if (draft.id == 0L) {
+            val rule = draft.event ?: ruleOf(draft, now, zone) ?: return@withLock SaveResult.PastDate
             if (store.readAll().size >= MAX_ALARMS) return@withLock SaveResult.TooMany
             val alarm = Alarm(0, rule, draft.label.trim(), enabled = true, vibrate = draft.vibrate, ringtone = draft.ringtone)
-            SaveResult.Saved(store.save(alarm), Schedule.nextRing(rule, now, zone))
-        } else {
-            change(draft.id) {
-                it.copy(rule = rule, label = draft.label.trim(), enabled = true, vibrate = draft.vibrate, ringtone = draft.ringtone)
-            }?.let { SaveResult.Saved(it.id, Schedule.nextRing(rule, now, zone)) } ?: SaveResult.Gone
+            val id = store.save(alarm)
+            reconcile()
+            return@withLock SaveResult.Saved(id, Schedule.nextRing(rule, now, zone))
         }
-        reconcile()
-        result
+        var past = false
+        val result = change(draft.id) { stored ->
+            val named = stored.copy(label = draft.label.trim(), vibrate = draft.vibrate, ringtone = draft.ringtone)
+            if (stored.rule.eventLink != null || !scheduleChanged(draft, draftOf(stored, now, zone))) return@change named
+            val rule = ruleOf(draft, now, zone)
+            if (rule == null) {
+                past = true
+                return@change null
+            }
+            named.copy(rule = rule, enabled = true)
+        }
+        when (result) {
+            is Change.Written -> {
+                reconcile()
+                SaveResult.Saved(result.alarm.id, if (result.alarm.enabled) Schedule.nextRing(result.alarm.rule, now, zone) else null)
+            }
+            Change.Refused -> if (past) SaveResult.PastDate else SaveResult.Gone
+            Change.Gone -> SaveResult.Gone
+            Change.Busy -> SaveResult.Busy
+        }
     }
 
     suspend fun delete(id: Long) = lock.withLock {
@@ -163,27 +197,38 @@ class AlarmsPresenter(
 
     /** The draft rung once on [date] instead of by days; null if [date] is already past. */
     fun scheduleDate(draft: AlarmDraft, date: LocalDate): AlarmDraft? {
-        if (date < now().atZone(zone()).toLocalDate()) return null
+        if (date < today()) return null
         return draft.copy(date = date, days = emptySet(), pause = null)
     }
 
-    /** The draft's weekly rings skipped from [start] to [end], both included; null unless weekly and in order. */
+    /** The draft's weekly rings skipped from [start] to [end], both included; null unless weekly, in order and not past. */
     fun pause(draft: AlarmDraft, start: LocalDate, end: LocalDate): AlarmDraft? {
-        if (draft.days.isEmpty() || end < start) return null
+        if (draft.days.isEmpty() || end < start || start < today()) return null
         return draft.copy(pause = start..end)
     }
 
+    private fun today() = now().atZone(zone()).toLocalDate()
+
+    private sealed interface Change {
+        data class Written(val alarm: Alarm) : Change
+        data object Refused : Change
+        data object Gone : Change
+
+        /** The alarm process kept writing it; nothing was written. */
+        data object Busy : Change
+    }
+
     /**
-     * Applies [edit] to the stored alarm if the alarm process has not changed it in between, else reads again and
-     * retries. Returns what was written, or null if the alarm is gone, [edit] refused, or it kept changing.
+     * Applies [edit] (null refuses) to the stored alarm if the alarm process has not changed it in between, else reads
+     * again and retries, up to [TRIES] times.
      */
-    private suspend fun change(id: Long, edit: (Alarm) -> Alarm?): Alarm? {
+    private suspend fun change(id: Long, edit: (Alarm) -> Alarm?): Change {
         repeat(TRIES) {
-            val (alarm, occ) = store.readAll().firstOrNull { it.first.id == id } ?: return null
-            val changed = edit(alarm) ?: return null
-            if (store.replace(id, alarm.revision to occ, changed)) return changed
+            val (alarm, occ) = store.readAll().firstOrNull { it.first.id == id } ?: return Change.Gone
+            val changed = edit(alarm) ?: return Change.Refused
+            if (store.replace(id, alarm.revision to occ, changed)) return Change.Written(changed)
         }
-        return null
+        return Change.Busy
     }
 
     companion object {
@@ -265,6 +310,9 @@ class AlarmsPresenter(
                 else -> base.copy(time = alarm.eventRingsAt()!!.atZone(zone).toLocalTime(), event = r)
             }
         }
+
+        private fun scheduleChanged(draft: AlarmDraft, stored: AlarmDraft) =
+            draft.time != stored.time || draft.days != stored.days || draft.date != stored.date || draft.pause != stored.pause
 
         /** The rule [draft] stands for; null if its scheduled date and time are past. */
         fun ruleOf(draft: AlarmDraft, now: Instant, zone: ZoneId): Rule? = when {

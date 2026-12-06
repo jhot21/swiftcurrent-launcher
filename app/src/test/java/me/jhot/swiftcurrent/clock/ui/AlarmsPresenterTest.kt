@@ -6,11 +6,15 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.Effect
+import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.EventLink
+import me.jhot.swiftcurrent.clock.Lifecycle
 import me.jhot.swiftcurrent.clock.Occurrence
 import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.api.MAX_ALARMS
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
@@ -144,7 +148,7 @@ class AlarmsPresenterTest {
     @Test
     fun toggle_savesAndCallsReconcile() = runTest {
         val id = store.save(weekly(7))
-        assertTrue(presenter.toggle(id, on = false))
+        assertEquals(ToggleResult.Done, presenter.toggle(id, on = false))
 
         assertFalse(only().first.enabled)
         assertEquals(1, reconciles)
@@ -184,7 +188,7 @@ class AlarmsPresenterTest {
     fun toggle_ofAnAlarmDeletedMeanwhile_addsNothing() = runTest {
         val id = store.save(weekly(7))
         store.delete(id)
-        assertFalse(presenter.toggle(id, on = true))
+        assertEquals(ToggleResult.Gone, presenter.toggle(id, on = true))
         assertEquals(0, store.readAll().size)
     }
 
@@ -203,7 +207,7 @@ class AlarmsPresenterTest {
             }
         }
         val presenter = AlarmsPresenter(racing, { reconciles++ }, { now }, { zone })
-        assertTrue(presenter.toggle(id, on = false))
+        assertEquals(ToggleResult.Done, presenter.toggle(id, on = false))
 
         val (alarm, occ) = only()
         assertFalse(alarm.enabled)
@@ -213,7 +217,7 @@ class AlarmsPresenterTest {
     @Test
     fun toggle_onAnEventAlarmWhoseTimeHasPassed_isRefused() = runTest {
         val id = store.save(Alarm(0, Rule.EventFixed(now.minusSeconds(60), link), "Standup", enabled = false))
-        assertFalse(presenter.toggle(id, on = true))
+        assertEquals(ToggleResult.CannotRing, presenter.toggle(id, on = true))
         assertFalse(only().first.enabled)
     }
 
@@ -300,14 +304,103 @@ class AlarmsPresenterTest {
         assertEquals(today..today.plusDays(1), presenter.pause(draft, today, today.plusDays(1))?.pause)
     }
 
-    // A one-off seen in the editor is re-derived from its time, so saving it unchanged is never a "past date".
+    // A one-off seen in the editor is re-derived from its time, so a changed time is never a "past date" and switches
+    // it on; saved unchanged, a switched-off past one-off stays as it was.
     @Test
     fun draft_ofAPastOneOff_savesAtTheNextSuchTime() = runTest {
         val id = store.save(once(7, today.minusDays(3), enabled = false))
         val draft = presenter.draftFor(id)!!
         assertNull(draft.date)
-        assertTrue(presenter.save(draft) is SaveResult.Saved)
-        assertEquals(Rule.Once(LocalTime.of(7, 0), today.plusDays(1)), only().first.rule)
+        assertTrue(presenter.save(draft.copy(label = "x")) is SaveResult.Saved)
+        assertEquals(Rule.Once(LocalTime.of(7, 0), today.minusDays(3)), only().first.rule)
+        assertFalse(only().first.enabled)
+
+        assertTrue(presenter.save(presenter.draftFor(id)!!.copy(time = LocalTime.of(7, 30))) is SaveResult.Saved)
+        assertEquals(Rule.Once(LocalTime.of(7, 30), today.plusDays(1)), only().first.rule)
+        assertTrue(only().first.enabled)
+    }
+
+    /** What the engine makes of the stored alarm now: the edited-revision path a save leads to. */
+    private suspend fun engineAfterSave() = only().let { (alarm, occ) -> Lifecycle.step(alarm, occ, Event.Recompute, now, zone, Settings()) }
+
+    // Review C1: a name change must not re-date a snoozed one-off, which would end the snooze.
+    @Test
+    fun save_nameOnly_ofASnoozedOneOff_keepsTheSnooze() = runTest {
+        // It rang at 9:00 and was snoozed until 10:05.
+        val id = store.importAlarm(legacy++, once(9, today, "Gym"), Occurrence(0, 0, at(7, 9), Phase.SNOOZED, now.plus(Duration.ofMinutes(5))))
+        presenter.save(presenter.draftFor(id)!!.copy(label = "Run"))
+
+        assertEquals(Rule.Once(LocalTime.of(9, 0), today), only().first.rule)
+        val out = engineAfterSave()
+        assertEquals(Phase.SNOOZED, out.occurrence?.phase)
+        assertEquals("Run", out.alarm?.label)
+    }
+
+    @Test
+    fun save_nameOnly_ofARingingOneOff_keepsItRinging() = runTest {
+        val id = seed(once(10, today, "Gym"), Phase.RINGING, now, deadline = now.plus(Duration.ofMinutes(5)))
+        presenter.save(presenter.draftFor(id)!!.copy(label = "Run"))
+
+        val out = engineAfterSave()
+        assertEquals(Phase.RINGING, out.occurrence?.phase)
+        assertTrue(out.effects.none { it is Effect.StopRinging })
+    }
+
+    // Review I2: the calendar moved the event while the editor was open; a name change must not move it back.
+    @Test
+    fun save_ofAnEventAlarm_keepsACalendarFollowMadeMeanwhile() = runTest {
+        val id = store.save(Alarm(0, Rule.EventOffset(10, link), "Standup", enabled = true))
+        val draft = presenter.draftFor(id)!!
+        val moved = Rule.EventOffset(10, link.copy(start = at(8, 11)))
+        store.replace(id, store.alarm(id)!!.revision to null, store.alarm(id)!!.copy(rule = moved))
+
+        presenter.save(draft.copy(label = "Daily"))
+
+        assertEquals(moved, only().first.rule)
+        assertEquals("Daily", only().first.label)
+    }
+
+    // Review I3: Save switches nothing on unless the time, days or date changed.
+    @Test
+    fun save_nameOnly_ofASwitchedOffAlarm_leavesItOff() = runTest {
+        val id = store.save(weekly(5, "Gym", enabled = false))
+        presenter.save(presenter.draftFor(id)!!.copy(label = "Run"))
+        assertEquals("Run", only().first.label)
+        assertFalse(only().first.enabled)
+    }
+
+    @Test
+    fun save_ofAnEventAlarmThatCanNoLongerRing_leavesItOff() = runTest {
+        val id = store.save(Alarm(0, Rule.EventFixed(now.minusSeconds(60), link), "Standup", enabled = false))
+        presenter.save(presenter.draftFor(id)!!.copy(label = "Daily"))
+        assertFalse(only().first.enabled)
+    }
+
+    // Review M6: the alarm process kept writing; the owner's edits are not lost as if the alarm were gone.
+    @Test
+    fun saveAndToggle_alwaysRacing_areBusy_notGone() = runTest {
+        val id = store.save(weekly(7))
+        val busy = object : AlarmStore by store {
+            override suspend fun replace(id: Long, expected: Pair<Int, Occurrence?>, alarm: Alarm) = false
+        }
+        val presenter = AlarmsPresenter(busy, { reconciles++ }, { now }, { zone })
+        assertEquals(SaveResult.Busy, presenter.save(presenter.draftFor(id)!!.copy(label = "x")))
+        assertEquals(ToggleResult.Busy, presenter.toggle(id, on = false))
+    }
+
+    @Test
+    fun toggleOff_ofAnAlarmGone_isGone_notCannotRing() = runTest {
+        val id = store.save(weekly(7))
+        store.delete(id)
+        assertEquals(ToggleResult.Gone, presenter.toggle(id, on = false))
+    }
+
+    // Review M7.
+    @Test
+    fun pause_startingInThePast_isRefused_todayIsFine() {
+        val draft = AlarmDraft(time = LocalTime.of(7, 0), days = setOf(MONDAY))
+        assertNull(presenter.pause(draft, today.minusDays(1), today.plusDays(1)))
+        assertEquals(today..today, presenter.pause(draft, today, today)?.pause)
     }
 
     // Editing a ringing alarm never takes over its occurrence: the engine decides (Lifecycle.edited) whether it carries on.

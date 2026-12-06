@@ -25,6 +25,7 @@ import me.jhot.swiftcurrent.clock.ui.PickDate
 import me.jhot.swiftcurrent.clock.ui.PickSound
 import me.jhot.swiftcurrent.clock.ui.PickTime
 import me.jhot.swiftcurrent.clock.ui.SaveResult
+import me.jhot.swiftcurrent.clock.ui.ToggleResult
 import me.jhot.swiftcurrent.clock.ui.nextWholeHour
 import me.jhot.swiftcurrent.clock.ui.rememberDatePicker
 import me.jhot.swiftcurrent.clock.ui.rememberSoundPicker
@@ -48,6 +49,7 @@ internal fun AlarmsOverlay(
     zone: ZoneId,
     onMessage: (String) -> Unit,
     onDismiss: () -> Unit,
+    onEditorClosed: () -> Unit = {},
     pickTime: PickTime = rememberTimePicker(),
     pickDate: PickDate = rememberDatePicker(),
     pickSound: PickSound = rememberSoundPicker(),
@@ -66,15 +68,38 @@ internal fun AlarmsOverlay(
     val gone = stringResource(R.string.alarm_gone)
     val deleted = stringResource(R.string.alarm_deleted)
     val cannotRing = stringResource(R.string.alarm_cannot_ring)
+    val busy = stringResource(R.string.alarm_busy)
+    // One save at a time: a second tap while the first is written would add a second alarm.
+    var saving by remember { mutableStateOf(false) }
 
+    // The shell's overlay forgets the draft or alarm it was opened with, so a recreated activity does not reopen it.
+    fun closeEditor() {
+        editing = null
+        onEditorClosed()
+    }
+
+    // Past date, too many and busy keep the editor open with the owner's edits.
     fun report(result: SaveResult) {
         when (result) {
-            is SaveResult.Saved -> editing = null
+            is SaveResult.Saved -> closeEditor()
             SaveResult.PastDate -> onMessage(past)
             SaveResult.TooMany -> onMessage(tooMany)
+            SaveResult.Busy -> onMessage(busy)
             SaveResult.Gone -> {
-                editing = null
+                closeEditor()
                 onMessage(gone)
+            }
+        }
+    }
+
+    fun save(write: suspend () -> SaveResult) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                report(withContext(io) { write() })
+            } finally {
+                saving = false
             }
         }
     }
@@ -82,11 +107,20 @@ internal fun AlarmsOverlay(
     AlarmListScreen(
         cards = cards,
         formats = formats,
-        onToggle = { id, on -> scope.launch { if (!withContext(io) { presenter.toggle(id, on) }) onMessage(cannotRing) } },
+        onToggle = { id, on ->
+            scope.launch {
+                when (withContext(io) { presenter.toggle(id, on) }) {
+                    ToggleResult.Done -> Unit
+                    ToggleResult.CannotRing -> onMessage(cannotRing)
+                    ToggleResult.Gone -> onMessage(gone)
+                    ToggleResult.Busy -> onMessage(busy)
+                }
+            }
+        },
         onOpen = { id -> scope.launch { editing = withContext(io) { presenter.draftFor(id) } } },
         onAdd = {
             pickTime(nextWholeHour(now().atZone(zone).toLocalTime())) { time ->
-                scope.launch { report(withContext(io) { presenter.create(time) }) }
+                save { presenter.create(time) }
             }
         },
         onClose = onDismiss,
@@ -98,19 +132,19 @@ internal fun AlarmsOverlay(
             today = now().atZone(zone).toLocalDate(),
             scheduleDate = presenter::scheduleDate,
             pause = presenter::pause,
-            onSave = { scope.launch { report(withContext(io) { presenter.save(it) }) } },
+            onSave = { draft -> save { presenter.save(draft) } },
             onDelete = if (draft.id == 0L) {
                 null
             } else {
                 {
-                    editing = null
+                    closeEditor()
                     scope.launch {
                         withContext(io) { presenter.delete(draft.id) }
                         onMessage(deleted)
                     }
                 }
             },
-            onDismiss = { editing = null },
+            onDismiss = ::closeEditor,
             pickTime = pickTime,
             pickDate = pickDate,
             pickSound = pickSound,

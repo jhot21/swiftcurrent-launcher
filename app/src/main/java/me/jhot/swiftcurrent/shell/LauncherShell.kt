@@ -637,6 +637,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     zone = deps.zone(),
                     onMessage = { state.showMessage(ShellMessage.Notice(it)) },
                     onDismiss = state::dismissOverlay,
+                    onEditorClosed = { state.openAlarms() },
                 )
             }
             is Overlay.Rename -> RenameOverlay(
