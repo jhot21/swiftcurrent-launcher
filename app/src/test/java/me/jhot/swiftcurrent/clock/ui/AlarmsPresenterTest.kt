@@ -19,6 +19,7 @@ import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
+import me.jhot.swiftcurrent.clock.VolumeButtons
 import me.jhot.swiftcurrent.clock.api.MAX_ALARMS
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
@@ -651,5 +652,31 @@ class AlarmsPresenterTest {
         store.delete(id)
         assertEquals(SaveResult.Gone, presenter.save(draft))
         assertEquals(0, store.readAll().size)
+    }
+
+    @Test
+    fun settings_defaultsUntilSaved_thenRoundTrip_withoutSettingAlarmsAgain() = runTest {
+        // The Global Constraint defaults.
+        assertEquals(
+            Settings(Duration.ofMinutes(5), Duration.ofMinutes(10), Duration.ofSeconds(30), VolumeButtons.CONTROL, java.time.DayOfWeek.SUNDAY),
+            presenter.settings.first(),
+        )
+        presenter.changeSettings { it.copy(silenceAfter = Duration.ofMinutes(20)) }
+        presenter.changeSettings { it.copy(weekStart = java.time.DayOfWeek.MONDAY, volumeButtons = VolumeButtons.NOTHING) }
+        assertEquals(
+            Settings(Duration.ofMinutes(20), Duration.ofMinutes(10), Duration.ofSeconds(30), VolumeButtons.NOTHING, java.time.DayOfWeek.MONDAY),
+            presenter.settings.first(),
+        )
+        assertEquals(java.time.DayOfWeek.MONDAY, presenter.weekStart.first())
+        assertEquals(0, reconciles)
+    }
+
+    @Test
+    fun anyEnabled() = runTest {
+        assertFalse(presenter.anyEnabled())
+        store.save(once(7, enabled = false))
+        assertFalse(presenter.anyEnabled())
+        store.save(once(8))
+        assertTrue(presenter.anyEnabled())
     }
 }

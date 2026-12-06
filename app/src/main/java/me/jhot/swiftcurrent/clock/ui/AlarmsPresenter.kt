@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.clock.ui
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -12,6 +13,7 @@ import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Schedule
+import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.api.MAX_ALARMS
 import me.jhot.swiftcurrent.clock.engine.NOTICE_BEFORE
@@ -135,6 +137,23 @@ class AlarmsPresenter(
 
     /** The first day of the week the editor and cards use, from the alarm settings. */
     val weekStart: Flow<DayOfWeek> = store.settings.map { it.weekStart }
+
+    /** The alarm settings, defaults until first saved. */
+    val settings: Flow<Settings> = store.settings
+
+    /**
+     * Writes a change to the settings. Nothing is set again: the engine and the ring read them when they act, so a
+     * change counts from the next ring, snooze or check, and a ring under way keeps the silence time it began with.
+     */
+    suspend fun changeSettings(change: (Settings) -> Settings) = lock.withLock {
+        store.saveSettings(change(store.settings.first()))
+    }
+
+    /** True if any alarm is switched on: only then is the notification permission worth asking for at start. */
+    suspend fun anyEnabled(): Boolean = store.readAll().any { it.first.enabled }
+
+    /** Asks the alarm process to set every alarm again, for one it could not set. */
+    fun retry() = reconcile()
 
     /** Skips the upcoming ring of [card], as the upcoming notice's Dismiss does. */
     fun dismiss(card: AlarmCard) {

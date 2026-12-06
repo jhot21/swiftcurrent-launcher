@@ -528,4 +528,17 @@ class LifecycleTest {
         val now = ring.minus(min(10))
         assertEquals(step(event, occ, Event.Recompute, now), step(event, occ, Event.CalendarCheck(occ.token), now))
     }
+
+    /** Ruling (11b): a Silence after change counts from the next ring; a ring under way keeps the deadline it began with. */
+    @Test
+    fun silenceAfterChanged_ringUnderWayKeepsItsDeadline() {
+        val occ = ringing(daily)
+        val longer = settings.copy(silenceAfter = min(25))
+
+        val out = Lifecycle.step(daily, occ, Event.Recompute, ring.plus(min(6)), denver, longer)
+
+        // Past the deadline it began with (5 minutes), so it ends as missed although 25 minutes have not passed.
+        assertEquals(Phase.WAITING, out.occurrence!!.phase)
+        assertTrue(out.effects.contains(Effect.StopRinging(daily.id)))
+    }
 }

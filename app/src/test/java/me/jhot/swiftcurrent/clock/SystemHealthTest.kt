@@ -160,9 +160,13 @@ class SystemHealthTest {
 
     @Test
     fun storeFailing_leavesTheRestRead() {
-        val failing = AndroidAlarmSystem(app, object : AlarmStore by store {
-            override suspend fun readAll(): List<Pair<Alarm, Occurrence?>> = throw IllegalStateException("locked")
-        }, Dispatchers.Unconfined)
+        val failing = AndroidAlarmSystem(
+            app,
+            object : AlarmStore by store {
+                override suspend fun readAll(): List<Pair<Alarm, Occurrence?>> = throw IllegalStateException("locked")
+            },
+            Dispatchers.Unconfined,
+        )
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
         val state = runBlocking { failing.health() }
         assertEquals(0, state.notScheduled)
