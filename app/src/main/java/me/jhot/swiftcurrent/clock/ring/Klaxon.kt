@@ -177,6 +177,9 @@ class AndroidKlaxon(context: Context, private val bundled: Uri) : Klaxon {
                 player = next
                 applyVolume()
                 next.start()
+                // The crescendo may have stopped while nothing played (after a retry): it goes on from here.
+                handler.removeCallbacks(ramp)
+                handler.post(ramp)
                 return
             } catch (e: Exception) {
                 Log.e(TAG, "cannot play $uri", e)

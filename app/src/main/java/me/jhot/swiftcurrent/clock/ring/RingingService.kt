@@ -90,7 +90,11 @@ class RingingService : Service(), Ringer.Host {
             ACTION_RING -> fire(token!!)
             // A snooze the engine cannot write keeps ringing: a quiet ring with only this process to wake it again
             // could be lost with the process, a ring that keeps sounding cannot.
-            ACTION_SNOOZE -> work { engine { handle(token!!.alarmId, Event.Snooze(token)) } }
+            ACTION_SNOOZE -> work {
+                // A snooze written moves the ring on: an ending recorded meanwhile (a deadline or a takeover that
+                // raced it) must not keep the snooze from ringing.
+                if (engine { handle(token!!.alarmId, Event.Snooze(token)) }) forgetIfPast(token!!)
+            }
             ACTION_STOP -> work { stop(token!!) }
             // Restarted after the process died: resume what still rings, report what is past its deadline.
             else -> work { engine { recomputeAll() } }
@@ -187,9 +191,19 @@ class RingingService : Service(), Ringer.Host {
             Ending.TIMED_OUT -> Event.TimedOut(token)
         }
         if (!engine { handle(token.alarmId, event) }) return false
-        val now = graph.ringer.info(token.alarmId).occurrence
-        if (now == null || now.token.ring != token.ring) graph.ringer.ended.remove(token.ring)
+        forgetIfPast(token)
         return true
+    }
+
+    /**
+     * Drops the ended record once the store has moved past the ring: gone, another occurrence, or snoozed. It stays
+     * while the store still has the ring ringing, or waiting at that same time, which is a ring whose fire was never
+     * written and would otherwise ring again when a recompute finds it due.
+     */
+    private suspend fun forgetIfPast(token: Token) {
+        val now = graph.ringer.info(token.alarmId).occurrence
+        val pending = now != null && now.token.ring == token.ring && now.phase != Phase.SNOOZED
+        if (!pending) graph.ringer.ended.remove(token.ring)
     }
 
     /**
@@ -209,6 +223,7 @@ class RingingService : Service(), Ringer.Host {
         val continuing = synchronized(lock) { playing?.token?.ring == token.ring }
         val sounds = if (continuing) emptyList() else sounds(alarm)
         var present: Playing? = null
+        var replacedBackup = false
         val replaced: Playing?
         synchronized(lock) {
             if (stopping) {
@@ -237,7 +252,10 @@ class RingingService : Service(), Ringer.Host {
                     return false
                 }
                 replaced = current
-                if (current != null) graph.ringer.ended[current.token.ring] = Ending.TIMED_OUT
+                if (current != null) {
+                    graph.ringer.ended[current.token.ring] = Ending.TIMED_OUT
+                    replacedBackup = soundless.remove(current.token.ring)
+                }
                 val next = Playing(token, label, occurrence?.deadline ?: graph.now().plus(settings.silenceAfter), byEngine)
                 playing = next
                 shown = next
@@ -247,8 +265,13 @@ class RingingService : Service(), Ringer.Host {
                 val chosen = if (continuing) sounds(alarm) else sounds
                 try {
                     graph.klaxon.start(chosen, alarm?.vibrate ?: true, settings.crescendo) {
-                        Log.e(TAG, "no sound plays for $token")
-                        soundless(token)
+                        // From the klaxon's thread, maybe after this ring ended: only a ring still sounding.
+                        synchronized(lock) {
+                            if (playing?.token?.ring == token.ring) {
+                                Log.e(TAG, "no sound plays for $token")
+                                soundless(token)
+                            }
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "klaxon failed for $token", e)
@@ -257,12 +280,14 @@ class RingingService : Service(), Ringer.Host {
                 restartTimer(next)
             }
         }
+        // A soundless ring was sounding through its backup notification, which must end with it.
+        if (replacedBackup) replaced?.let { graph.notifications.clearBackup(it.token.alarmId) }
         present?.let { present(it) }
         replaced?.let { retire(it) }
         return true
     }
 
-    /** The notification that rings through the system, and vibrates, stands in for the klaxon. */
+    /** The notification that rings through the system, and vibrates, stands in for the klaxon. Lock held. */
     private fun soundless(token: Token) {
         soundless += token.ring
         graph.notifications.backup(token)

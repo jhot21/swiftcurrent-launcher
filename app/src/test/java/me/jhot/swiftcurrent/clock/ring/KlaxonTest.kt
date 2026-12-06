@@ -64,6 +64,19 @@ class KlaxonTest {
         assertTrue(vibrating)
     }
 
+    // The crescendo keeps rising for a sound that only started on a retry.
+    @Test
+    fun crescendo_reachesFullVolume_afterARetry() {
+        start(chosen, bundled)
+        playable(bundled)
+        settle(Duration.ofSeconds(1))
+        assertTrue(klaxon.player!!.isPlaying)
+
+        settle(Duration.ofSeconds(40))
+
+        assertEquals(1f, shadowOf(klaxon.player!!).leftVolume, 0.001f)
+    }
+
     @Test
     fun bundledToneDyingWhilePlaying_isRebuilt() {
         playable(bundled)

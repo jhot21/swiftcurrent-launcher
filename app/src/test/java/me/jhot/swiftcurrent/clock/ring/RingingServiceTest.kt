@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -67,10 +68,12 @@ private class FakeKlaxon(private val log: MutableList<String>) : Klaxon {
     var vibrate: Boolean? = null
     var silent = false
     var throws = false
+    var onSilent: (() -> Unit)? = null
 
     override fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration, onSilent: () -> Unit) {
         if (throws) throw IllegalStateException("audio service gone")
         starts++
+        this.onSilent = onSilent
         if (silent) onSilent()
         playing = true
         this.sounds = sounds
@@ -485,13 +488,17 @@ class RingingServiceTest {
         assertNull(shadowOf(notifications).getNotification(RingNotifications.tag(id), RingNotifications.BACKUP_ID))
     }
 
-    /** A store whose writes fail while [broken], or hang while [hung]. */
+    /** A store whose writes fail while [broken], hang while [hung], or wait for [gate] for alarm [gated]. */
     private inner class Flaky : AlarmStore by store {
         @Volatile var broken = false
 
         @Volatile var hung = false
+
+        @Volatile var gated: Long? = null
+        val gate = CompletableDeferred<Unit>()
         override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean {
             if (hung) awaitCancellation()
+            if (id == gated) gate.await()
             if (broken) throw IllegalStateException("disk full")
             return store.apply(id, expected, outcome)
         }
@@ -526,6 +533,105 @@ class RingingServiceTest {
         assertFalse(klaxon.playing)
         assertEquals(Occurrence(id, 0, wednesday, Phase.WAITING, wednesday, lastDone = tuesday), occurrence(id))
         assertNull(missed(id))
+    }
+
+    // The deadline comes while a Snooze is being written: the snooze still rings when it is due.
+    @Test
+    fun snoozeRacingTheDeadline_stillRingsAgain() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        val controller = startService(ringIntent(token))
+
+        advanceTimeBy(Duration.ofMinutes(5).minusSeconds(10).toMillis())
+        flaky.gated = id
+        command(controller, RingingService.intent(context, RingingService.ACTION_SNOOZE, token), 2)
+        // The silence timer fires while the snooze waits on the store.
+        advanceTimeBy(Duration.ofSeconds(11).toMillis())
+        runCurrent()
+        flaky.gate.complete(Unit)
+        runCurrent()
+        assertEquals(Phase.SNOOZED, occurrence(id)!!.phase)
+
+        advanceTimeBy(Duration.ofMinutes(11).toMillis())
+        runCurrent()
+        // Snoozed, the service stopped itself; the snooze's ring starts a new one, as the system would.
+        assertTrue(stoppedBySelf(controller))
+        controller.destroy()
+        startService(ringIntent(token))
+
+        assertEquals(2, klaxon.starts)
+        assertTrue(klaxon.playing)
+        assertEquals(Phase.RINGING, occurrence(id)!!.phase)
+    }
+
+    // Another alarm takes over while a Snooze of the first is waiting for the engine: the snooze still rings.
+    @Test
+    fun snoozeRacingATakeover_stillRingsAgain() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val first = save(label = "First")
+        val second = save(label = "Second")
+        jumpTo(tuesday)
+        val firstToken = Token(first, 0, tuesday)
+        val controller = startService(ringIntent(firstToken))
+
+        // The second fires and holds the engine; the first's Snooze queues behind it, ahead of the takeover's end.
+        flaky.gated = second
+        command(controller, ringIntent(Token(second, 0, tuesday)), 2)
+        command(controller, RingingService.intent(context, RingingService.ACTION_SNOOZE, firstToken), 3)
+        flaky.gate.complete(Unit)
+        runCurrent()
+        assertEquals(second, graph.ringer.current.value?.token?.alarmId)
+        assertEquals(Phase.SNOOZED, occurrence(first)!!.phase)
+
+        // The second times out and the service stops; then the first's snooze comes due and starts a new one.
+        advanceTimeBy(Duration.ofMinutes(11).toMillis())
+        runCurrent()
+        assertTrue(stoppedBySelf(controller))
+        controller.destroy()
+        startService(ringIntent(firstToken))
+
+        assertEquals(first, graph.ringer.current.value?.token?.alarmId)
+        assertTrue(klaxon.playing)
+        assertEquals(Phase.RINGING, occurrence(first)!!.phase)
+    }
+
+    // A ring whose klaxon played nothing rings through its backup notification; taken over, that must stop too.
+    @Test
+    fun takeoverOfASoundlessRing_clearsItsBackup() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val first = save(label = "First")
+        val second = save(label = "Second")
+        jumpTo(tuesday)
+        klaxon.silent = true
+        val controller = startService(ringIntent(Token(first, 0, tuesday)))
+        assertNotNull(backup(first))
+
+        klaxon.silent = false
+        // The first's end is not written yet, so the engine's ClearNotices has not come either.
+        flaky.gated = first
+        command(controller, ringIntent(Token(second, 0, tuesday)), 2)
+
+        assertEquals(second, graph.ringer.current.value?.token?.alarmId)
+        assertNull(backup(first))
+    }
+
+    // The klaxon reports silence from its own thread, possibly after the ring has already ended.
+    @Test
+    fun silenceReportedAfterTheRingEnded_postsNoBackup() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        val controller = startService(ringIntent(token))
+        command(controller, RingingService.intent(context, RingingService.ACTION_STOP, token), 2)
+
+        klaxon.onSilent!!()
+
+        assertNull(backup(id))
     }
 
     // A confirmed ring whose Stop cannot be written is silenced all the same.
