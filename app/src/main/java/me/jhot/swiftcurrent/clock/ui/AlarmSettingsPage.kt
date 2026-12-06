@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -210,6 +212,8 @@ private fun VolumeRow(volume: AlarmVolume) {
                     },
                     valueRange = min.toFloat()..max.toFloat(),
                     steps = (max - min - 1).coerceAtLeast(0),
+                    // Clock's slider shows no step marks.
+                    colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                     modifier = Modifier.testTag("setting-volume").semantics { contentDescription = label },
                 )
             }
@@ -220,10 +224,11 @@ private fun VolumeRow(volume: AlarmVolume) {
 /** Clock's single-choice dialog: the options as radio rows; a tap applies and closes, Cancel only closes. */
 @Composable
 private fun ChoiceDialog(title: Int, options: List<String>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
+    // Wider than the platform's dialog, as Clock's: 26dp from each side (ref 14e).
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         AlarmPickerTheme {
             Column(
-                Modifier.fillMaxWidth().testTag("choice-dialog").background(Tokens.card, RoundedCornerShape(28.dp))
+                Modifier.padding(horizontal = 26.dp, vertical = 40.dp).fillMaxWidth().testTag("choice-dialog").background(Tokens.card, RoundedCornerShape(28.dp))
                     .padding(top = 24.dp, bottom = 12.dp),
             ) {
                 AppText(stringResource(title), AppType.toolbar, Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), color = AlarmLook.textOn)
