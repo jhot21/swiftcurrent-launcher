@@ -282,4 +282,13 @@ class ManifestTest {
     fun the_launcher_holds_no_set_alarm_permission() {
         assertTrue(setAlarmPermission !in permissions)
     }
+
+    // Emulator, Task 11a: SET_ALARMs back to back (Tasker) lost all but the first. With the first still open, Android
+    // only brings its task forward for an equal intent (extras do not count) unless the activity is singleTop, which
+    // makes it deliver the new intent, which ApiActivity then handles.
+    @Test
+    fun alarm_requests_reach_an_open_request_activity_as_new_intents() {
+        val api = elements("activity").single { it.attr("name") == ".clock.api.ApiActivity" }
+        assertEquals("singleTop", api.attr("launchMode"))
+    }
 }

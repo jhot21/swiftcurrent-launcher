@@ -179,11 +179,13 @@
 
         <!-- Other apps (Tasker, assistants) create, dismiss and snooze alarms here, through the alias below. Shows
              nothing. In the launcher process, which writes alarms as Home does; it is not direct-boot aware, so
-             before the first unlock these intents do not reach Swiftcurrent. -->
+             before the first unlock these intents do not reach Swiftcurrent. singleTop: a request sent while
+             another is still open arrives as a new intent instead of being dropped. -->
         <activity
             android:name=".clock.api.ApiActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:launchMode="singleTop"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
