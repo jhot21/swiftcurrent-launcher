@@ -96,7 +96,7 @@ class AlarmStoreTest {
     fun roundTrip_occurrence() = runTest {
         val alarm = saved()
         val occurrence = Occurrence(alarm.id, 0, at, Phase.SNOOZED, at.plusSeconds(60), at.plusSeconds(90), at.minusSeconds(90))
-        store.apply(alarm.id, 0 to null, Outcome(alarm, occurrence, emptyList()))
+        assertTrue(store.apply(alarm.id, 0 to null, Outcome(alarm, occurrence, emptyList())))
 
         assertEquals(listOf(alarm to occurrence), store.readAll())
         assertEquals(listOf(occurrence), store.occurrences.first())
@@ -143,7 +143,7 @@ class AlarmStoreTest {
         val id = db.alarms().insert(row)
 
         store.save(store.alarm(id)!!.copy(label = "Edited"))
-        store.apply(id, 1 to null, Outcome(store.alarm(id), occurrence(id, 1), emptyList()))
+        assertTrue(store.apply(id, 1 to null, Outcome(store.alarm(id), occurrence(id, 1), emptyList())))
 
         assertEquals(9L, db.alarms().row(id)!!.legacyId)
         assertTrue(runCatching { db.alarms().insert(row) }.isFailure)
@@ -206,7 +206,7 @@ class AlarmStoreTest {
     fun apply_afterTheOccurrenceMoved_returnsFalse() = runTest {
         val (alarm, occurrence) = scheduled()
         val snoozed = occurrence.copy(phase = Phase.SNOOZED, ringsAt = at.plusNanos(1))
-        store.apply(alarm.id, 0 to occurrence, Outcome(alarm, snoozed, emptyList()))
+        assertTrue(store.apply(alarm.id, 0 to occurrence, Outcome(alarm, snoozed, emptyList())))
 
         assertFalse(store.apply(alarm.id, 0 to occurrence, Outcome(null, null, emptyList())))
         assertFalse(store.apply(alarm.id, 0 to null, Outcome(alarm, occurrence, emptyList())))
@@ -223,6 +223,19 @@ class AlarmStoreTest {
 
         assertEquals(emptyList<Pair<Alarm, Occurrence?>>(), store.readAll())
         assertEquals(emptyList<Occurrence>(), store.occurrences.first())
+    }
+
+    @Test
+    fun apply_rejectsAnOccurrenceOfAnotherAlarmOrRevision() = runTest {
+        val (alarm, occurrence) = scheduled()
+
+        for (wrong in listOf(occurrence.copy(alarmId = alarm.id + 1), occurrence.copy(revision = 1))) {
+            val result = runCatching { store.apply(alarm.id, 0 to occurrence, Outcome(alarm, wrong, emptyList())) }
+            assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        }
+
+        assertEquals(listOf(alarm to occurrence), store.readAll())
+        assertEquals(listOf(occurrence), store.occurrences.first())
     }
 
     @Test

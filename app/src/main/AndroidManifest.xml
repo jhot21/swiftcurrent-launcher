@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -109,6 +110,14 @@
         <receiver
             android:name=".alarms.AlarmWakeReceiver"
             android:exported="false" />
+
+        <!-- Room's, which is direct-boot aware. In the main process, opening the clock database from :alarm before the
+             first unlock would start the launcher process, which crashes there. -->
+        <service
+            android:name="androidx.room.MultiInstanceInvalidationService"
+            android:exported="false"
+            android:process=":alarm"
+            tools:node="merge" />
 
         <service
             android:name=".lock.LockService"

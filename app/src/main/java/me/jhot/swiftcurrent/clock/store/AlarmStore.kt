@@ -26,6 +26,9 @@ interface AlarmStore {
     /**
      * Writes what the engine decided, in one transaction, if the alarm's revision and occurrence are still [expected].
      * Otherwise, or if the alarm is gone, returns false and writes nothing, deletes included.
+     *
+     * Throws if the database stays locked by another writer. Nothing was compared then, so retry the call; it is not
+     * a false. Also throws IllegalArgumentException if the outcome's occurrence is for another alarm or revision.
      */
     suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean
 
@@ -69,6 +72,11 @@ class RoomAlarmStore(private val db: ClockDatabase) : AlarmStore {
                 dao.occurrence(id)?.toOccurrence() != expected.second
             ) {
                 return@withTransaction false
+            }
+            outcome.occurrence?.let {
+                require(it.alarmId == id && it.revision == stored.revision) {
+                    "occurrence ${it.token} does not belong to alarm $id revision ${stored.revision}"
+                }
             }
             val alarm = outcome.alarm
             if (alarm == null) {

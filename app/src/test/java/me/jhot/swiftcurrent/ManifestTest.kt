@@ -57,6 +57,18 @@ class ManifestTest {
         assertTrue("android.permission.QUERY_ALL_PACKAGES" in names)
     }
 
+    // Room declares it direct-boot aware with no process: left in the main one, opening the clock database from
+    // :alarm before the first unlock would start the launcher process, which crashes there.
+    @Test
+    fun rooms_invalidation_service_runs_in_the_alarm_process() {
+        val services = manifest.getElementsByTagName("service")
+        val service = (0 until services.length).map { services.item(it) as Element }
+            .single { it.getAttributeNS(androidNs, "name") == "androidx.room.MultiInstanceInvalidationService" }
+        assertEquals(":alarm", service.getAttributeNS(androidNs, "process"))
+        assertEquals("false", service.getAttributeNS(androidNs, "exported"))
+        assertEquals("merge", service.getAttributeNS("http://schemas.android.com/tools", "node"))
+    }
+
     private val home: Element
         get() {
             val activities = manifest.getElementsByTagName("activity")
