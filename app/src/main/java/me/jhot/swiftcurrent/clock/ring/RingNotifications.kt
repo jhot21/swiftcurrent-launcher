@@ -30,6 +30,8 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     private val manager = app.getSystemService(NotificationManager::class.java)
 
     fun ensureChannels() {
+        // Replaced by the upcoming and snoozed channels: a channel's importance cannot be raised once made.
+        manager.deleteNotificationChannel(OLD_CHANNEL_STATUS)
         val alarmAudio = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -42,7 +44,15 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
                     enableVibration(false)
                 },
                 channel(CHANNEL_SERVICE, R.string.alarm_channel_service, NotificationManager.IMPORTANCE_LOW),
-                channel(CHANNEL_STATUS, R.string.alarm_channel_status, NotificationManager.IMPORTANCE_LOW),
+                // Clock's importance for these: on the lock screen and in the shade's alerting section, but quiet.
+                channel(CHANNEL_UPCOMING, R.string.alarm_channel_upcoming, NotificationManager.IMPORTANCE_DEFAULT) {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+                channel(CHANNEL_SNOOZED, R.string.alarm_channel_snoozed, NotificationManager.IMPORTANCE_DEFAULT) {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
                 channel(CHANNEL_MISSED, R.string.alarm_channel_missed, NotificationManager.IMPORTANCE_DEFAULT),
                 channel(CHANNEL_CHANGES, R.string.alarm_channel_changes, NotificationManager.IMPORTANCE_DEFAULT),
                 // Only for when the ringing service could not start: the notification is then the sound.
@@ -113,7 +123,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     fun upcoming(token: Token, label: String?) = post(
         token.alarmId,
         STATUS_ID,
-        Notification.Builder(app, CHANNEL_STATUS)
+        Notification.Builder(app, CHANNEL_UPCOMING)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(app.getString(R.string.alarm_upcoming))
             .setContentText(notice(token.scheduledFor, label))
@@ -126,7 +136,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     fun snoozed(token: Token, until: Instant, label: String?) = post(
         token.alarmId,
         STATUS_ID,
-        Notification.Builder(app, CHANNEL_STATUS)
+        Notification.Builder(app, CHANNEL_SNOOZED)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(app.getString(R.string.alarm_snoozed))
             .setContentText(notice(until, label))
@@ -290,11 +300,13 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     companion object {
         const val CHANNEL_RINGING = "alarm_ringing"
         const val CHANNEL_SERVICE = "alarm_service"
-        const val CHANNEL_STATUS = "alarm_status"
+        const val CHANNEL_UPCOMING = "alarm_upcoming"
+        const val CHANNEL_SNOOZED = "alarm_snoozed"
+        private const val OLD_CHANNEL_STATUS = "alarm_status"
         const val CHANNEL_MISSED = "alarm_missed"
         const val CHANNEL_BACKUP = "alarm_backup"
         const val CHANNEL_CHANGES = "alarm_changes"
-        val CHANNELS = listOf(CHANNEL_RINGING, CHANNEL_SERVICE, CHANNEL_STATUS, CHANNEL_MISSED, CHANNEL_BACKUP, CHANNEL_CHANGES)
+        val CHANNELS = listOf(CHANNEL_RINGING, CHANNEL_SERVICE, CHANNEL_UPCOMING, CHANNEL_SNOOZED, CHANNEL_MISSED, CHANNEL_BACKUP, CHANNEL_CHANGES)
 
         /** The foreground notifications: one ring at a time. */
         const val RINGING_ID = 1

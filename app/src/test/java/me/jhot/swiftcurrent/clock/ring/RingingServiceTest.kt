@@ -767,11 +767,13 @@ class RingingServiceTest {
         graph.ringer.deliver(Effect.Upcoming(token))
         val upcoming = status(id)!!
         assertEquals(listOf("Dismiss alarm"), upcoming.actionTitles())
+        assertEquals(RingNotifications.CHANNEL_UPCOMING, upcoming.channelId)
         assertEquals("Upcoming alarm", upcoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Tue 7:30 AM - Gym", upcoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         graph.ringer.deliver(Effect.Snoozed(token, tuesday.plus(Duration.ofMinutes(10))))
         val snoozed = status(id)!!
         assertEquals(listOf("Dismiss alarm"), snoozed.actionTitles())
+        assertEquals(RingNotifications.CHANNEL_SNOOZED, snoozed.channelId)
         assertEquals("Snoozed alarm", snoozed.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Tue 7:40 AM - Gym", snoozed.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         // Dismissing a snooze is the Stop command, as before.
@@ -789,6 +791,14 @@ class RingingServiceTest {
             NotificationManager.IMPORTANCE_HIGH,
             notifications.getNotificationChannel(RingNotifications.CHANNEL_RINGING).importance,
         )
+        // As Clock's "Upcoming Alarms" and "Snoozed Alarms" (importance 3): shown on the lock screen, not silent-section;
+        // without a sound of their own.
+        for (channel in listOf(RingNotifications.CHANNEL_UPCOMING, RingNotifications.CHANNEL_SNOOZED)) {
+            assertEquals(NotificationManager.IMPORTANCE_DEFAULT, notifications.getNotificationChannel(channel).importance)
+            assertNull(notifications.getNotificationChannel(channel).sound)
+        }
+        // The old low-importance channel is gone.
+        assertNull(notifications.getNotificationChannel("alarm_status"))
     }
 
     private fun ringNotice(controller: ServiceController<RingingService>) = shadowOf(controller.get()).lastForegroundNotification

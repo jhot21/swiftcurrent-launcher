@@ -459,7 +459,8 @@
     <string name="alarm_notice_line">"%1$s  \u00b7  %2$s"</string>
     <string name="alarm_channel_ringing">Ringing alarms</string>
     <string name="alarm_channel_service">Alarm starting</string>
-    <string name="alarm_channel_status">Upcoming and snoozed alarms</string>
+    <string name="alarm_channel_upcoming">Upcoming alarms</string>
+    <string name="alarm_channel_snoozed">Snoozed alarms</string>
     <string name="alarm_channel_missed">Missed alarms</string>
     <string name="alarm_channel_backup">Alarms when ringing could not start</string>
     <string name="alarm_channel_changes">Alarms changed by the calendar</string>
