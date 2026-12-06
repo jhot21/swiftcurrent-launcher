@@ -449,6 +449,10 @@
     <!-- A notice's day and time, then the alarm's name: "Sun 1:48 AM - Wake". -->
     <string name="alarm_notice_text">%1$s - %2$s</string>
     <string name="alarm_missed">Missed alarm</string>
+    <!-- The ringing screen after its Stop, as Clock says it. -->
+    <string name="alarm_off">Alarm off</string>
+    <!-- What TalkBack reads of the ringing screen: the alarm's name, then the time now. -->
+    <string name="alarm_ringing_description">%1$s, %2$s</string>
     <!-- Toasted when another app (Tasker, an assistant) sets an alarm; the argument is its day and time. -->
     <string name="alarm_api_set">Alarm set for %1$s</string>
     <!-- An alarm's name, then its time or snooze end. Quoted so that the spaces around the dot are kept. -->

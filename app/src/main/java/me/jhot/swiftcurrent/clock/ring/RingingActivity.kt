@@ -2,70 +2,119 @@ package me.jhot.swiftcurrent.clock.ring
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.util.Log
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
 import me.jhot.swiftcurrent.clock.engine.ClockGraph
+import me.jhot.swiftcurrent.clock.ui.RingStage
+import me.jhot.swiftcurrent.clock.ui.RingingScreen
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val TAG = "RingingActivity"
 
 /**
- * The ringing screen, shown by the system from the ring's full-screen intent, over the lock screen. It never starts
- * a ring itself, except from the backup notification, where the service was refused in the background and this
- * screen, being in the foreground, may start it. Plain for now.
+ * The ringing screen, over the lock screen. The system opens it from the ring's full-screen intent; the service opens
+ * it itself when notifications cannot ([RingScreen.startsItself]). It never starts a ring itself, except from the
+ * backup notification, where the service was refused in the background and this screen, being in the foreground,
+ * may start it.
+ *
+ * It shows what [Ringer.current] rings, so a newer alarm taking over replaces it here, and it leaves once nothing
+ * rings (stopped from the notification, snoozed, timed out). Recreated after its process died, it waits a little for
+ * the restarted service to resume the ring.
  */
 class RingingActivity : ComponentActivity() {
+    private val graph by lazy { ClockGraph.of(this) }
+    private var shown by mutableStateOf<Ringing?>(null)
+    private var stage by mutableStateOf(RingStage.RINGING)
+
+    /** A button or key was used on [shown]; buttons wait until the ring answers, or a few seconds. */
+    private var pending by mutableStateOf<Token?>(null)
+    private var settings = Settings()
+    private var waitingForStart = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The screen stays on while the alarm rings.
+        // The screen stays on while the alarm rings; it is Clock's immersive screen, and the volume keys set the alarm
+        // volume.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val ringer = ClockGraph.of(this).ringer
+        volumeControlStream = AudioManager.STREAM_ALARM
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        val ringer = graph.ringer
+        shown = ringer.current.value
+        // Restored after the process died: the sticky service brings the ring back within seconds.
+        if (savedInstanceState != null && shown == null) waitForRing()
         setContent {
-            val ringing by ringer.current.collectAsState()
-            ringing?.let { Screen(it) }
+            val ringing = shown ?: return@setContent
+            val now by produceState(Instant.now()) {
+                while (true) {
+                    value = Instant.now()
+                    delay(MINUTE_MS - value.toEpochMilli() % MINUTE_MS)
+                }
+            }
+            LaunchedEffect(pending) {
+                if (pending == null) return@LaunchedEffect
+                delay(PENDING_MS)
+                // Still ringing (a snooze the engine could not write keeps ringing): the buttons work again.
+                pending = null
+            }
+            val label = ringing.label?.takeIf { it.isNotBlank() } ?: getString(R.string.alarm_default_label)
+            RingingScreen(
+                time = clock(now),
+                spokenTime = DateFormat.getTimeFormat(this).format(java.util.Date.from(now)),
+                label = label,
+                stage = stage,
+                buttonsEnabled = pending == null && stage == RingStage.RINGING,
+                onSnooze = { act(RingingService.ACTION_SNOOZE) },
+                onStop = { act(RingingService.ACTION_STOP) },
+                onLeft = ::left,
+            )
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Ended, snoozed or timed out: nothing left to show.
-                ringer.current.collect {
-                    if (it != null) {
-                        waitingForStart = false
-                    } else if (!waitingForStart) {
-                        finish()
+                launch { graph.store.settings.collect { settings = it } }
+                ringer.current.collect { now ->
+                    when {
+                        now != null -> {
+                            waitingForStart = false
+                            if (now.token != shown?.token) {
+                                // A newer alarm took over: show it, with its buttons.
+                                pending = null
+                                stage = RingStage.RINGING
+                            }
+                            shown = now
+                            setTitle(now.label?.takeIf { it.isNotBlank() } ?: getString(R.string.alarm_default_label))
+                        }
+                        shown == null -> if (!waitingForStart) finish()
+                        // Ended elsewhere, or snoozed here: fade out. A Stop from here is already saying "Alarm off".
+                        stage == RingStage.RINGING -> stage = RingStage.LEAVING
                     }
                 }
             }
@@ -80,71 +129,85 @@ class RingingActivity : ComponentActivity() {
     // Started, so in the foreground, where starting the service is allowed.
     override fun onStart() {
         super.onStart()
+        graph.ringer.screenShown = true
         startIfAsked(intent)
     }
 
-    private var waitingForStart = false
+    override fun onStop() {
+        graph.ringer.screenShown = false
+        super.onStop()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (volumeKeyAnswer(settings.volumeButtons, keyCode)) {
+        KeyAnswer.SYSTEM -> super.onKeyDown(keyCode, event)
+        KeyAnswer.SNOOZE -> true.also { if (event.repeatCount == 0) act(RingingService.ACTION_SNOOZE) }
+        KeyAnswer.STOP -> true.also { if (event.repeatCount == 0) act(RingingService.ACTION_STOP) }
+        KeyAnswer.IGNORE -> true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        volumeKeyAnswer(settings.volumeButtons, keyCode) != KeyAnswer.SYSTEM || super.onKeyUp(keyCode, event)
+
+    /** Faded out: gone, unless the ring is somehow still sounding (a Stop that did not reach it), then shown again. */
+    private fun left() {
+        val now = graph.ringer.current.value
+        if (now != null) {
+            shown = now
+            pending = null
+            stage = RingStage.RINGING
+        } else {
+            finish()
+        }
+    }
+
+    private fun act(action: String) {
+        val ringing = shown ?: return
+        if (pending != null || stage != RingStage.RINGING) return
+        pending = ringing.token
+        if (action == RingingService.ACTION_STOP) stage = RingStage.ALARM_OFF
+        try {
+            startForegroundService(RingingService.intent(this, action, ringing.token))
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "cannot send $action", e)
+            pending = null
+            stage = RingStage.RINGING
+        }
+    }
 
     private fun startIfAsked(intent: Intent) {
         val token = AndroidScheduler.token(intent.data) ?: return
-        val ringer = ClockGraph.of(this).ringer
-        if (intent.data?.lastPathSegment != START || ringer.current.value != null) return
-        waitingForStart = RingingService.start(this, token)
-        if (!waitingForStart) {
+        if (intent.data?.lastPathSegment != START || graph.ringer.current.value != null) return
+        if (!RingingService.start(this, token)) {
             Log.e(TAG, "service refused even from the ringing screen")
             return
         }
+        waitForRing()
+    }
+
+    /** Nothing rang after all (stale, or the service failed): do not stay as a blank screen. */
+    private fun waitForRing() {
+        waitingForStart = true
         lifecycleScope.launch {
-            // Nothing rang after all (stale, or the service failed): do not stay as a blank screen.
             delay(START_LIMIT_MS)
-            if (ringer.current.value == null) {
+            if (graph.ringer.current.value == null && shown == null) {
                 waitingForStart = false
                 finish()
             }
         }
     }
 
-    private fun send(action: String, token: Token) {
-        try {
-            startForegroundService(RingingService.intent(this, action, token))
-        } catch (e: RuntimeException) {
-            Log.e(TAG, "cannot send $action", e)
-        }
-    }
-
-    @Composable
-    private fun Screen(ringing: Ringing) {
-        Column(
-            Modifier.fillMaxSize().background(Color.Black).padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            BasicText(
-                ringing.label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.alarm_default_label),
-                style = TextStyle(color = Color.White, fontSize = 32.sp),
-            )
-            Spacer(Modifier.height(64.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-                Button(stringResource(R.string.alarm_snooze)) { send(RingingService.ACTION_SNOOZE, ringing.token) }
-                Button(stringResource(R.string.alarm_stop)) { send(RingingService.ACTION_STOP, ringing.token) }
-            }
-        }
-    }
-
-    @Composable
-    private fun Button(text: String, onClick: () -> Unit) {
-        Box(
-            Modifier.size(120.dp).clip(CircleShape).background(Color(0xFF3A3A3A)).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(text, style = TextStyle(color = Color.White, fontSize = 20.sp))
-        }
+    /** Clock's ringing time: hours and minutes only, zero-padded, no AM/PM even in 12-hour mode ("02:01"). */
+    private fun clock(now: Instant): String {
+        val pattern = if (DateFormat.is24HourFormat(this)) "HH:mm" else "hh:mm"
+        return DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).withZone(graph.zone()).format(now)
     }
 
     companion object {
         private const val SCREEN = "screen"
         private const val START = "start"
         private const val START_LIMIT_MS = 10_000L
+        private const val PENDING_MS = 3_000L
+        private const val MINUTE_MS = 60_000L
 
         /** With [start], the screen starts the ringing service if nothing rings yet. */
         fun intent(context: Context, token: Token, start: Boolean): Intent =

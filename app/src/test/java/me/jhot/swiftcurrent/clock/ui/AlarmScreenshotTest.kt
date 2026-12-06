@@ -167,4 +167,17 @@ class AlarmScreenshotTest {
         AlarmDraft(id = 6, time = LocalTime.of(8, 50), event = Rule.EventOffset(10, event), ringtone = null),
         today.plusDays(1),
     )
+
+    private fun ring(name: String, label: String, stage: RingStage = RingStage.RINGING) = shoot(name) {
+        RingingScreen("02:01", "2:01 AM", label, stage, buttonsEnabled = true, onSnooze = {}, onStop = {}, onLeft = {})
+    }
+
+    @Test
+    fun ring_named() = ring("ringing_named", "Ring")
+
+    @Test
+    fun ring_longName() = ring("ringing_long_name", "Leave for school pickup with the library books")
+
+    @Test
+    fun ring_alarmOff() = ring("ringing_alarm_off", "Ring", RingStage.ALARM_OFF)
 }
