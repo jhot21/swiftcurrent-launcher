@@ -46,8 +46,19 @@ class AlarmPermissionShellTest {
         return deps
     }
 
+    /** The start-time check's decisions, in order: whether each asked. */
+    private val startChecks = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+
     private fun showWithFake(deps: FakeDependencies) {
-        compose.setContent { LauncherShell(deps, state = state, model = model, permissions = { onResult -> perms.also { it.onResult = onResult } }) }
+        compose.setContent {
+            LauncherShell(
+                deps,
+                state = state,
+                model = model,
+                permissions = { onResult -> perms.also { it.onResult = onResult } },
+                onStartChecked = { startChecks += it },
+            )
+        }
         compose.waitUntil(5_000) { exists("clock") }
     }
 
@@ -68,9 +79,8 @@ class AlarmPermissionShellTest {
     @Test
     fun start_noAlarmOn_asksNothing() {
         showWithFake(deps(alarmOn = false))
-        compose.waitForIdle()
-        Thread.sleep(200)
-        compose.waitForIdle()
+        compose.waitUntil(5_000) { startChecks.isNotEmpty() }
+        assertEquals(listOf(false), startChecks)
         assertTrue(perms.requests.isEmpty())
     }
 
@@ -79,9 +89,8 @@ class AlarmPermissionShellTest {
         val deps = deps(alarmOn = true)
         deps.grantedPermissions += p
         showWithFake(deps)
-        compose.waitForIdle()
-        Thread.sleep(200)
-        compose.waitForIdle()
+        compose.waitUntil(5_000) { startChecks.isNotEmpty() }
+        assertEquals(listOf(false), startChecks)
         assertTrue(perms.requests.isEmpty())
     }
 

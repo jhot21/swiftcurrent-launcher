@@ -160,6 +160,8 @@ fun LauncherShell(
     permissions: PermissionRequesterFactory = { onResult -> rememberActivityPermissionRequester(onResult) },
     state: ShellState = remember { ShellState() },
     model: ShellData = remember(deps, ioDispatcher) { ShellData(deps, ioDispatcher) },
+    /** Told once the start-time notification check has decided, with whether it asked; for tests. */
+    onStartChecked: (asked: Boolean) -> Unit = {},
 ) {
     LaunchedEffect(model) { model.run() }
     val ready by model.ready.collectAsState()
@@ -168,7 +170,7 @@ fun LauncherShell(
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.black))
     } else {
-        key(token) { ShellContent(deps, model, state, ioDispatcher, permissions) }
+        key(token) { ShellContent(deps, model, state, ioDispatcher, permissions, onStartChecked) }
     }
 }
 
@@ -245,7 +247,14 @@ private fun ContactIntentSpec.toIntent(): Intent {
 }
 
 @Composable
-private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: ShellState, io: CoroutineDispatcher, permissions: PermissionRequesterFactory) {
+private fun ShellContent(
+    deps: LauncherDependencies,
+    model: ShellData,
+    state: ShellState,
+    io: CoroutineDispatcher,
+    permissions: PermissionRequesterFactory,
+    onStartChecked: (Boolean) -> Unit,
+) {
     val session = deps.session
     val screen by session.screen.collectAsState()
     val overlay by state.overlay.collectAsState()
@@ -264,7 +273,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     // declared it leaves it denied, and rings then show nothing to stop them by.
     LaunchedEffect(notificationAsk) {
         val alarms = deps.alarms ?: return@LaunchedEffect
-        notificationAsk?.atStart { withContext(io) { alarms.anyEnabled() } }
+        val ask = notificationAsk ?: return@LaunchedEffect
+        onStartChecked(ask.atStart { withContext(io) { alarms.anyEnabled() } })
     }
 
     val loadFailed by model.loadFailed.collectAsState()
