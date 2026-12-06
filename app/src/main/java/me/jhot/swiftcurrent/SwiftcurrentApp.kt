@@ -6,10 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.clock.api.AlarmApi
 import me.jhot.swiftcurrent.clock.api.ApiRequest
@@ -76,6 +79,10 @@ open class SwiftcurrentApp : Application() {
             done(result)
         }
     }
+
+    /** Waits for every alarm request and import started so far: tests settle on this instead of polling. */
+    @VisibleForTesting
+    internal suspend fun awaitAlarmWork() = alarmScope.coroutineContext.job.children.toList().joinAll()
 
     /** Seam for tests: Robolectric runs every app as the main process. */
     protected open fun currentProcessName(): String = getProcessName().orEmpty()

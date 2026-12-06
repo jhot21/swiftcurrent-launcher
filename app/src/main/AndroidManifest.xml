@@ -180,9 +180,19 @@
         <!-- Other apps (Tasker, assistants) create, dismiss and snooze alarms here, through the alias below. Shows
              nothing. In the launcher process, which writes alarms as Home does; it is not direct-boot aware, so
              before the first unlock these intents do not reach Swiftcurrent. singleTop: a request sent while
-             another is still open arrives as a new intent instead of being dropped. -->
+             another is still open arrives as a new intent instead of being dropped. One activity class per alias: a
+             singleTop instance receives new intents sent through any alias of its class, so with one shared class a
+             SET_ALARM could reach an instance opened through the open alias, and the class decides what is allowed. -->
         <activity
-            android:name=".clock.api.ApiActivity"
+            android:name=".clock.api.AlarmChangeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".clock.api.AlarmListActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
@@ -195,7 +205,7 @@
             android:name=".AlarmClockApi"
             android:exported="true"
             android:permission="com.android.alarm.permission.SET_ALARM"
-            android:targetActivity=".clock.api.ApiActivity">
+            android:targetActivity=".clock.api.AlarmChangeActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SET_ALARM" />
                 <action android:name="android.intent.action.DISMISS_ALARM" />
@@ -209,7 +219,7 @@
         <activity-alias
             android:name=".AlarmListApi"
             android:exported="true"
-            android:targetActivity=".clock.api.ApiActivity">
+            android:targetActivity=".clock.api.AlarmListActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SHOW_ALARMS" />
                 <category android:name="android.intent.category.DEFAULT" />

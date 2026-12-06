@@ -27,15 +27,16 @@ import java.time.LocalTime
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = FakeDependenciesApp::class)
 class ApiActivityTest {
-    private fun start(intent: Intent): ApiActivity {
-        val activity = Robolectric.buildActivity(ApiActivity::class.java, intent).setup().get()
-        // The work runs off the main thread, then posts its toast and finish back to it.
-        val deadline = System.currentTimeMillis() + 5_000
-        while (!activity.isFinishing && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10)
-            ShadowLooper.idleMainLooper()
-        }
+    private fun start(intent: Intent, kind: Class<out ApiActivity> = AlarmChangeActivity::class.java): ApiActivity {
+        val activity = Robolectric.buildActivity(kind, intent).setup().get()
+        settle()
         return activity
+    }
+
+    /** The work runs off the main thread, then posts its toast and finish back to it: wait for both. */
+    private fun settle() {
+        runBlocking { app.awaitAlarmWork() }
+        ShadowLooper.idleMainLooper()
     }
 
     // Skip UI: the caller wants no confirmation, so it is saved at once and only toasted.
@@ -112,39 +113,57 @@ class ApiActivityTest {
             .setComponent(ComponentName(app.packageName, "me.jhot.swiftcurrent.AlarmListApi"))
             .putExtra(AlarmClock.EXTRA_HOUR, 7)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        val activity = start(intent)
+        val activity = start(intent, AlarmListActivity::class.java)
 
         assertTrue(activity.isFinishing)
         assertEquals(0, runBlocking { app.fake.alarmStore.readAll() }.size)
         assertNull(shadowOf(activity).nextStartedActivity)
     }
 
+    private fun set(hour: Int, label: String) = Intent(AlarmClock.ACTION_SET_ALARM)
+        .putExtra(AlarmClock.EXTRA_HOUR, hour)
+        .putExtra(AlarmClock.EXTRA_MINUTES, 0)
+        .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+
+    private fun labels() = runBlocking { app.fake.alarmStore.readAll() }.map { it.first.label }.sorted()
+
     // Emulator, Task 11a: three SET_ALARMs sent back to back (Tasker can) made one alarm. The later ones reached the
     // still-open activity as new intents ("delivered to currently running top-most instance") and were dropped.
     @Test
     fun setAlarmsBackToBack_eachOneIsSaved() {
-        fun set(hour: Int, label: String) = Intent(AlarmClock.ACTION_SET_ALARM)
-            .putExtra(AlarmClock.EXTRA_HOUR, hour)
-            .putExtra(AlarmClock.EXTRA_MINUTES, 0)
-            .putExtra(AlarmClock.EXTRA_MESSAGE, label)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        val controller = Robolectric.buildActivity(ApiActivity::class.java, set(6, "One")).setup()
+        val controller = Robolectric.buildActivity(AlarmChangeActivity::class.java, set(6, "One")).setup()
         controller.newIntent(set(7, "Two"))
         controller.newIntent(set(8, "Three"))
-        val activity = controller.get()
-        val deadline = System.currentTimeMillis() + 5_000
-        val fake = (activity.application as FakeDependenciesApp).fake
-        while (runBlocking { fake.alarmStore.readAll() }.size < 3 && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10)
-            ShadowLooper.idleMainLooper()
-        }
-        while (!activity.isFinishing && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10)
-            ShadowLooper.idleMainLooper()
-        }
+        settle()
 
-        val saved = runBlocking { fake.alarmStore.readAll() }.map { it.first.label }.sorted()
-        assertEquals(listOf("One", "Three", "Two"), saved)
-        assertTrue(activity.isFinishing)
+        assertEquals(listOf("One", "Three", "Two"), labels())
+        assertTrue(controller.get().isFinishing)
+    }
+
+    // Review 11a: an instance opened through the open alias, still handling SHOW_ALARMS, gets no right to change
+    // alarms from a later intent, whichever alias that one names.
+    @Test
+    fun openActivity_neverGainsTheRightToChangeAlarms() {
+        val controller = Robolectric.buildActivity(AlarmListActivity::class.java, Intent(AlarmClock.ACTION_SHOW_ALARMS)).setup()
+        controller.newIntent(set(7, "Sneaky").setComponent(ComponentName(app.packageName, "me.jhot.swiftcurrent.AlarmClockApi")))
+        controller.newIntent(Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_ALL))
+        settle()
+
+        assertEquals(emptyList<String?>(), labels())
+        assertTrue(controller.get().isFinishing)
+    }
+
+    // Review 11a: a SET_ALARM through the guarded alias while the list request is still open is saved; it reaches its
+    // own activity, not the open one.
+    @Test
+    fun setAlarm_whileTheOpenActivityIsStillOpen_isSaved() {
+        val open = Robolectric.buildActivity(AlarmListActivity::class.java, Intent(AlarmClock.ACTION_SHOW_ALARMS)).setup()
+        val guarded = Robolectric.buildActivity(AlarmChangeActivity::class.java, set(7, "Gym")).setup()
+        settle()
+
+        assertEquals(listOf("Gym"), labels())
+        assertTrue(open.get().isFinishing)
+        assertTrue(guarded.get().isFinishing)
     }
 }

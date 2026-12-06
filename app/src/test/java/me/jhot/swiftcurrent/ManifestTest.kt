@@ -238,29 +238,29 @@ class ManifestTest {
         (0 until list.length).map { (list.item(it) as Element).attr("name") }.toSet()
     }
 
-    // The alias carries the permission; the activity behind it must not be reachable by its own name.
+    // The alias carries the permission; the activities behind them must not be reachable by their own names. Each
+    // alias has its own activity class, which decides what is allowed (Review 11a): a singleTop instance receives
+    // intents sent through any alias of its class.
     @Test
-    fun the_alarm_intent_activity_is_reachable_only_through_its_guarded_alias() {
-        val activity = elements("activity").single { it.attr("name") == ".clock.api.ApiActivity" }
-        assertEquals("false", activity.attr("exported"))
-        assertEquals(0, activity.getElementsByTagName("intent-filter").length)
-        assertEquals("true", activity.attr("excludeFromRecents"))
-        assertEquals("", activity.attr("taskAffinity"))
-        assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
-        // The launcher process: it writes alarms as the launcher does, and is not there before the first unlock.
-        assertEquals("", activity.attr("process"))
-        assertEquals("", activity.attr("directBootAware"))
-        val aliases = elements("activity-alias").filter { it.attr("targetActivity") == ".clock.api.ApiActivity" }
-        assertTrue(aliases.isNotEmpty())
-        // Each alias is either the guarded one or the open one that handles nothing but SHOW_ALARMS.
-        for (alias in aliases) {
-            if (alias.attr("permission").isEmpty()) {
-                assertEquals(alias.attr("name"), ".AlarmListApi", alias.attr("name"))
-                assertEquals(setOf("android.intent.action.SHOW_ALARMS"), alias.actions())
-            } else {
-                assertEquals(setAlarmPermission, alias.attr("permission"))
-            }
+    fun the_alarm_intent_activities_are_reachable_only_through_their_own_alias() {
+        val targets = mapOf(".clock.api.AlarmChangeActivity" to setAlarmPermission, ".clock.api.AlarmListActivity" to "")
+        for ((name, permission) in targets) {
+            val activity = elements("activity").single { it.attr("name") == name }
+            assertEquals(name, "false", activity.attr("exported"))
+            assertEquals(0, activity.getElementsByTagName("intent-filter").length)
+            assertEquals("true", activity.attr("excludeFromRecents"))
+            assertEquals("", activity.attr("taskAffinity"))
+            assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
+            // The launcher process: it writes alarms as the launcher does, and is not there before the first unlock.
+            assertEquals("", activity.attr("process"))
+            assertEquals("", activity.attr("directBootAware"))
+            val alias = elements("activity-alias").single { it.attr("targetActivity") == name }
+            assertEquals(name, permission, alias.attr("permission"))
         }
+        val open = elements("activity-alias").single { it.attr("targetActivity") == ".clock.api.AlarmListActivity" }
+        assertEquals(".AlarmListApi", open.attr("name"))
+        assertEquals(setOf("android.intent.action.SHOW_ALARMS"), open.actions())
+        assertEquals(".AlarmClockApi", elements("activity-alias").single { it.attr("targetActivity") == ".clock.api.AlarmChangeActivity" }.attr("name"))
     }
 
     // Opening the alarm list changes nothing, so any app may: never behind the permission. Swiftcurrent's own list
@@ -285,10 +285,11 @@ class ManifestTest {
 
     // Emulator, Task 11a: SET_ALARMs back to back (Tasker) lost all but the first. With the first still open, Android
     // only brings its task forward for an equal intent (extras do not count) unless the activity is singleTop, which
-    // makes it deliver the new intent, which ApiActivity then handles.
+    // makes it deliver the new intent, which the activity then handles.
     @Test
     fun alarm_requests_reach_an_open_request_activity_as_new_intents() {
-        val api = elements("activity").single { it.attr("name") == ".clock.api.ApiActivity" }
-        assertEquals("singleTop", api.attr("launchMode"))
+        for (name in listOf(".clock.api.AlarmChangeActivity", ".clock.api.AlarmListActivity")) {
+            assertEquals(name, "singleTop", elements("activity").single { it.attr("name") == name }.attr("launchMode"))
+        }
     }
 }

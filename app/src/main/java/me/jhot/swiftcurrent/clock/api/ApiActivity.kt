@@ -19,13 +19,10 @@ import java.time.Instant
 
 private const val TAG = "ApiActivity"
 
-/** The manifest's alias for `SHOW_ALARMS`, which needs no permission. */
-private const val OPEN_ALIAS = "me.jhot.swiftcurrent.AlarmListApi"
-
 /**
  * Where Android's AlarmClock intents from other apps (Tasker, assistants) arrive: the alarm-changing ones through an
- * alias that requires `com.android.alarm.permission.SET_ALARM`, `SHOW_ALARMS` through an open one, which is refused
- * anything else. Shows nothing itself: it hands the request to [AlarmApi] and finishes once it is done, so the
+ * alias that requires `com.android.alarm.permission.SET_ALARM` ([AlarmChangeActivity]), `SHOW_ALARMS` through an open
+ * one ([AlarmListActivity]), which is refused anything else. Shows nothing itself: it hands the request to [AlarmApi] and finishes once it is done, so the
  * ringing service can still be started while this activity is in the foreground.
  *
  * Show, and a create without skip UI, open the launcher with the alarm list over Home, the latter with the editor
@@ -35,7 +32,10 @@ private const val OPEN_ALIAS = "me.jhot.swiftcurrent.AlarmListApi"
  *
  * In the launcher process, which is not direct-boot aware: before the first unlock these intents reach nothing here.
  */
-class ApiActivity : Activity() {
+abstract class ApiActivity(
+    /** Whether requests here may change alarms: only behind the guarded alias. */
+    private val mayChange: Boolean,
+) : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Recreated while the first request is still being handled: that one finishes it, it must not run twice.
@@ -68,10 +68,10 @@ class ApiActivity : Activity() {
         }
         val now = Instant.ofEpochMilli(deps.nowMs())
         val parsed = AlarmIntents.parse(intent, now, deps.zone())
-        // The open alias is only for showing the list; an explicit intent to it must not change alarms.
-        // Each intent names the alias it came through; a new intent may come through a different one than the first.
-        val open = componentName.className == OPEN_ALIAS || intent.component?.className == OPEN_ALIAS
-        val request = if (open && parsed != ApiRequest.Show) {
+        // The open alias is only for showing the list; an explicit intent to it must not change alarms. Its own class
+        // says so: an alias or intent component cannot, as a singleTop instance opened through one alias would
+        // receive intents sent through the other.
+        val request = if (!mayChange && parsed != ApiRequest.Show) {
             ApiRequest.Invalid("only SHOW_ALARMS without the SET_ALARM permission")
         } else {
             parsed
@@ -106,6 +106,12 @@ class ApiActivity : Activity() {
         Toast.makeText(context, context.getString(R.string.alarm_api_set, time), Toast.LENGTH_SHORT).show()
     }
 }
+
+/** Behind the alias that needs `SET_ALARM`: may change alarms. */
+class AlarmChangeActivity : ApiActivity(mayChange = true)
+
+/** Behind the open `SHOW_ALARMS` alias: shows the list, refuses everything else. */
+class AlarmListActivity : ApiActivity(mayChange = false)
 
 /** A ringing alarm is the service's; the rest goes to the alarm process's command receiver. */
 class AndroidAlarmActions(private val context: Context) : AlarmActions {
