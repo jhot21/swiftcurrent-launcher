@@ -178,6 +178,25 @@ internal class FakeSetupEnv(
     override fun lockServiceOn() = lock
 }
 
+/** The alarm list's system: a health state set by the test, fix pages as plain intents named by page. */
+internal class FakeAlarmSystem : me.jhot.swiftcurrent.clock.AlarmSystem {
+    @Volatile var state = me.jhot.swiftcurrent.clock.HealthState()
+    override suspend fun health() = state
+    override fun fixIntent(page: me.jhot.swiftcurrent.clock.FixPage) = Intent("fix.${page.name}")
+
+    @Volatile var level = 4
+    override val volume = object : me.jhot.swiftcurrent.clock.AlarmVolume {
+        override val min = 1
+        override val max = 7
+        override fun get() = level
+        override fun set(index: Int) { level = index }
+    }
+
+    @Volatile override var notificationsAsked = false
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+    override fun claimStartAsk() = started.compareAndSet(false, true)
+}
+
 /** Records what the setup page asks the system for; [deliver] plays the permission result back. */
 internal class FakePermissions : PermissionRequester {
     val requests = CopyOnWriteArrayList<String>()
@@ -268,6 +287,9 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         { java.time.Instant.ofEpochMilli(nowMillis) },
         ::zone,
     )
+
+    val fakeAlarmSystem = FakeAlarmSystem()
+    override val alarmSystem: me.jhot.swiftcurrent.clock.AlarmSystem = fakeAlarmSystem
 
     /** What a long press on the time opens; null is a phone with no clock app. */
     @Volatile var clockAppIntent: Intent? = null

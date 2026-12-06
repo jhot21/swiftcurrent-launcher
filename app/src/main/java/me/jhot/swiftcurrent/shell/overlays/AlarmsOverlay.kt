@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell.overlays
 
+import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
@@ -21,13 +23,20 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.clock.AlarmSystem
+import me.jhot.swiftcurrent.clock.Health
+import me.jhot.swiftcurrent.clock.Problem
+import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.ui.AlarmEditorSheet
 import me.jhot.swiftcurrent.clock.ui.AlarmFormats
 import me.jhot.swiftcurrent.clock.ui.AlarmListScreen
+import me.jhot.swiftcurrent.clock.ui.AlarmSettingsPage
 import me.jhot.swiftcurrent.clock.ui.AlarmSnack
 import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import me.jhot.swiftcurrent.clock.ui.PickDate
@@ -42,6 +51,7 @@ import me.jhot.swiftcurrent.clock.ui.rememberDatePicker
 import me.jhot.swiftcurrent.clock.ui.rememberRangePicker
 import me.jhot.swiftcurrent.clock.ui.rememberSoundPicker
 import me.jhot.swiftcurrent.clock.ui.rememberTimePicker
+import me.jhot.swiftcurrent.shell.NotificationAsk
 import me.jhot.swiftcurrent.shell.Overlay
 import java.time.DayOfWeek
 import java.time.Duration
@@ -67,7 +77,12 @@ internal fun AlarmsOverlay(
     onMessage: (String) -> Unit,
     onDismiss: () -> Unit,
     onEditorClosed: () -> Unit = {},
-    onSettings: (() -> Unit)? = {},
+    /** The system state behind the warning card and the settings page's volume; null shows neither. */
+    system: AlarmSystem? = null,
+    /** Asks for the notification permission after a save and from the warning; null never asks. */
+    notifications: NotificationAsk? = null,
+    /** Opens a system settings page (a warning's fix). */
+    openSettings: (Intent) -> Unit = {},
     pickTime: PickTime = rememberTimePicker(),
     /** Null is Clock's date picker, its weeks starting as the settings say. */
     pickDate: PickDate? = null,
@@ -102,6 +117,20 @@ internal fun AlarmsOverlay(
     }
     val cards by produceState(emptyList(), presenter, io) {
         presenter.cards(ticks).flowOn(io).collect { value = it }
+    }
+    // Read again on each tick (each return to the list, so a fix made in settings shows at once) and on each answer
+    // to the notification permission.
+    val health by produceState(HealthView(emptyList(), true), presenter, system, notifications, io) {
+        system ?: return@produceState
+        combine(ticks, notifications?.answers ?: flowOf(0)) { _, _ -> }.collect {
+            value = withContext(io) {
+                HealthView(Health.problems(system.health()), notifications?.deniedForGood() != true)
+            }
+        }
+    }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val settings by produceState(Settings(), presenter, io) {
+        presenter.settings.flowOn(io).collect { value = it }
     }
     var editing by remember(overlay) { mutableStateOf(overlay.draft) }
     // The last draft shown, kept while the sheet slides away.
@@ -145,6 +174,7 @@ internal fun AlarmsOverlay(
             is SaveResult.Saved -> {
                 closeEditor()
                 alarmSet(result.ringsAt)
+                notifications?.afterSave()
             }
             SaveResult.PastDate -> onMessage(past)
             SaveResult.TooMany -> onMessage(tooMany)
@@ -222,7 +252,17 @@ internal fun AlarmsOverlay(
         onDismissUpcoming = presenter::dismiss,
         snack = snack,
         onSnackGone = { snack = null },
-        onSettings = onSettings,
+        onSettings = { settingsOpen = true },
+        problems = health.problems,
+        allowNotifications = health.allowNotifications,
+        onFix = { problem ->
+            val page = problem.fix
+            when {
+                page == null -> presenter.retry()
+                problem == Problem.NOTIFICATIONS && notifications != null -> notifications.fix()
+                system != null -> openSettings(system.fixIntent(page))
+            }
+        },
     )
     sheetDraft?.let { draft ->
         AlarmEditorSheet(
@@ -242,7 +282,18 @@ internal fun AlarmsOverlay(
             pickSound = pickSound,
         )
     }
+    if (settingsOpen) {
+        AlarmSettingsPage(
+            settings = settings,
+            volume = system?.volume,
+            onChange = { change -> scope.launch { withContext(io) { presenter.changeSettings(change) } } },
+            onBack = { settingsOpen = false },
+        )
+    }
 }
+
+/** What the warning card shows: the problems, and whether a tap on the notifications one still brings the dialog. */
+private data class HealthView(val problems: List<Problem>, val allowNotifications: Boolean)
 
 /** How long until the clock next reads a new minute. */
 internal fun untilNextMinute(now: Instant): Duration =

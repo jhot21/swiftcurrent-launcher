@@ -258,6 +258,14 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val failedText = stringResource(R.string.search_launch_failed)
     val noClockApp = stringResource(R.string.home_clock_no_app)
     val packageName = LocalContext.current.packageName
+    val openSettingsPage = rememberSettingsLauncher(deps, io, state::showMessage)
+    val notificationAsk = rememberNotificationAsk(deps, permissions, openSettingsPage)
+    // Once per process start, with an alarm on and the permission missing: the update from a build that never
+    // declared it leaves it denied, and rings then show nothing to stop them by.
+    LaunchedEffect(notificationAsk) {
+        val alarms = deps.alarms ?: return@LaunchedEffect
+        notificationAsk?.atStart { withContext(io) { alarms.anyEnabled() } }
+    }
 
     val loadFailed by model.loadFailed.collectAsState()
     val loadFailedText = stringResource(R.string.load_failed)
@@ -638,6 +646,9 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                     onMessage = { state.showMessage(ShellMessage.Notice(it)) },
                     onDismiss = state::dismissOverlay,
                     onEditorClosed = { state.openAlarms() },
+                    system = deps.alarmSystem,
+                    notifications = notificationAsk,
+                    openSettings = openSettingsPage,
                 )
             }
             is Overlay.Rename -> RenameOverlay(

@@ -55,6 +55,9 @@ interface LauncherDependencies {
     /** The alarm list and editor's logic; null where there is none, so fakes need not provide it. */
     val alarms: AlarmsPresenter? get() = null
 
+    /** The system state alarms depend on (the list's warning), its fix pages and the alarm volume; null where there is none. */
+    val alarmSystem: me.jhot.swiftcurrent.clock.AlarmSystem? get() = null
+
     /** The phone's own clock app's launcher entry, never this app; null if there is none. Blocking (package manager). */
     fun clockApp(): Intent? = null
 

@@ -137,6 +137,8 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         skipUpcoming = { ClockCommands.send(app, ClockCommands.ACTION_SKIP_UPCOMING, it) },
     )
 
+    override val alarmSystem = me.jhot.swiftcurrent.clock.AndroidAlarmSystem(app, alarmStore)
+
     override fun clockApp(): Intent? = ClockApp.intent(app.packageManager, app.packageName)
 
     private val oldAlarms = Import(

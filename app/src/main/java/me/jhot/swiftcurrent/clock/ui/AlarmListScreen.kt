@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.clock.Problem
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -66,7 +67,7 @@ data class AlarmSnack(val text: String, val serial: Int, val action: String? = n
 /**
  * The alarm list over Home, laid out as Clock's: a toolbar with the title and a menu, one large card per alarm, a
  * square + button that adds one, and a snackbar above it. Back closes it. The logic is all in [AlarmsPresenter].
- * [onSettings] null leaves the menu out.
+ * [onSettings] null leaves the menu out. [problems] show as a warning card above the cards ([HealthBanner]).
  */
 @Composable
 fun AlarmListScreen(
@@ -80,6 +81,9 @@ fun AlarmListScreen(
     snack: AlarmSnack? = null,
     onSnackGone: () -> Unit = {},
     onSettings: (() -> Unit)? = null,
+    problems: List<Problem> = emptyList(),
+    allowNotifications: Boolean = true,
+    onFix: (Problem) -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     val list = rememberLazyListState()
@@ -114,6 +118,10 @@ fun AlarmListScreen(
                 contentPadding = PaddingValues(start = AlarmLook.side, end = AlarmLook.side, bottom = AlarmLook.fabSize + 48.dp),
                 verticalArrangement = Arrangement.spacedBy(AlarmLook.cardGap),
             ) {
+                // Above the cards, scrolling with them: what keeps alarms from ringing, as a card of its own.
+                if (problems.isNotEmpty()) {
+                    item(key = "health") { HealthBanner(problems, allowNotifications, onFix) }
+                }
                 items(cards, key = { it.alarm.id }) { card ->
                     AlarmCardView(
                         card, formats,

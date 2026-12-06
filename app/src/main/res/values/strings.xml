@@ -527,4 +527,49 @@
     <string name="alarm_more">More options</string>
     <string name="alarm_settings">Settings</string>
     <string name="alarm_is_off">Alarm is off</string>
+    <!-- The alarm list's warning card: what keeps alarms from ringing or showing, each with a button to fix it. -->
+    <string name="health_fix">Settings</string>
+    <string name="health_retry">Try again</string>
+    <string name="health_allow">Allow</string>
+    <plurals name="health_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+    <string name="health_fewer">Show less</string>
+    <string name="health_not_scheduled_title">An alarm could not be set</string>
+    <string name="health_not_scheduled_text">It will not ring until it is set again.</string>
+    <string name="health_exact_title">Alarms cannot be set on time</string>
+    <string name="health_exact_text">Allow alarms and reminders for Swiftcurrent.</string>
+    <string name="health_dnd_silence_title">Do Not Disturb silences alarms</string>
+    <string name="health_dnd_silence_text">Total silence is on, so no alarm will sound.</string>
+    <string name="health_dnd_blocks_title">Do Not Disturb blocks alarms</string>
+    <string name="health_dnd_blocks_text">Let alarms through Do Not Disturb, or they will not sound.</string>
+    <string name="health_volume_title">Alarm volume is off</string>
+    <string name="health_volume_text">Alarms will ring without sound.</string>
+    <string name="health_notifications_title">Notifications are off</string>
+    <string name="health_notifications_text">Without them a ringing alarm may have no Stop button on the lock screen, and snoozed and upcoming alarms are not shown.</string>
+    <string name="health_home_title">Swiftcurrent is not the home app</string>
+    <string name="health_home_text">With notifications or full-screen alerts off, a ringing alarm opens its screen only while Swiftcurrent is the home app.</string>
+    <string name="health_channel_title">Ringing alarm notifications are turned down</string>
+    <string name="health_channel_text">A ringing alarm may not show its screen or its Stop button.</string>
+    <string name="health_full_screen_title">Full-screen alarms are off</string>
+    <string name="health_full_screen_text">A ringing alarm cannot open over the lock screen.</string>
+    <!-- The alarm settings page, laid out as Clock's. -->
+    <string name="alarm_settings_section">Alarms</string>
+    <string name="alarm_settings_back">Back</string>
+    <string name="alarm_silence_after">Silence after</string>
+    <string name="alarm_snooze_length">Snooze length</string>
+    <string name="alarm_volume">Alarm volume</string>
+    <string name="alarm_crescendo">Gradually increase volume</string>
+    <string name="alarm_never">Never</string>
+    <plurals name="alarm_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="alarm_volume_buttons">Volume buttons during alarm</string>
+    <string name="alarm_volume_control">Control volume</string>
+    <string name="alarm_volume_snooze">Snooze</string>
+    <string name="alarm_volume_dismiss">Dismiss</string>
+    <string name="alarm_volume_nothing">Do nothing</string>
+    <string name="alarm_week_start">Start week on</string>
 </resources>
