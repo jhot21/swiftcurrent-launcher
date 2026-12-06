@@ -69,6 +69,9 @@ class AlarmScreensTest {
     private val messages = mutableListOf<String>()
     private var dismissed = false
 
+    // How often the overlay has read the clock: each minute's tick reads it.
+    private var nowReads = 0
+
     // Not closed: the compose rule disposes the screen only after @After, so the list's flow and a save in flight would
     // still be reading a closed database, and their exceptions would surface in a later test.
 
@@ -92,7 +95,10 @@ class AlarmScreensTest {
                 presenter = presenter,
                 scope = rememberCoroutineScope(),
                 io = Dispatchers.IO,
-                now = { clock },
+                now = {
+                    nowReads++
+                    clock
+                },
                 zone = zone,
                 onMessage = { messages += it },
                 onDismiss = { dismissed = true },
@@ -216,6 +222,26 @@ class AlarmScreensTest {
         assertEquals(Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), stored().single().rule)
     }
 
+    // Review 10b: the snackbar still takes taps while it fades, so a double tap on Undo must not add the alarm twice.
+    @Test
+    fun undo_tappedTwice_addsOneAlarm() {
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "Gym", enabled = true))
+        show(Overlay.Alarms(editId = id))
+        waitForTag("alarm-delete")
+        compose.onNodeWithTag("alarm-delete").performClick()
+        waitForTag("alarm-snackbar-action")
+        compose.waitUntil(5_000) { stored().isEmpty() }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("alarm-snackbar-action").performClick()
+        compose.onNodeWithTag("alarm-snackbar-action").performClick()
+        compose.mainClock.autoAdvance = true
+
+        compose.waitUntil(5_000) { stored().isNotEmpty() }
+        Thread.sleep(500)
+        compose.waitForIdle()
+        assertEquals(1, stored().size)
+    }
+
     // Clock confirms a new alarm with how long until it rings (NOTES "Exact strings").
     @Test
     fun add_saysWhenTheNewAlarmRings() {
@@ -309,6 +335,19 @@ class AlarmScreensTest {
         compose.waitUntil(5_000) {
             compose.onAllNodes(hasTestTag("alarm-day-$id") and hasText("Today"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    // Review 10b: the minute's tick is work in the background; it must only run while the list is in front.
+    @Test
+    fun minuteTicks_waitWhileTheListIsNotInFront() {
+        show()
+        waitForTag("alarm-add")
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.mainClock.advanceTimeBy(1_000)
+        val before = nowReads
+
+        compose.mainClock.advanceTimeBy(3 * 60_000L)
+        assertEquals(before, nowReads)
     }
 
     @Test

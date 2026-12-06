@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -156,6 +157,9 @@ private fun AlarmSnackbar(snack: AlarmSnack?, onGone: () -> Unit) {
     // Kept while it slides away, so the text does not vanish before the bar does.
     var last by remember { mutableStateOf(snack) }
     if (snack != null) last = snack
+    // The bar still takes taps while it fades out, so each message's action runs once: a double tap on Undo would
+    // otherwise add the alarm back twice.
+    var acted by remember { mutableIntStateOf(-1) }
     LaunchedEffect(snack?.serial) {
         if (snack == null) return@LaunchedEffect
         delay(SNACK_MS)
@@ -180,6 +184,8 @@ private fun AlarmSnackbar(snack: AlarmSnack?, onGone: () -> Unit) {
                 AppText(
                     action, AppType.label,
                     Modifier.testTag("alarm-snackbar-action").clickable(role = Role.Button) {
+                        if (acted == shown.serial) return@clickable
+                        acted = shown.serial
                         shown.onAction?.invoke()
                         gone()
                     }.padding(horizontal = 12.dp, vertical = 14.dp),
