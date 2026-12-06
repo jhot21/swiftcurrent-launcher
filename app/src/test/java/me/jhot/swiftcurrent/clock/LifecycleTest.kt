@@ -336,6 +336,160 @@ class LifecycleTest {
         assertEquals(emptyList<Effect>(), out.effects)
     }
 
+    private val chicago = ZoneId.of("America/Chicago")
+    private val losAngeles = ZoneId.of("America/Los_Angeles")
+
+    @Test
+    fun zoneChangeEast_pastOneOff_isMissedAndDeleted() {
+        // 07:00 Denver is 14:00Z; at 13:30Z in Chicago 07:00 local (13:00Z) has passed.
+        val out = Lifecycle.step(once, waiting(once), Event.Recompute, ring.minus(min(30)), chicago, settings)
+
+        assertNull(out.alarm)
+        assertNull(out.occurrence)
+        assertEquals(
+            listOf(Effect.ClearNotices(once.id), Effect.Missed(once.id, "Once", at(monday, seven, chicago))),
+            out.effects,
+        )
+    }
+
+    @Test
+    fun zoneChangeEast_withinSilence_rings() {
+        val now = at(monday, LocalTime.of(7, 3), chicago)
+        val out = Lifecycle.step(once, waiting(once), Event.Recompute, now, chicago, settings)
+
+        val moved = waiting(once, at(monday, seven, chicago))
+        assertEquals(moved.copy(phase = Phase.RINGING, deadline = now.plus(min(5))), out.occurrence)
+        assertEquals(listOf(Effect.ClearNotices(once.id), Effect.StartRinging(moved.token)), out.effects)
+    }
+
+    @Test
+    fun zoneChangeEast_pastWeekly_isMissedThenWaits() {
+        val chicagoSeven = at(monday, seven, chicago)
+        val out = Lifecycle.step(daily, waiting(daily), Event.Recompute, ring.minus(min(30)), chicago, settings)
+
+        assertEquals(waiting(daily, at(monday.plusDays(1), seven, chicago), lastDone = chicagoSeven), out.occurrence)
+        assertEquals(listOf(Effect.ClearNotices(daily.id), Effect.Missed(daily.id, "Wake", chicagoSeven)), out.effects)
+    }
+
+    @Test
+    fun zoneChangeWest_isNotMissed() {
+        // In Los Angeles 07:00 Monday is still ahead, and Sunday's ring was done in Denver.
+        val sunday = ring.minus(Duration.ofDays(1))
+        val occ = waiting(daily, lastDone = sunday)
+
+        val out = Lifecycle.step(daily, occ, Event.Recompute, ring.minus(min(30)), losAngeles, settings)
+
+        assertEquals(waiting(daily, at(monday, seven, losAngeles), lastDone = sunday), out.occurrence)
+        assertEquals(listOf(Effect.ClearNotices(daily.id)), out.effects)
+    }
+
+    @Test
+    fun newOneOff_alreadyPast_isMissedNotKept() {
+        val late = step(once, null, Event.Recompute, ring.plus(min(60)))
+        assertNull(late.alarm)
+        assertEquals(listOf(Effect.ClearNotices(once.id), Effect.Missed(once.id, "Once", ring)), late.effects)
+
+        val now = ring.plus(min(2))
+        val soon = step(once, null, Event.Recompute, now)
+        assertEquals(waiting(once).copy(phase = Phase.RINGING, deadline = now.plus(min(5))), soon.occurrence)
+    }
+
+    @Test
+    fun editWhileOverdueWithinSilence_rings() {
+        val now = ring.plus(min(2))
+
+        val relabelled = daily.copy(label = "Up", revision = 4)
+        val out = step(relabelled, waiting(daily), Event.Recompute, now)
+        assertEquals(waiting(relabelled).copy(phase = Phase.RINGING, deadline = now.plus(min(5))), out.occurrence)
+        assertEquals(listOf(Effect.ClearNotices(daily.id), Effect.StartRinging(waiting(relabelled).token)), out.effects)
+
+        val oneMinute = LocalTime.of(7, 1)
+        val retimed = daily.copy(rule = Rule.Weekly(oneMinute, DayOfWeek.entries.toSet()), revision = 4)
+        val moved = step(retimed, waiting(daily), Event.Recompute, now)
+        assertEquals(Phase.RINGING, moved.occurrence!!.phase)
+        assertEquals(at(monday, oneMinute), moved.occurrence.scheduledFor)
+    }
+
+    @Test
+    fun editNotYetDue_isNeverMissed() {
+        val earlier = LocalTime.of(6, 0)
+        val now = ring.minus(min(30))
+        val edits = listOf(
+            daily.copy(rule = Rule.Weekly(earlier, DayOfWeek.entries.toSet()), revision = 4),
+            once.copy(rule = Rule.Once(LocalTime.of(8, 0), monday), revision = 2),
+        )
+        edits.forEach { edited ->
+            val out = step(edited, waiting(edited.copy(revision = edited.revision - 1)), Event.Recompute, now)
+
+            assertTrue("$edited", out.effects.none { it is Effect.Missed || it is Effect.StartRinging })
+            assertEquals(Phase.WAITING, out.occurrence!!.phase)
+        }
+    }
+
+    @Test
+    fun overdueBySeveralDays_reportsOneMissed_andRingsTheLatest() {
+        val thursday = monday.plusDays(3)
+
+        // The latest ring is within the silence time: one Missed for the first, and the latest rings.
+        val now = at(thursday, LocalTime.of(7, 2))
+        val out = step(daily, waiting(daily), Event.Recompute, now)
+        val latest = waiting(daily, at(thursday, seven), lastDone = ring)
+        assertEquals(latest.copy(phase = Phase.RINGING, deadline = now.plus(min(5))), out.occurrence)
+        assertEquals(
+            listOf(Effect.ClearNotices(daily.id), Effect.Missed(daily.id, "Wake", ring), Effect.StartRinging(latest.token)),
+            out.effects,
+        )
+
+        // All of them too late: one Missed stands for all, and the next day waits.
+        val later = at(thursday, LocalTime.of(8, 0))
+        val skipped = step(daily, waiting(daily), Event.Recompute, later)
+        assertEquals(waiting(daily, at(thursday.plusDays(1), seven), lastDone = at(thursday, seven)), skipped.occurrence)
+        assertEquals(listOf(Effect.ClearNotices(daily.id), Effect.Missed(daily.id, "Wake", ring)), skipped.effects)
+    }
+
+    @Test
+    fun labelEditWhileRinging_keepsRinging() {
+        val relabelled = daily.copy(label = "Up", revision = 4)
+        val occ = ringing(daily)
+
+        val out = step(relabelled, occ, Event.Recompute, ring.plus(min(1)))
+
+        val carried = occ.copy(revision = 4)
+        assertEquals(carried, out.occurrence)
+        assertEquals(listOf(Effect.StartRinging(carried.token)), out.effects)
+    }
+
+    @Test
+    fun labelEditWhileSnoozed_staysSnoozed() {
+        val relabelled = daily.copy(label = "Up", revision = 4)
+        val until = ring.plus(min(10))
+        val occ = snoozed(daily, until)
+
+        val out = step(relabelled, occ, Event.Recompute, ring.plus(min(3)))
+
+        val carried = occ.copy(revision = 4)
+        assertEquals(carried, out.occurrence)
+        assertEquals(listOf(Effect.Snoozed(carried.token, until)), out.effects)
+    }
+
+    @Test
+    fun firedWhileSnoozed_beforeItEnds_isIgnored() {
+        val occ = snoozed(daily, ring.plus(min(10)))
+
+        assertEquals(Outcome(daily, occ, emptyList()), step(daily, occ, Event.Fired(occ.token), ring.plus(min(3))))
+    }
+
+    @Test
+    fun ringingWithoutDeadline_getsOne() {
+        val occ = ringing(daily).copy(deadline = null)
+        val now = ring.plus(min(1))
+
+        val out = step(daily, occ, Event.Recompute, now)
+
+        assertEquals(occ.copy(deadline = now.plus(min(5))), out.occurrence)
+        assertEquals(listOf(Effect.StartRinging(occ.token)), out.effects)
+    }
+
     @Test
     fun clockSetBack_doesNotRepeatDoneOccurrence() {
         val stopped = step(daily, ringing(daily), Event.Stop(ringing(daily).token), ring.plus(min(1)))
