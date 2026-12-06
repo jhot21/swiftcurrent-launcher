@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
+import me.jhot.swiftcurrent.clock.api.AlarmApi
 import me.jhot.swiftcurrent.clock.events.EventAlarms
 import me.jhot.swiftcurrent.context.BluetoothDevices
 import me.jhot.swiftcurrent.context.MeldModes
@@ -46,6 +47,9 @@ interface LauncherDependencies {
 
     /** Event alarms; null where there are none, so fakes need not provide them. */
     val eventAlarms: EventAlarms? get() = null
+
+    /** What other apps ask of the alarms through Android's AlarmClock intents; null where there is none. */
+    val alarmApi: AlarmApi? get() = null
 
     /** Moves alarms an older version kept for the Clock handoff into the alarm store; nothing by default. */
     suspend fun importOldAlarms() {}

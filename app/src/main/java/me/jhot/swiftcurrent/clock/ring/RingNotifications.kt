@@ -14,9 +14,7 @@ import android.text.format.DateFormat
 import android.util.Log
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.clock.Token
-import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
-import me.jhot.swiftcurrent.clock.engine.CommandReceiver
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -275,7 +273,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     private fun command(action: String, token: Token): PendingIntent = PendingIntent.getBroadcast(
         app,
         0,
-        Intent(app, CommandReceiver::class.java).setAction(action).setData(AndroidScheduler.uri(token, action.substringAfterLast('.'))),
+        ClockCommands.intent(app, action, token),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

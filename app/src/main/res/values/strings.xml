@@ -446,6 +446,8 @@
     <string name="alarm_snoozed">Snoozed alarm</string>
     <string name="alarm_snoozed_until">until %1$s</string>
     <string name="alarm_missed">Missed alarm</string>
+    <!-- Toasted when another app (Tasker, an assistant) sets an alarm; the argument is its day and time. -->
+    <string name="alarm_api_set">Alarm set for %1$s</string>
     <!-- An alarm's name, then its time or snooze end. Quoted so that the spaces around the dot are kept. -->
     <string name="alarm_notice_line">"%1$s  \u00b7  %2$s"</string>
     <string name="alarm_channel_ringing">Ringing alarms</string>

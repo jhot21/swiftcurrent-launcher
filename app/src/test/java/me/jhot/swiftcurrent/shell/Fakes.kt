@@ -247,6 +247,21 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         "Event",
     )
 
+    /** What the alarm intents asked the alarm process to do, by name. */
+    val alarmActions = CopyOnWriteArrayList<Pair<String, me.jhot.swiftcurrent.clock.Token>>()
+    override val alarmApi = me.jhot.swiftcurrent.clock.api.AlarmApi(
+        alarmStore,
+        { alarmReconciles.incrementAndGet() },
+        object : me.jhot.swiftcurrent.clock.api.AlarmActions {
+            override fun stopRinging(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "stopRinging" to token }
+            override fun stopSnoozed(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "stopSnoozed" to token }
+            override fun skipUpcoming(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "skipUpcoming" to token }
+            override fun snooze(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "snooze" to token }
+        },
+        { java.time.Instant.ofEpochMilli(nowMillis) },
+        ::zone,
+    )
+
     /** Counted down when the old alarms' import runs. */
     val imported = java.util.concurrent.CountDownLatch(1)
     override suspend fun importOldAlarms() = imported.countDown()

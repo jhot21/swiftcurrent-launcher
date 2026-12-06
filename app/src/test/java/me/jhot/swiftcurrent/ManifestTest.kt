@@ -207,4 +207,65 @@ class ManifestTest {
         assertEquals(setOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"), actions)
         assertTrue(elements("receiver").none { it.attr("name") == ".alarms.AlarmWakeReceiver" })
     }
+
+    private val setAlarmPermission = "com.android.alarm.permission.SET_ALARM"
+    private val guardedActions = setOf(
+        "android.intent.action.SET_ALARM",
+        "android.intent.action.DISMISS_ALARM",
+        "android.intent.action.SNOOZE_ALARM",
+    )
+
+    /** Every activity, alias, receiver and service. */
+    private val components get() = listOf("activity", "activity-alias", "receiver", "service").flatMap(::elements)
+
+    private fun Element.actions() = getElementsByTagName("action").let { list ->
+        (0 until list.length).map { (list.item(it) as Element).attr("name") }.toSet()
+    }
+
+    // Other apps create, dismiss and snooze alarms only if they hold the permission Clock asks for too.
+    @Test
+    fun alarm_changing_intents_need_the_set_alarm_permission() {
+        val handlers = components.filter { (it.actions() intersect guardedActions).isNotEmpty() }
+        assertEquals(guardedActions, handlers.flatMap { it.actions() intersect guardedActions }.toSet())
+        for (handler in handlers) {
+            assertEquals(handler.attr("name"), setAlarmPermission, handler.attr("permission"))
+            assertEquals(handler.attr("name"), "true", handler.attr("exported"))
+            assertTrue("android.intent.category.DEFAULT" in handler.categories())
+        }
+    }
+
+    private fun Element.categories() = getElementsByTagName("category").let { list ->
+        (0 until list.length).map { (list.item(it) as Element).attr("name") }.toSet()
+    }
+
+    // The alias carries the permission; the activity behind it must not be reachable by its own name.
+    @Test
+    fun the_alarm_intent_activity_is_reachable_only_through_its_guarded_alias() {
+        val activity = elements("activity").single { it.attr("name") == ".clock.api.ApiActivity" }
+        assertEquals("false", activity.attr("exported"))
+        assertEquals(0, activity.getElementsByTagName("intent-filter").length)
+        assertEquals("true", activity.attr("excludeFromRecents"))
+        assertEquals("", activity.attr("taskAffinity"))
+        assertTrue(activity.hasAttributeNS(androidNs, "taskAffinity"))
+        // The launcher process: it writes alarms as the launcher does, and is not there before the first unlock.
+        assertEquals("", activity.attr("process"))
+        assertEquals("", activity.attr("directBootAware"))
+        val aliases = elements("activity-alias").filter { it.attr("targetActivity") == ".clock.api.ApiActivity" }
+        assertTrue(aliases.isNotEmpty())
+        for (alias in aliases) assertEquals(setAlarmPermission, alias.attr("permission"))
+    }
+
+    // Opening the alarm list changes nothing, so any app may: never behind the permission. Until Swiftcurrent has
+    // its own list it handles none, and the time on Home and other apps keep opening Clock's.
+    @Test
+    fun show_alarms_is_never_behind_the_permission() {
+        val handlers = components.filter { "android.intent.action.SHOW_ALARMS" in it.actions() }
+        for (handler in handlers) assertEquals(handler.attr("name"), "", handler.attr("permission"))
+    }
+
+    // Home still opens Clock's alarm list, which Clock guards with it.
+    @Test
+    fun the_launcher_still_holds_set_alarm_for_clock() {
+        assertTrue(setAlarmPermission in permissions)
+    }
 }

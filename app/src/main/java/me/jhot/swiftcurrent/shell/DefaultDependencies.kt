@@ -29,6 +29,8 @@ import me.jhot.swiftcurrent.agenda.ContentResolverCalendarRepository
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.LauncherAppsCatalog
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
+import me.jhot.swiftcurrent.clock.api.AlarmApi
+import me.jhot.swiftcurrent.clock.api.AndroidAlarmActions
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.clock.events.EventAlarms
 import me.jhot.swiftcurrent.clock.events.Import
@@ -118,6 +120,13 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         { ClockCommands.reconcile(app) },
         { Instant.ofEpochMilli(nowMs()) },
         app.getString(R.string.alarm_untitled),
+    )
+    override val alarmApi = AlarmApi(
+        alarmStore,
+        { ClockCommands.reconcile(app) },
+        AndroidAlarmActions(app),
+        { Instant.ofEpochMilli(nowMs()) },
+        ::zone,
     )
     private val oldAlarms = Import(
         database.eventAlarms(),

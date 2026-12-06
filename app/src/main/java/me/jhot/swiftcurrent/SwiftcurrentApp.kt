@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import me.jhot.swiftcurrent.clock.api.AlarmApi
+import me.jhot.swiftcurrent.clock.api.ApiRequest
+import me.jhot.swiftcurrent.clock.api.ApiResult
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.clock.engine.ClockGraph
 import me.jhot.swiftcurrent.clock.engine.isAlarmProcess
@@ -55,6 +58,22 @@ open class SwiftcurrentApp : Application() {
             } finally {
                 done()
             }
+        }
+    }
+
+    /**
+     * Handles what another app asked of the alarms, off the main thread and beyond the activity that received it;
+     * [done] gets the result, or null if it failed.
+     */
+    fun handleAlarmRequest(api: AlarmApi, request: ApiRequest, done: (ApiResult?) -> Unit) {
+        alarmScope.launch {
+            val result = try {
+                api.handle(request)
+            } catch (e: Exception) {
+                Log.e("AlarmApi", "alarm request failed", e)
+                null
+            }
+            done(result)
         }
     }
 
