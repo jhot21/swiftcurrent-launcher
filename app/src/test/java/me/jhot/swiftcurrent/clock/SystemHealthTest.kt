@@ -256,10 +256,10 @@ class SystemHealthTest {
     }
 
     @Test
-    fun notificationsAsked_isKept() {
-        assertFalse(system.notificationsAsked)
-        system.notificationsAsked = true
-        assertTrue(AndroidAlarmSystem(app, store).notificationsAsked)
+    fun notificationsBlocked_isKept() {
+        assertFalse(system.notificationsBlocked)
+        system.notificationsBlocked = true
+        assertTrue(AndroidAlarmSystem(app, store).notificationsBlocked)
     }
 
     @Test

@@ -192,7 +192,7 @@ internal class FakeAlarmSystem : me.jhot.swiftcurrent.clock.AlarmSystem {
         override fun set(index: Int) { level = index }
     }
 
-    @Volatile override var notificationsAsked = false
+    @Volatile override var notificationsBlocked = false
     private val started = java.util.concurrent.atomic.AtomicBoolean(false)
     override fun claimStartAsk() = started.compareAndSet(false, true)
 }

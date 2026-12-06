@@ -166,14 +166,14 @@ class AlarmHealthScreensTest {
         // Granted: the warning goes as soon as the answer comes, with no return to the screen.
         granted = true
         system.state = HealthState()
-        ask.answered()
+        ask.answered(true)
         compose.waitUntil(5_000) { !exists("health-banner") }
     }
 
     @Test
     fun notifications_dontAskAgain_buttonOpensSettings() {
         system.state = HealthState(notificationsAllowed = false)
-        system.notificationsAsked = true
+        system.notificationsBlocked = true
         show()
         waitForTag("health-fix-NOTIFICATIONS")
         compose.onNodeWithTag("health-fix-NOTIFICATIONS", useUnmergedTree = true).assertTextEquals("Settings")

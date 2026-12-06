@@ -41,8 +41,8 @@ interface AlarmSystem {
 
     val volume: AlarmVolume
 
-    /** Kept across starts: the notification permission was asked for at least once, so a silent denial means "don't ask again". */
-    var notificationsAsked: Boolean
+    /** Kept across starts: the owner chose "don't ask again" for the notification permission. */
+    var notificationsBlocked: Boolean
 
     /** True the first time in this process: the start check for the notification permission runs once per start. */
     fun claimStartAsk(): Boolean
@@ -122,17 +122,17 @@ class AndroidAlarmSystem(
         }
     }
 
-    override var notificationsAsked: Boolean
-        get() = guard(false) { prefs.getBoolean(KEY_ASKED, false) }
+    override var notificationsBlocked: Boolean
+        get() = guard(false) { prefs.getBoolean(KEY_BLOCKED, false) }
         set(value) {
-            guard(Unit) { prefs.edit().putBoolean(KEY_ASKED, value).apply() }
+            guard(Unit) { prefs.edit().putBoolean(KEY_BLOCKED, value).apply() }
         }
 
     override fun claimStartAsk() = startAsked.compareAndSet(false, true)
 
     private companion object {
         const val PREFS = "alarm_health"
-        const val KEY_ASKED = "notifications_asked"
+        const val KEY_BLOCKED = "notifications_blocked"
         const val ZEN_MODE_SETTINGS = "android.settings.ZEN_MODE_SETTINGS"
     }
 }
