@@ -13,8 +13,13 @@ import me.jhot.swiftcurrent.clock.Occurrence
 import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.store.AlarmStore
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "Ringer"
+
+/** How a ring the service ended itself is to be ended in the store too. */
+enum class Ending { STOP, TIMED_OUT }
 
 /** What rings now, for the ringing screen. */
 data class Ringing(val token: Token, val label: String?)
@@ -40,6 +45,14 @@ class Ringer(
 
     @Volatile
     internal var host: Host? = null
+
+    /**
+     * Rings the service ended (stopped, taken over or timed out) that the store may not yet show as ended, keyed by
+     * (alarm, scheduledFor). Asked for again, by a recompute or a later fire, such a ring is not rung but ended again
+     * in the store. Held for the process, so a new service instance knows them too; an entry goes once the store
+     * has moved past that ring.
+     */
+    val ended = ConcurrentHashMap<Pair<Long, Instant>, Ending>()
 
     private val ringing = MutableStateFlow<Ringing?>(null)
     val current: StateFlow<Ringing?> = ringing.asStateFlow()

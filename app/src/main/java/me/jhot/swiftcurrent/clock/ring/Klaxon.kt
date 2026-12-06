@@ -15,7 +15,9 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
@@ -30,9 +32,10 @@ private const val TAG = "Klaxon"
 interface Klaxon {
     /**
      * Plays the first of [sounds] that starts, looping, rising over [crescendo], replacing whatever was playing. Each
-     * sound that fails, then or later, gives way to the next. Vibrates when [vibrate], or when there is no sound.
+     * sound that fails, then or later, gives way to the next, and then to the bundled tone again, a few times. Vibrates
+     * when [vibrate], when there is no sound, and when nothing would play, which it also reports through [onSilent].
      */
-    fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration)
+    fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration, onSilent: () -> Unit)
 
     fun stop()
 }
@@ -52,64 +55,81 @@ internal fun inCall(mode: Int) = mode == AudioManager.MODE_IN_CALL ||
 
 /**
  * [MediaPlayer] on the alarm stream at the system alarm volume, and the vibrator with alarm attributes, so neither
- * depends on a notification. Callbacks run on the main thread; calls may come from any thread.
+ * depends on a notification. All work happens on one thread of its own, where the player's callbacks also arrive;
+ * callers only post to it, so a slow prepare holds up nobody.
  */
-class AndroidKlaxon(context: Context) : Klaxon {
+class AndroidKlaxon(context: Context, private val bundled: Uri) : Klaxon {
     private val app = context.applicationContext
     private val audio = app.getSystemService(AudioManager::class.java)
     private val vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
-    private val main = Handler(Looper.getMainLooper())
+    private val thread = HandlerThread("klaxon").apply { start() }
+    internal val looper: Looper = thread.looper
+    private val handler = Handler(looper)
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes).build()
 
-    private var player: MediaPlayer? = null
+    // Touched only on the klaxon thread.
+    internal var player: MediaPlayer? = null
     private val queue = ArrayDeque<Uri>()
+    private var retries = 0
+    private var vibrating = false
+    private var onSilent: () -> Unit = {}
     private var rampStart = 0L
     private var rampMillis = 0L
-    private var active = false
 
     private val ramp = object : Runnable {
         override fun run() {
-            if (applyVolume()) main.postDelayed(this, RAMP_STEP_MS)
+            if (applyVolume()) handler.postDelayed(this, RAMP_STEP_MS)
         }
     }
-    private val modeChanged = AudioManager.OnModeChangedListener { main.post { applyVolume() } }
+    private val retry = Runnable { playNext() }
+    private val modeChanged = AudioManager.OnModeChangedListener { applyVolume() }
 
-    @Synchronized
-    override fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration) {
-        stop()
-        active = true
-        queue.addAll(sounds)
-        rampStart = SystemClock.elapsedRealtime()
-        rampMillis = crescendo.toMillis()
-        try {
-            audio.requestAudioFocus(focus)
-            audio.addOnModeChangedListener({ main.post(it) }, modeChanged)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "audio focus or call watch unavailable", e)
-        }
-        playNext()
-        if (vibrate || sounds.isEmpty()) {
+    override fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration, onSilent: () -> Unit) {
+        handler.post {
+            halt()
+            this.onSilent = onSilent
+            queue.addAll(sounds)
+            retries = 0
+            rampStart = SystemClock.elapsedRealtime()
+            rampMillis = crescendo.toMillis()
             try {
-                vibrator.vibrate(
-                    VibrationEffect.createWaveform(VIBRATION, 0),
-                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
-                )
+                audio.requestAudioFocus(focus)
+                audio.addOnModeChangedListener({ handler.post(it) }, modeChanged)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "cannot vibrate", e)
+                Log.w(TAG, "audio focus or call watch unavailable", e)
             }
+            if (vibrate || sounds.isEmpty()) vibrate()
+            // Silent by choice: vibration only, nothing to retry.
+            if (sounds.isNotEmpty()) playNext()
+            handler.post(ramp)
         }
-        main.post(ramp)
     }
 
-    @Synchronized
     override fun stop() {
-        active = false
-        main.removeCallbacks(ramp)
+        handler.post { halt() }
+    }
+
+    private fun halt() {
+        handler.removeCallbacks(ramp)
+        handler.removeCallbacks(retry)
         queue.clear()
+        onSilent = {}
+        release()
+        try {
+            vibrator.cancel()
+            vibrating = false
+            audio.abandonAudioFocusRequest(focus)
+            audio.removeOnModeChangedListener(modeChanged)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "stop cleanup failed", e)
+        }
+    }
+
+    private fun release() {
         player?.let {
             try {
                 it.stop()
@@ -119,33 +139,37 @@ class AndroidKlaxon(context: Context) : Klaxon {
             it.release()
         }
         player = null
+    }
+
+    private fun vibrate() {
+        if (vibrating) return
         try {
-            vibrator.cancel()
-            audio.abandonAudioFocusRequest(focus)
-            audio.removeOnModeChangedListener(modeChanged)
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(VIBRATION, 0),
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
+            )
+            vibrating = true
         } catch (e: RuntimeException) {
-            Log.w(TAG, "stop cleanup failed", e)
+            Log.e(TAG, "cannot vibrate", e)
         }
     }
 
-    /** Starts the next sound that prepares. Called with the lock held. */
+    /** Starts the next sound that prepares; when none is left, the bundled tone again, then gives up loudly. */
     private fun playNext() {
         while (queue.isNotEmpty()) {
             val uri = queue.removeFirst()
             val next = MediaPlayer()
             try {
                 next.setAudioAttributes(attributes)
+                next.setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
                 next.setDataSource(app, uri)
                 next.isLooping = true
                 next.setOnErrorListener { failed, what, extra ->
+                    // The media server dying (MEDIA_ERROR_SERVER_DIED) lands here too: the next sound, or a rebuild.
                     Log.e(TAG, "sound $uri failed while playing ($what, $extra)")
-                    synchronized(this) {
-                        if (player === failed && active) {
-                            failed.release()
-                            player = null
-                            playNext()
-                            applyVolume()
-                        }
+                    if (player === failed) {
+                        release()
+                        playNext()
                     }
                     true
                 }
@@ -159,11 +183,22 @@ class AndroidKlaxon(context: Context) : Klaxon {
                 next.release()
             }
         }
+        if (retries < BUNDLED_RETRIES) {
+            retries++
+            queue.add(bundled)
+            handler.postDelayed(retry, RETRY_DELAY_MS)
+            return
+        }
         Log.e(TAG, "no sound could be played")
+        vibrate()
+        try {
+            onSilent()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "silence report failed", e)
+        }
     }
 
     /** Sets the volume for now; true while the crescendo is still rising. */
-    @Synchronized
     private fun applyVolume(): Boolean {
         val playing = player ?: return false
         val elapsed = SystemClock.elapsedRealtime() - rampStart
@@ -183,6 +218,8 @@ class AndroidKlaxon(context: Context) : Klaxon {
 
     private companion object {
         const val RAMP_STEP_MS = 50L
+        const val BUNDLED_RETRIES = 3
+        const val RETRY_DELAY_MS = 500L
 
         // Off, on, off: half a second each way, repeated.
         val VIBRATION = longArrayOf(0, 500, 500)

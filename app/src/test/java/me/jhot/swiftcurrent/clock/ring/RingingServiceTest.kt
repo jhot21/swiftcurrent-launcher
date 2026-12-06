@@ -47,22 +47,31 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 
-/** Plays nothing; records what it was asked, into [log] too so the order against store writes can be checked. */
+/**
+ * Plays nothing; records what it was asked, into [log] too so the order against store writes can be checked. [silent]
+ * reports that no sound would play; [throws] makes start throw.
+ */
 private class FakeKlaxon(private val log: MutableList<String>) : Klaxon {
     var starts = 0
     var playing = false
     var sounds: List<Uri>? = null
     var vibrate: Boolean? = null
+    var silent = false
+    var throws = false
 
-    override fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration) {
+    override fun start(sounds: List<Uri>, vibrate: Boolean, crescendo: Duration, onSilent: () -> Unit) {
+        if (throws) throw IllegalStateException("audio service gone")
         starts++
+        if (silent) onSilent()
         playing = true
         this.sounds = sounds
         this.vibrate = vibrate
@@ -122,7 +131,11 @@ class RingingServiceTest {
     }
 
     /** A new graph is what a new alarm process starts with: same store, nothing in memory. */
-    private fun newGraph(store: AlarmStore = this.store): ClockGraph {
+    private fun newGraph(
+        store: AlarmStore = this.store,
+        sounds: SoundSource = SoundSource(bundled) { true },
+        defaultSound: Uri? = null,
+    ): ClockGraph {
         klaxon = FakeKlaxon(log)
         graph = ClockGraph(
             context,
@@ -131,8 +144,8 @@ class RingingServiceTest {
             now = ::now,
             zone = { zone },
             klaxon = klaxon,
-            sounds = SoundSource(bundled) { true },
-            defaultSound = { null },
+            sounds = sounds,
+            defaultSound = { defaultSound },
             unlocked = { true },
             dispatcher = dispatcher,
         )
@@ -470,6 +483,172 @@ class RingingServiceTest {
 
         assertTrue(klaxon.playing)
         assertNull(shadowOf(notifications).getNotification(RingNotifications.tag(id), RingNotifications.BACKUP_ID))
+    }
+
+    /** A store whose writes fail while [broken], or hang while [hung]. */
+    private inner class Flaky : AlarmStore by store {
+        @Volatile var broken = false
+
+        @Volatile var hung = false
+        override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean {
+            if (hung) awaitCancellation()
+            if (broken) throw IllegalStateException("disk full")
+            return store.apply(id, expected, outcome)
+        }
+    }
+
+    private fun backup(alarmId: Long): Notification? =
+        shadowOf(notifications).getNotification(RingNotifications.tag(alarmId), RingNotifications.BACKUP_ID)
+
+    // A ring the engine could not write: Stop still silences it, and the recompute that later finds it due does not
+    // ring it again.
+    @Test
+    fun stop_whenTheEngineCannotWrite_silences_andARecomputeDoesNotRingItAgain() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        flaky.broken = true
+        val controller = startService(ringIntent(token))
+        assertTrue(klaxon.playing)
+
+        command(controller, RingingService.intent(context, RingingService.ACTION_STOP, token), 2)
+        assertFalse(klaxon.playing)
+
+        flaky.broken = false
+        graph.engine.recomputeAll()
+        runCurrent()
+        // A new instance, as the ringer would start, must not ring it either.
+        shadowOf(context).nextStartedService?.let { startService(it) }
+
+        assertEquals(1, klaxon.starts)
+        assertFalse(klaxon.playing)
+        assertEquals(Occurrence(id, 0, wednesday, Phase.WAITING, wednesday, lastDone = tuesday), occurrence(id))
+        assertNull(missed(id))
+    }
+
+    // A confirmed ring whose Stop cannot be written is silenced all the same.
+    @Test
+    fun stop_whenTheEngineFails_silencesAConfirmedRing() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        val controller = startService(ringIntent(token))
+        flaky.broken = true
+
+        command(controller, RingingService.intent(context, RingingService.ACTION_STOP, token), 2)
+
+        assertFalse(klaxon.playing)
+    }
+
+    // Chosen: a snooze the engine cannot write keeps ringing. A quiet ring with only an in-memory re-ring could be lost
+    // with the process; a ring that keeps sounding cannot.
+    @Test
+    fun snooze_whenTheEngineCannotWrite_keepsRinging() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        flaky.broken = true
+        val controller = startService(ringIntent(token))
+
+        command(controller, RingingService.intent(context, RingingService.ACTION_SNOOZE, token), 2)
+
+        assertTrue(klaxon.playing)
+        assertFalse(stoppedBySelf(controller))
+    }
+
+    @Test
+    fun unconfirmedRing_neverTakesOverAConfirmedOne() = runTest(dispatcher) {
+        val flaky = Flaky()
+        newGraph(flaky)
+        val first = save(label = "First")
+        val second = save(label = "Second")
+        jumpTo(tuesday)
+        val controller = startService(ringIntent(Token(first, 0, tuesday)))
+        assertEquals(first, graph.ringer.current.value?.token?.alarmId)
+
+        // The engine hangs, and a stale fire for another alarm arrives: its fallback and its give-up both come.
+        flaky.hung = true
+        command(controller, ringIntent(Token(second, 0, tuesday.minus(Duration.ofDays(1)))), 2)
+        advanceTimeBy(Duration.ofMinutes(1).toMillis())
+        runCurrent()
+
+        assertEquals(first, graph.ringer.current.value?.token?.alarmId)
+        assertEquals(1, klaxon.starts)
+        assertNull(missed(first))
+    }
+
+    @Test
+    fun noSoundPlays_postsTheBackupThatRingsThroughTheSystem() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        klaxon.silent = true
+
+        startService(ringIntent(Token(id, 0, tuesday)))
+
+        assertNotNull(backup(id))
+    }
+
+    @Test
+    fun klaxonThrows_postsTheBackup() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        klaxon.throws = true
+
+        startService(ringIntent(Token(id, 0, tuesday)))
+
+        assertNotNull(backup(id))
+        assertEquals(Phase.RINGING, occurrence(id)!!.phase)
+    }
+
+    // A slow sound probe runs outside the service's lock, so a start command meanwhile still goes foreground at once.
+    @Test
+    fun slowSoundProbe_doesNotHoldUpAStartCommand() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+        var service: RingingService? = null
+        var finished = true
+        var probed = false
+        val probing = SoundSource(bundled) {
+            probed = true
+            service?.let { running ->
+                val other = thread { running.onStartCommand(ringIntent(token), 0, 7) }
+                other.join(2_000)
+                finished = !other.isAlive
+            }
+            true
+        }
+        newGraph(sounds = probing, defaultSound = Uri.parse("content://settings/system/alarm_alert"))
+        val controller = Robolectric.buildService(RingingService::class.java, ringIntent(token)).create()
+        service = controller.get()
+        controller.get().onStartCommand(ringIntent(token), 0, 1)
+        runCurrent()
+
+        assertTrue(klaxon.playing)
+        assertTrue(probed)
+        assertTrue("start command waited on the probe", finished)
+    }
+
+    // The receiver holds the device awake from the alarm until the service has its own lock, then lets go.
+    @Test
+    fun fireReceiverWakeLock_isHandedToTheService() = runTest(dispatcher) {
+        val id = save()
+        jumpTo(tuesday)
+        val token = Token(id, 0, tuesday)
+
+        FireReceiver().onReceive(context, Intent(context, FireReceiver::class.java).setData(AndroidScheduler.uri(token, "ring")))
+        val received = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(received.isHeld)
+        startService(shadowOf(context).nextStartedService)
+
+        assertFalse(received.isHeld)
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
     }
 
     @Test

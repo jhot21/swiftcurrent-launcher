@@ -52,12 +52,19 @@ class SoundSource(private val bundled: Uri, private val readable: (Uri) -> Boole
             }
         }
 
-        /** The sound the system default alarm stands for, or the default's own URI if that cannot be looked up. */
-        fun systemDefault(context: Context): Uri? = try {
-            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
-        } catch (e: Exception) {
-            Log.w(TAG, "default alarm sound unknown", e)
-            Settings.System.DEFAULT_ALARM_ALERT_URI
+        /**
+         * The system default alarm sound. Unlocked, the media file it stands for, or the default's own URI if that
+         * cannot be looked up. Before the first unlock the media store is not there, but the settings provider keeps a
+         * copy of the default in device-protected storage, so the default's own URI is the one that can play.
+         */
+        fun systemDefault(context: Context, unlocked: Boolean): Uri? {
+            if (!unlocked) return Settings.System.DEFAULT_ALARM_ALERT_URI
+            return try {
+                RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
+            } catch (e: Exception) {
+                Log.w(TAG, "default alarm sound unknown", e)
+                Settings.System.DEFAULT_ALARM_ALERT_URI
+            }
         }
     }
 }

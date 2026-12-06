@@ -68,6 +68,20 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
             .setContentTitle(app.getString(R.string.alarm_default_label))
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_ALARM)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    /** For when building a proper notification failed: going foreground must not depend on it. */
+    fun minimal(): Notification {
+        try {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_SERVICE, "Alarm", NotificationManager.IMPORTANCE_LOW))
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "cannot make the service channel", e)
+        }
+        return Notification.Builder(app, CHANNEL_SERVICE)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
 
@@ -83,6 +97,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setShowWhen(false)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(screen)
             .setFullScreenIntent(screen, true)
             .addAction(action(R.string.alarm_snooze, serviceAction(RingingService.ACTION_SNOOZE, token)))

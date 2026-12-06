@@ -13,7 +13,8 @@ class FireReceiver : BroadcastReceiver() {
         val event = AndroidScheduler.event(intent.data) ?: return
         if (event is Event.Fired) {
             // A ring is the service's alone: it goes foreground and holds the device awake before anything is read,
-            // and is not cut off by the broadcast limit.
+            // and is not cut off by the broadcast limit. Until it has its own wake lock, this one holds.
+            RingingService.holdAwake(context)
             if (RingingService.start(context, event.token)) return
             // Refused, and the backup notification is up. Still write the ring, so its backstop and the recovery
             // paths hold.

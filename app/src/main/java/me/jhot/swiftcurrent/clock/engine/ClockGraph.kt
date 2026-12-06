@@ -51,10 +51,10 @@ class ClockGraph(
     val scheduler: Scheduler,
     val now: () -> Instant = Instant::now,
     val zone: () -> ZoneId = ZoneId::systemDefault,
-    val klaxon: Klaxon = AndroidKlaxon(context),
+    val klaxon: Klaxon = AndroidKlaxon(context, SoundSource.bundled(context)),
     val sounds: SoundSource = SoundSource.of(context),
-    val defaultSound: () -> Uri? = { SoundSource.systemDefault(context) },
     val unlocked: () -> Boolean = { context.getSystemService(UserManager::class.java).isUserUnlocked },
+    val defaultSound: () -> Uri? = { SoundSource.systemDefault(context, unlocked()) },
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Work that outlives the receiver or service call that started it. */

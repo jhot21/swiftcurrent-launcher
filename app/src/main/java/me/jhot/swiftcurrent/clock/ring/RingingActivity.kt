@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.clock.Token
@@ -53,7 +54,6 @@ class RingingActivity : ComponentActivity() {
         // The screen stays on while the alarm rings.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val ringer = ClockGraph.of(this).ringer
-        startIfAsked(intent)
         setContent {
             val ringing by ringer.current.collectAsState()
             ringing?.let { Screen(it) }
@@ -75,6 +75,11 @@ class RingingActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+    }
+
+    // Started, so in the foreground, where starting the service is allowed.
+    override fun onStart() {
+        super.onStart()
         startIfAsked(intent)
     }
 
@@ -82,9 +87,21 @@ class RingingActivity : ComponentActivity() {
 
     private fun startIfAsked(intent: Intent) {
         val token = AndroidScheduler.token(intent.data) ?: return
-        if (intent.data?.lastPathSegment != START || ClockGraph.of(this).ringer.current.value != null) return
+        val ringer = ClockGraph.of(this).ringer
+        if (intent.data?.lastPathSegment != START || ringer.current.value != null) return
         waitingForStart = RingingService.start(this, token)
-        if (!waitingForStart) Log.e(TAG, "service refused even from the ringing screen")
+        if (!waitingForStart) {
+            Log.e(TAG, "service refused even from the ringing screen")
+            return
+        }
+        lifecycleScope.launch {
+            // Nothing rang after all (stale, or the service failed): do not stay as a blank screen.
+            delay(START_LIMIT_MS)
+            if (ringer.current.value == null) {
+                waitingForStart = false
+                finish()
+            }
+        }
     }
 
     private fun send(action: String, token: Token) {
@@ -127,6 +144,7 @@ class RingingActivity : ComponentActivity() {
     companion object {
         private const val SCREEN = "screen"
         private const val START = "start"
+        private const val START_LIMIT_MS = 10_000L
 
         /** With [start], the screen starts the ringing service if nothing rings yet. */
         fun intent(context: Context, token: Token, start: Boolean): Intent =

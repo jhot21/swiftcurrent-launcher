@@ -54,6 +54,13 @@ class SoundSourceTest {
         assertEquals(listOf(bundled), throwing.candidates(alarm(chosen.toString()), system, unlocked = true))
     }
 
+    // Before the first unlock the media store is not there; the settings provider keeps a copy of the default alarm sound.
+    @Test
+    fun systemDefault_beforeUnlock_isTheSettingsCopy() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals(android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI, SoundSource.systemDefault(context, unlocked = false))
+    }
+
     @Test
     fun fallback_isSystemDefaultThenBundled() {
         assertEquals(listOf(system, bundled), source().fallback(system))

@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.clock.ring
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -13,14 +14,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
+import me.jhot.swiftcurrent.clock.engine.AlarmEngine
 import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
 import me.jhot.swiftcurrent.clock.engine.ClockGraph
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "RingingService"
 
@@ -44,42 +49,49 @@ class RingingService : Service(), Ringer.Host {
 
     private data class Playing(val token: Token, val label: String?, val deadline: Instant, val byEngine: Boolean)
 
-    // Everything below is guarded by lock. The lock is never held while waiting for the engine, which may be
-    // delivering an effect to this service from inside its own lock.
+    // Guarded by lock, which is only ever held for bookkeeping: never while waiting for the engine (which delivers
+    // effects into this service from inside its own lock), for a sound probe, or for a notification.
     private val lock = Any()
     private var playing: Playing? = null
-
-    /** Rings taken over, whose end is being written: asked for again meanwhile, they must not take back over. */
-    private val superseded = mutableSetOf<Pair<Long, Instant>>()
     private var timeout: Job? = null
     private var jobs = 0
-    private var lastStartId = 0
     private var stopping = false
+
+    /** What the notification shows, read without the lock so a start command reaches startForeground at once. */
+    @Volatile private var shown: Playing? = null
+
+    /** Rings whose klaxon could play nothing: their backup notification is the sound, so it stays. */
+    private val soundless = ConcurrentHashMap.newKeySet<Pair<Long, Instant>>()
+    private val lastStartId = AtomicInteger()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        // Before anything is read.
+        // Before anything is read; then the receiver's lock, held from the alarm until now, can go.
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "swiftcurrent:ringing")
             .apply {
                 setReferenceCounted(false)
                 acquire(WAKE_LIMIT.toMillis())
             }
+        releaseAwake()
         graph = ClockGraph.of(this)
         graph.ringer.host = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        synchronized(lock) { lastStartId = startId }
+        lastStartId.set(startId)
         val token = AndroidScheduler.token(intent?.data)
         val action = intent?.action.takeIf { token != null }
         goForeground(token.takeIf { action == ACTION_RING })
+        releaseAwake()
         when (action) {
             ACTION_RING -> fire(token!!)
+            // A snooze the engine cannot write keeps ringing: a quiet ring with only this process to wake it again
+            // could be lost with the process, a ring that keeps sounding cannot.
             ACTION_SNOOZE -> work { engine { handle(token!!.alarmId, Event.Snooze(token)) } }
-            ACTION_STOP -> work { engine { handle(token!!.alarmId, Event.Stop(token)) } }
+            ACTION_STOP -> work { stop(token!!) }
             // Restarted after the process died: resume what still rings, report what is past its deadline.
             else -> work { engine { recomputeAll() } }
         }
@@ -96,30 +108,37 @@ class RingingService : Service(), Ringer.Host {
                 quiet()
             }
             playing = null
+            shown = null
         }
         if (graph.ringer.host === this) graph.ringer.host = null
         if (wakeLock.isHeld) wakeLock.release()
         super.onDestroy()
     }
 
-    override fun startRinging(token: Token, info: RingInfo) = begin(token, info, byEngine = true)
+    override fun startRinging(token: Token, info: RingInfo) {
+        begin(token, info, byEngine = true)
+    }
 
     override fun stopRinging(alarmId: Long) {
         synchronized(lock) {
             val now = playing ?: return
             if (now.token.alarmId != alarmId) return
             playing = null
+            shown = null
             timeout?.cancel()
             timeout = null
             quiet()
+            if (soundless.remove(now.token.ring)) graph.notifications.clearBackup(alarmId)
         }
         maybeStop()
     }
 
     private fun fire(token: Token) {
-        synchronized(lock) {
-            if (playing?.token?.ring == token.ring || token.ring in superseded) return
+        graph.ringer.ended[token.ring]?.let { ending ->
+            work { settle(token, ending) }
+            return
         }
+        if (synchronized(lock) { playing?.token?.ring == token.ring }) return
         work {
             val fallback = graph.scope.launch {
                 delay(FALLBACK_AFTER.toMillis())
@@ -129,8 +148,10 @@ class RingingService : Service(), Ringer.Host {
             val fired = engine { handle(token.alarmId, Event.Fired(token)) }
             fallback.cancel()
             if (!fired) {
-                // The store could not say what to ring: ring this anyway.
-                begin(token, null, byEngine = false)
+                // The store could not say what to ring: ring this anyway, unless a confirmed ring is sounding.
+                if (!begin(token, null, byEngine = false)) {
+                    graph.notifications.missed(token.alarmId, null, token.scheduledFor)
+                }
                 return@work
             }
             // Ask the store, not the effects: a ring the engine wrote must play even if its effect went astray.
@@ -146,18 +167,55 @@ class RingingService : Service(), Ringer.Host {
         }
     }
 
-    private fun begin(token: Token, info: RingInfo?, byEngine: Boolean) {
+    /** Stop silences at once, whatever the store can do; the store is then brought along, now or at the next ask. */
+    private suspend fun stop(token: Token) {
+        val sounding = synchronized(lock) { playing?.takeIf { it.token.ring == token.ring } }
+        if (sounding != null) {
+            graph.ringer.ended[token.ring] = Ending.STOP
+            stopRinging(token.alarmId)
+        }
+        settle(sounding?.token ?: token, Ending.STOP)
+    }
+
+    /**
+     * Ends the ring in the store. True when the engine answered; the ring's record of being ended goes once the store
+     * has moved past it.
+     */
+    private suspend fun settle(token: Token, ending: Ending): Boolean {
+        val event = when (ending) {
+            Ending.STOP -> Event.Stop(token)
+            Ending.TIMED_OUT -> Event.TimedOut(token)
+        }
+        if (!engine { handle(token.alarmId, event) }) return false
+        val now = graph.ringer.info(token.alarmId).occurrence
+        if (now == null || now.token.ring != token.ring) graph.ringer.ended.remove(token.ring)
+        return true
+    }
+
+    /**
+     * Rings [token], carries on with it if it already rings, or takes over from another ring. False only when this is
+     * a ring the engine has not confirmed and a confirmed one is sounding: that one is never replaced by a guess.
+     */
+    private fun begin(token: Token, info: RingInfo?, byEngine: Boolean): Boolean {
+        graph.ringer.ended[token.ring]?.let { ending ->
+            graph.scope.launch { settle(token, ending) }
+            return true
+        }
         val settings = info?.settings ?: Settings()
         val occurrence = info?.occurrence?.takeIf { it.token.ring == token.ring }
         val label = info?.alarm?.label
+        val alarm = info?.alarm
+        // Chosen before taking the lock: the probe reads storage.
+        val continuing = synchronized(lock) { playing?.token?.ring == token.ring }
+        val sounds = if (continuing) emptyList() else sounds(alarm)
+        var present: Playing? = null
         val replaced: Playing?
         synchronized(lock) {
             if (stopping) {
                 // On its way out: a new instance takes the ring.
                 start(this, token)
-                return
+                return true
             }
-            if (token.ring in superseded) return
             val current = playing
             if (current != null && current.token.ring == token.ring) {
                 val next = current.copy(
@@ -168,69 +226,92 @@ class RingingService : Service(), Ringer.Host {
                 )
                 if (next != current) {
                     playing = next
-                    show(next, restartTimer = next.deadline != current.deadline)
+                    shown = next
+                    present = next
+                    if (next.deadline != current.deadline) restartTimer(next)
                 }
-                return
-            }
-            replaced = current
-            if (current != null) superseded += current.token.ring
-            val next = Playing(token, label, occurrence?.deadline ?: graph.now().plus(settings.silenceAfter), byEngine)
-            playing = next
-            wakeLock.acquire(WAKE_LIMIT.toMillis())
-            val alarm = info?.alarm
-            val sounds = if (alarm != null) {
-                graph.sounds.candidates(alarm, graph.defaultSound(), graph.unlocked())
+                replaced = null
             } else {
-                graph.sounds.fallback(graph.defaultSound())
+                if (current != null && current.byEngine && !byEngine) {
+                    Log.w(TAG, "unconfirmed $token does not take over the confirmed ${current.token}")
+                    return false
+                }
+                replaced = current
+                if (current != null) graph.ringer.ended[current.token.ring] = Ending.TIMED_OUT
+                val next = Playing(token, label, occurrence?.deadline ?: graph.now().plus(settings.silenceAfter), byEngine)
+                playing = next
+                shown = next
+                present = next
+                wakeLock.acquire(WAKE_LIMIT.toMillis())
+                // A rare race made this a new ring after all: choose its sounds now.
+                val chosen = if (continuing) sounds(alarm) else sounds
+                try {
+                    graph.klaxon.start(chosen, alarm?.vibrate ?: true, settings.crescendo) {
+                        Log.e(TAG, "no sound plays for $token")
+                        soundless(token)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "klaxon failed for $token", e)
+                    soundless(token)
+                }
+                restartTimer(next)
             }
-            try {
-                graph.klaxon.start(sounds, alarm?.vibrate ?: true, settings.crescendo)
-            } catch (e: RuntimeException) {
-                Log.e(TAG, "klaxon failed for $token", e)
-            }
-            show(next, restartTimer = true)
         }
-        if (replaced != null) retire(replaced)
+        present?.let { present(it) }
+        replaced?.let { retire(it) }
+        return true
+    }
+
+    /** The notification that rings through the system, and vibrates, stands in for the klaxon. */
+    private fun soundless(token: Token) {
+        soundless += token.ring
+        graph.notifications.backup(token)
+    }
+
+    private fun sounds(alarm: Alarm?) = if (alarm != null) {
+        graph.sounds.candidates(alarm, graph.defaultSound(), graph.unlocked())
+    } else {
+        graph.sounds.fallback(graph.defaultSound())
     }
 
     /** The ring taken over ends as missed; written by the engine, or reported here if that cannot be done. */
     private fun retire(old: Playing) = work {
-        val ended = engine { handle(old.token.alarmId, Event.TimedOut(old.token)) }
+        val ended = settle(old.token, Ending.TIMED_OUT)
         if (!ended || !old.byEngine) graph.notifications.missed(old.token.alarmId, old.label, old.token.scheduledFor)
     }
 
     /** At the deadline the sound stops, whatever the store says; then the engine is told. */
     private fun timedOut(token: Token) = work {
         val ended = synchronized(lock) { playing?.takeIf { it.token.ring == token.ring } } ?: return@work
+        graph.ringer.ended[token.ring] = Ending.TIMED_OUT
         stopRinging(token.alarmId)
-        val written = engine { handle(ended.token.alarmId, Event.TimedOut(ended.token)) }
+        val written = settle(ended.token, Ending.TIMED_OUT)
         if (!written || !ended.byEngine) graph.notifications.missed(ended.token.alarmId, ended.label, ended.token.scheduledFor)
     }
 
-    /** Notification, screen and timer for what rings now. Called with the lock held. */
-    private fun show(now: Playing, restartTimer: Boolean) {
+    /** Called with the lock held. */
+    private fun restartTimer(now: Playing) {
+        timeout?.cancel()
+        timeout = graph.scope.launch {
+            delay(Duration.between(graph.now(), now.deadline).toMillis().coerceAtLeast(0))
+            timedOut(now.token)
+        }
+    }
+
+    /** Notification and screen for what rings now. Outside the lock. */
+    private fun present(now: Playing) {
+        if (shown !== now) return
         try {
-            startForeground(
-                RingNotifications.RINGING_ID,
-                graph.notifications.ringing(now.token, now.label),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
-            )
+            startForeground(RingNotifications.RINGING_ID, notification { graph.notifications.ringing(now.token, now.label) }, TYPE)
             getSystemService(NotificationManager::class.java).cancel(RingNotifications.PREPARING_ID)
             // Started from the backup notification's screen: its own insistent sound must not play over this one.
-            graph.notifications.clearBackup(now.token.alarmId)
+            if (now.token.ring !in soundless) graph.notifications.clearBackup(now.token.alarmId)
         } catch (e: Exception) {
             // The sound plays on regardless; the backup notification can still bring up the screen.
             Log.e(TAG, "cannot show the ring of ${now.token} in the foreground", e)
             graph.notifications.backup(now.token)
         }
         graph.ringer.show(Ringing(now.token, now.label))
-        if (restartTimer) {
-            timeout?.cancel()
-            timeout = graph.scope.launch {
-                delay(Duration.between(graph.now(), now.deadline).toMillis().coerceAtLeast(0))
-                timedOut(now.token)
-            }
-        }
     }
 
     /** Called with the lock held. */
@@ -244,26 +325,26 @@ class RingingService : Service(), Ringer.Host {
     }
 
     private fun goForeground(ring: Token?) {
-        val now = synchronized(lock) { playing }
+        val now = shown
         try {
             if (now != null) {
-                startForeground(
-                    RingNotifications.RINGING_ID,
-                    graph.notifications.ringing(now.token, now.label),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
-                )
+                startForeground(RingNotifications.RINGING_ID, notification { graph.notifications.ringing(now.token, now.label) }, TYPE)
             } else {
-                startForeground(
-                    RingNotifications.PREPARING_ID,
-                    graph.notifications.preparing(),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
-                )
+                startForeground(RingNotifications.PREPARING_ID, notification { graph.notifications.preparing() }, TYPE)
             }
         } catch (e: Exception) {
             // Refused (started from the background, or the type not allowed): carry on and alert as best we can.
             Log.e(TAG, "foreground refused", e)
             ring?.let { graph.notifications.backup(it) }
         }
+    }
+
+    /** The notification [build] makes, or a bare one if that fails: going foreground must not wait on looks. */
+    private fun notification(build: () -> Notification): Notification = try {
+        build()
+    } catch (e: Exception) {
+        Log.e(TAG, "cannot build the notification", e)
+        graph.notifications.minimal()
     }
 
     /** Runs [block] on the alarm scope; the service stays until all such work is done and nothing rings. */
@@ -284,7 +365,7 @@ class RingingService : Service(), Ringer.Host {
     }
 
     /** True when the engine finished the call; false when it threw or took too long. */
-    private suspend fun engine(call: suspend me.jhot.swiftcurrent.clock.engine.AlarmEngine.() -> Unit): Boolean = try {
+    private suspend fun engine(call: suspend AlarmEngine.() -> Unit): Boolean = try {
         withTimeoutOrNull(ENGINE_LIMIT.toMillis()) { graph.engine.call() } != null
     } catch (e: CancellationException) {
         throw e
@@ -297,7 +378,7 @@ class RingingService : Service(), Ringer.Host {
         synchronized(lock) {
             if (playing != null || jobs > 0 || stopping) return
             // False when a newer start is on its way; that one stops the service when its work is done.
-            if (stopSelfResult(lastStartId)) {
+            if (stopSelfResult(lastStartId.get())) {
                 stopping = true
                 stopForeground(STOP_FOREGROUND_REMOVE)
             }
@@ -318,7 +399,34 @@ class RingingService : Service(), Ringer.Host {
         /** Renewed at each ring; far longer than any ring lasts. */
         private val WAKE_LIMIT: Duration = Duration.ofHours(1)
 
-        private val Token.ring get() = alarmId to scheduledFor
+        private const val TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+
+        /** The receiver's hold on the device, from the alarm until the service has its own. */
+        private val AWAKE_LIMIT: Duration = Duration.ofSeconds(60)
+        private val awakeGuard = Any()
+        private var awake: PowerManager.WakeLock? = null
+
+        internal val Token.ring get() = alarmId to scheduledFor
+
+        /** Keeps the device awake from a fire until the service takes over, at most [AWAKE_LIMIT]. */
+        fun holdAwake(context: Context) {
+            synchronized(awakeGuard) {
+                awake?.takeIf { it.isHeld }?.release()
+                awake = context.getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "swiftcurrent:fire")
+                    .apply {
+                        setReferenceCounted(false)
+                        acquire(AWAKE_LIMIT.toMillis())
+                    }
+            }
+        }
+
+        private fun releaseAwake() {
+            synchronized(awakeGuard) {
+                awake?.takeIf { it.isHeld }?.release()
+                awake = null
+            }
+        }
 
         fun intent(context: Context, action: String, token: Token): Intent =
             Intent(context, RingingService::class.java).setAction(action).setData(AndroidScheduler.uri(token, "service"))
