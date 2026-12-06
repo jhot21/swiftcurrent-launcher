@@ -17,12 +17,14 @@ import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.EventLink
 import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.store.AlarmStore
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.shell.Overlay
@@ -78,6 +80,7 @@ class AlarmScreensTest {
         overlay: Overlay.Alarms = Overlay.Alarms(),
         pickTime: PickTime = { _, _ -> },
         pickDate: PickDate = { _, _, _ -> },
+        presenter: AlarmsPresenter = this.presenter,
     ) {
         shown = overlay
         compose.setContent {
@@ -241,13 +244,26 @@ class AlarmScreensTest {
     // Review M4: a second tap while the first save is under way must not add a second alarm.
     @Test
     fun editor_doubleSaveTap_savesOnce() {
-        show(Overlay.Alarms(draft = AlarmDraft(time = LocalTime.of(5, 30))))
+        // The first write is held until the second tap has landed, so the sheet is still there for it.
+        val release = CompletableDeferred<Unit>()
+        val held = object : AlarmStore by store {
+            override suspend fun save(alarm: Alarm): Long {
+                release.await()
+                return store.save(alarm)
+            }
+        }
+        show(
+            Overlay.Alarms(draft = AlarmDraft(time = LocalTime.of(5, 30))),
+            presenter = AlarmsPresenter(held, { reconciles++ }, { now }, { zone }),
+        )
         waitForTag("alarm-editor-save")
         compose.onNodeWithTag("alarm-editor-save").performClick()
         compose.onNodeWithTag("alarm-editor-save").performClick()
+        release.complete(Unit)
+
+        waitForNoTag("alarm-editor")
         compose.waitUntil(5_000) { stored().isNotEmpty() }
         Thread.sleep(300)
-        compose.waitForIdle()
         assertEquals(1, stored().size)
     }
 
