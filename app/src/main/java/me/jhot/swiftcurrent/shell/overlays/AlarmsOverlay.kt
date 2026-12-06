@@ -67,7 +67,8 @@ internal fun AlarmsOverlay(
     onEditorClosed: () -> Unit = {},
     onSettings: (() -> Unit)? = {},
     pickTime: PickTime = rememberTimePicker(),
-    pickDate: PickDate = rememberDatePicker(),
+    /** Null is the platform dialog, its weeks starting as the settings say. */
+    pickDate: PickDate? = null,
     pickSound: PickSound = rememberSoundPicker(),
 ) {
     val res = LocalContext.current.resources
@@ -75,6 +76,8 @@ internal fun AlarmsOverlay(
         presenter.weekStart.flowOn(io).collect { value = it }
     }
     val formats = rememberAlarmFormats(zone).withWeekStart(weekStart)
+    val platformDates = rememberDatePicker(weekStart)
+    val dates = pickDate ?: platformDates
     // Cards are worked out again on each tick: every minute, so Today/Tomorrow and Dismiss follow the clock, and on
     // each return to the screen, since a minute's wait does not run while the phone sleeps.
     val ticks = remember { MutableStateFlow(0) }
@@ -230,7 +233,7 @@ internal fun AlarmsOverlay(
             upcoming = presenter::upcomingDate,
             visible = editing != null,
             pickTime = pickTime,
-            pickDate = pickDate,
+            pickDate = dates,
             pickSound = pickSound,
         )
     }

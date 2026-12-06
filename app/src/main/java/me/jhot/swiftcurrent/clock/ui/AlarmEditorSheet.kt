@@ -104,7 +104,7 @@ fun AlarmEditorSheet(
     upcoming: (AlarmDraft) -> LocalDate? = { null },
     visible: Boolean = true,
     pickTime: PickTime = rememberTimePicker(),
-    pickDate: PickDate = rememberDatePicker(),
+    pickDate: PickDate = rememberDatePicker(formats.weekStart),
     pickSound: PickSound = rememberSoundPicker(),
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
@@ -135,9 +135,11 @@ fun AlarmEditorSheet(
                 draft.pause,
                 onPick = {
                     val paused = current.pause
-                    // A pause under way keeps its start in the past; only its end can move then.
-                    val earliest = minOf(today, paused?.start ?: today)
-                    pickDate(paused?.start ?: today, earliest) { start ->
+                    // The dialog offers no date the presenter refuses, so nothing before today. A pause under way already
+                    // covers today, so picking today keeps its own start in the past; only its end really moves then.
+                    val underWay = paused != null && paused.start < today
+                    pickDate(if (underWay) today else paused?.start ?: today, today) { picked ->
+                        val start = paused?.start?.takeIf { underWay && picked == today } ?: picked
                         pickDate(maxOf(start, paused?.endInclusive ?: start), maxOf(start, today)) { end ->
                             pause(current, start, end)?.let { draft = it }
                         }

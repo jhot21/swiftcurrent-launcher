@@ -310,13 +310,20 @@ class AlarmScreensTest {
     fun editor_movingOnlyTheEndOfAPauseUnderWay_isSaved() {
         val pause = today.minusDays(2)..today.plusDays(1)
         val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY), pause), "", enabled = true))
-        val picks = ArrayDeque(listOf(pause.start, today.plusDays(6)))
-        show(Overlay.Alarms(editId = id), pickDate = { _, _, picked -> picked(picks.removeFirst()) })
+        // The start dialog offers nothing the presenter refuses (review 10b): today at the earliest, and today keeps the
+        // pause's own start, since a pause under way already covers today.
+        val picks = ArrayDeque(listOf(today, today.plusDays(6)))
+        val earliest = mutableListOf<LocalDate>()
+        show(Overlay.Alarms(editId = id), pickDate = { _, first, picked ->
+            earliest += first
+            picked(picks.removeFirst().also { assertTrue(it >= first) })
+        })
         waitForTag("alarm-pause")
         compose.onNodeWithTag("alarm-pause").performClick()
         compose.onNodeWithTag("alarm-editor-save").performClick()
 
         compose.waitUntil(5_000) { (stored().single().rule as Rule.Weekly).pause != pause }
+        assertEquals(listOf(today, today), earliest)
         assertEquals(pause.start..today.plusDays(6), (stored().single().rule as Rule.Weekly).pause)
     }
 
