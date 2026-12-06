@@ -41,6 +41,8 @@ class EventOverlayActions(
     private val description: (Long) -> String?,
     private val startActivity: (Intent) -> LaunchOutcome,
     private val onNotice: (String) -> Unit,
+    /** After an alarm is made: the notification permission is asked for then, as after a save in the alarm list. */
+    private val afterSave: () -> Unit = {},
 ) {
     /** Installed send apps, then the event's links, then Share. */
     fun menu(location: String?, description: String?, installed: Set<String>): List<EventMenuEntry> =
@@ -70,7 +72,7 @@ class EventOverlayActions(
         val alarms = alarms ?: return
         scope.launch {
             // The sheet judges "past" by a time that can be a minute old.
-            if (!withContext(io()) { alarms.create(event, timing) }) onNotice(past)
+            if (withContext(io()) { alarms.create(event, timing) }) afterSave() else onNotice(past)
         }
     }
 

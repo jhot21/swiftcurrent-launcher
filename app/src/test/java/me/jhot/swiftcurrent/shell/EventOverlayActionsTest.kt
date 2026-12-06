@@ -74,7 +74,10 @@ class EventOverlayActionsTest {
         description = description,
         startActivity = startActivity,
         onNotice = { notices += it },
+        afterSave = { saved++ },
     )
+
+    private var saved = 0
 
     private fun event(title: String = "Standup", id: Long = 7, start: Instant = Instant.parse("2026-12-12T18:00:00Z")) =
         AgendaEvent(title, start, start.plusSeconds(3600), false, null, 0, 1, eventId = id)
@@ -175,6 +178,8 @@ class EventOverlayActionsTest {
         join()
         assertEquals(listOf("past"), notices)
         assertEquals(0, deps.alarmReconciles.get())
+        // Nothing made, so the notification permission is not asked for.
+        assertEquals(0, saved)
 
         val later = event(start = Instant.parse("2026-12-12T18:00:00Z"))
         subject.create(later, EventTiming.BeforeStart(10), "past")
@@ -183,6 +188,8 @@ class EventOverlayActionsTest {
         // Labelled by the event's title alone, and set by the alarm process, never here.
         assertEquals(listOf(Alarm(stored().single().id, Rule.EventOffset(10, FollowCalendar.link(later)), "Standup", true)), stored())
         assertEquals(1, deps.alarmReconciles.get())
+        // Made: the notification permission is asked for, as after a save in the list.
+        assertEquals(1, saved)
     }
 
     @Test

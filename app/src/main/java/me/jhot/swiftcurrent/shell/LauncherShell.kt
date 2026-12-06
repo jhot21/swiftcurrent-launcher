@@ -350,7 +350,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             onNotice = { currentState.showMessage(ShellMessage.Notice(it)) },
         )
     }
-    val eventActions = remember(deps, model, launcher) {
+    val eventActions = remember(deps, model, launcher, notificationAsk) {
         EventOverlayActions(
             scope = scope,
             io = { currentIo },
@@ -359,6 +359,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             description = { deps.calendar.description(it) },
             startActivity = { deps.startActivity(it) },
             onNotice = { currentState.showMessage(ShellMessage.Notice(it)) },
+            afterSave = { notificationAsk?.afterSave() },
         )
     }
 
