@@ -72,13 +72,14 @@ object FollowCalendar {
     /**
      * The alarm after its occurrence was looked for: [event] is what [match] found, null when nothing did. An offset
      * alarm follows a move, or is dropped when the new time has passed; a picked time stays; declines are ignored, as
-     * the read keeps declined events. A label that was the event's title follows a rename.
+     * the read keeps declined events. A label that was the event's title (or [untitled]) follows a rename.
      */
-    fun apply(alarm: Alarm, event: AgendaEvent?, now: Instant): FollowResult {
+    fun apply(alarm: Alarm, event: AgendaEvent?, now: Instant, untitled: String): FollowResult {
         val old = alarm.rule.eventLink ?: return FollowResult.Keep(alarm)
         if (event == null) return FollowResult.Removed(alarm)
         val link = link(event)
-        val label = if (event.title != null && alarm.label == old.title) event.title else alarm.label
+        // An untitled event's alarm was labelled [untitled], so it takes the title the event gets later.
+        val label = if (event.title != null && alarm.label == (old.title ?: untitled)) event.title else alarm.label
         val followed = when (val rule = alarm.rule) {
             is Rule.EventOffset -> {
                 val next = rule.copy(event = link)

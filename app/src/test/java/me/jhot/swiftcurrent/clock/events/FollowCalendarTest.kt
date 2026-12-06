@@ -3,6 +3,7 @@ package me.jhot.swiftcurrent.clock.events
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.CalendarAccess
@@ -141,47 +142,47 @@ class FollowCalendarTest {
         val alarm = offset()
         assertEquals(
             FollowResult.Keep(alarm.copy(rule = Rule.EventOffset(60, link(key = recreated.key)))),
-            FollowCalendar.apply(alarm, recreated, at(10, 9)),
+            FollowCalendar.apply(alarm, recreated, at(10, 9), "Event"),
         )
     }
 
     @Test
     fun movedOffsetAlarm_follows() {
         val moved = event(start = at(12, 11))
-        val result = FollowCalendar.apply(offset(), moved, at(10, 9))
+        val result = FollowCalendar.apply(offset(), moved, at(10, 9), "Event")
         assertEquals(FollowResult.Keep(offset(link(start = moved.start))), result)
     }
 
     @Test
     fun movedIntoPast_dropped() {
         val moved = event(start = at(12, 10))
-        val result = FollowCalendar.apply(offset(), moved, at(12, 9, 30))
+        val result = FollowCalendar.apply(offset(), moved, at(12, 9, 30), "Event")
         assertEquals(FollowResult.Keep(offset(link(start = moved.start), dropped = true)), result)
     }
 
     @Test
     fun movedFixed_stays() {
         val moved = event(start = at(12, 11))
-        val result = FollowCalendar.apply(fixed(at(12, 8)), moved, at(10, 9))
+        val result = FollowCalendar.apply(fixed(at(12, 8)), moved, at(10, 9), "Event")
         assertEquals(FollowResult.Keep(fixed(at(12, 8), link(start = moved.start))), result)
     }
 
     @Test
     fun cancelled_isRemoved() {
-        assertEquals(FollowResult.Removed(offset()), FollowCalendar.apply(offset(), null, at(10, 9)))
-        assertEquals(FollowResult.Removed(fixed(at(12, 8))), FollowCalendar.apply(fixed(at(12, 8)), null, at(10, 9)))
+        assertEquals(FollowResult.Removed(offset()), FollowCalendar.apply(offset(), null, at(10, 9), "Event"))
+        assertEquals(FollowResult.Removed(fixed(at(12, 8))), FollowCalendar.apply(fixed(at(12, 8)), null, at(10, 9), "Event"))
     }
 
     @Test
     fun declined_stays() {
         // Declined events are still read, so a decline is the same event, unchanged.
-        assertEquals(FollowResult.Keep(offset()), FollowCalendar.apply(offset(), event(), at(10, 9)))
+        assertEquals(FollowResult.Keep(offset()), FollowCalendar.apply(offset(), event(), at(10, 9), "Event"))
     }
 
     @Test
     fun dropped_moved_staysDropped() {
         val moved = event(start = at(12, 11))
-        val result = FollowCalendar.apply(offset(dropped = true), moved, at(12, 10))
+        val result = FollowCalendar.apply(offset(dropped = true), moved, at(12, 10), "Event")
         assertEquals(FollowResult.Keep(offset(link(start = moved.start), dropped = true)), result)
     }
 
@@ -190,19 +191,29 @@ class FollowCalendarTest {
         val renamed = event(title = "Renamed")
         assertEquals(
             FollowResult.Keep(offset(link(title = "Renamed")).copy(label = "Renamed")),
-            FollowCalendar.apply(offset(), renamed, at(10, 9)),
+            FollowCalendar.apply(offset(), renamed, at(10, 9), "Event"),
         )
         val own = offset().copy(label = "Leave now")
         assertEquals(
             FollowResult.Keep(own.copy(rule = Rule.EventOffset(60, link(title = "Renamed")))),
-            FollowCalendar.apply(own, renamed, at(10, 9)),
+            FollowCalendar.apply(own, renamed, at(10, 9), "Event"),
+        )
+    }
+
+    @Test
+    fun an_untitled_events_label_follows_a_title_it_gets_later() {
+        val untitled = offset(link(title = null)).copy(label = "Event")
+        val named = event(title = "Dentist")
+        assertEquals(
+            FollowResult.Keep(untitled.copy(rule = Rule.EventOffset(60, link(title = "Dentist")), label = "Dentist")),
+            FollowCalendar.apply(untitled, named, at(10, 9), "Event"),
         )
     }
 
     @Test
     fun otherKinds_areLeftAlone() {
         val once = Alarm(1, Rule.Once(java.time.LocalTime.of(7, 0), java.time.LocalDate.of(2026, 12, 12)), "Up", true)
-        assertEquals(FollowResult.Keep(once), FollowCalendar.apply(once, null, at(10, 9)))
+        assertEquals(FollowResult.Keep(once), FollowCalendar.apply(once, null, at(10, 9), "Event"))
     }
 
     // --- the engine's calendar check ---
@@ -218,7 +229,7 @@ class FollowCalendarTest {
 
     @Volatile private var unlocked = true
 
-    private fun engine() = AlarmEngine(store, scheduler, { effects += it }, { now }, { zone }, calendar, { unlocked })
+    private fun engine() = AlarmEngine(store, scheduler, { effects += it }, { now }, { zone }, calendar, { unlocked }, "Event")
 
     @Before
     fun open() {
@@ -376,6 +387,52 @@ class FollowCalendarTest {
         assertEquals(0, calendar.reads)
     }
 
+    /** So a test that fails never leaves a thread blocked in the read. */
+    private fun releaseLater(gate: java.util.concurrent.CountDownLatch) {
+        kotlin.concurrent.thread(isDaemon = true) {
+            Thread.sleep(5_000)
+            gate.countDown()
+        }
+    }
+
+    // No calendar read may hold up a ring: the read is made outside the engine's lock.
+    @Test
+    fun aSlowCalendarRead_doesNotDelayARing() = kotlinx.coroutines.runBlocking {
+        val engine = engine()
+        val id = armed(engine)
+        val token = Token(id, 0, at(12, 8))
+        calendar.events = listOf(event())
+        val release = java.util.concurrent.CountDownLatch(1)
+        calendar.gate = release
+        releaseLater(release)
+        val check = launch(kotlinx.coroutines.Dispatchers.IO) { engine.reconcile() }
+        assertTrue(calendar.started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+        now = at(12, 8)
+        kotlinx.coroutines.withTimeout(2_000) { engine.handle(id, Event.Fired(token)) }
+        assertEquals(Phase.RINGING, stored(id)!!.second!!.phase)
+
+        release.countDown()
+        check.join()
+        // The read began before the ring; its stale snapshot must not touch the ringing alarm.
+        assertEquals(Phase.RINGING, stored(id)!!.second!!.phase)
+    }
+
+    // The broadcast limit can cut a reconcile off during the read: what was saved is armed by then.
+    @Test
+    fun aReconcileCutOffDuringTheRead_stillArmsANewAlarm() = kotlinx.coroutines.runBlocking {
+        val engine = engine()
+        val id = store.save(offset().copy(id = 0))
+        calendar.gate = java.util.concurrent.CountDownLatch(1).also(::releaseLater)
+
+        val finished = kotlinx.coroutines.withTimeoutOrNull(1_000) { engine.reconcile() }
+
+        assertNull(finished)
+        assertTrue(calendar.started.count == 0L)
+        assertEquals(Token(id, 0, at(12, 8)) to at(12, 8), scheduler.rings.single())
+        calendar.gate!!.countDown()
+    }
+
     @Test
     fun twoHourAndTenMinuteWakeups_runFollowCalendar() = runTest {
         val engine = engine()
@@ -411,12 +468,18 @@ internal class FakeAlarmCalendar : CalendarRepository {
 
     @Volatile var onRead: () -> Unit = {}
 
+    /** Holds the read until counted down, as a slow provider would. */
+    @Volatile var gate: java.util.concurrent.CountDownLatch? = null
+    val started = java.util.concurrent.CountDownLatch(1)
+
     override fun load(now: Instant, days: Int, enabled: Set<Long>?): CalendarAccess = CalendarAccess.Denied
 
     override fun calendars(): List<CalendarInfo> = emptyList()
 
     override fun alarmEvents(from: Instant, to: Instant): List<AgendaEvent>? {
         reads++
+        started.countDown()
+        gate?.await()
         fail?.let { throw it }
         return events.also {
             val hook = onRead

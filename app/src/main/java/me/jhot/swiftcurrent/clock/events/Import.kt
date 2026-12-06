@@ -26,7 +26,7 @@ private const val TAG = "AlarmImport"
  * - A dropped row becomes a dropped alarm, so the agenda still explains it.
  * - A row already handed to Clock rings from Clock, and is let go.
  * - A row whose Clock alarm was still to be dismissed is named in a notification ([stillInClock]), since nothing
- *   here dismisses it any more.
+ *   here dismisses it any more. While notifications cannot be shown, the row is kept and tried again.
  *
  * Each old row is deleted only after its import committed, and an import is once per old row, so a run cut off
  * anywhere can simply run again. Any failure leaves the row for the next trigger.
@@ -37,7 +37,8 @@ class Import(
     private val unlocked: () -> Boolean,
     /** The label for an event with no title. */
     private val untitled: String,
-    private val stillInClock: (legacyId: Long, label: String) -> Unit,
+    /** Tells the owner; false when it could not be shown (notifications off), so the row is kept for later. */
+    private val stillInClock: (legacyId: Long, label: String) -> Boolean,
     /** Asks the alarm process to set what was imported. */
     private val reconcile: () -> Unit,
 ) {
@@ -80,7 +81,8 @@ class Import(
             }
             IN_CLOCK -> false
             REMOVE -> {
-                stillInClock(row.id, row.label)
+                // The row is the only record of that Clock alarm: it goes only once the owner has been told.
+                if (!stillInClock(row.id, row.label)) return false
                 false
             }
             else -> {

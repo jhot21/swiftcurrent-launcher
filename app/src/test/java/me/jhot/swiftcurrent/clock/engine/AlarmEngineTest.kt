@@ -63,7 +63,7 @@ class AlarmEngineTest {
     private val wednesday = Instant.parse("2026-12-09T14:30:00Z")
 
     private fun engine(store: AlarmStore = this.store, scheduler: Scheduler = this.scheduler) =
-        AlarmEngine(store, scheduler, { effects += it }, { now }, { zone }, me.jhot.swiftcurrent.clock.events.FakeAlarmCalendar(), { true })
+        AlarmEngine(store, scheduler, { effects += it }, { now }, { zone }, me.jhot.swiftcurrent.clock.events.FakeAlarmCalendar(), { true }, "Event")
 
     @Before
     fun open() {

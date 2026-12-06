@@ -164,9 +164,10 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
      * An alarm an older version left in the clock app and meant to dismiss, which nothing here dismisses any more. Its
      * button opens the clock app's alarms, so the owner can delete it there. Posted by the launcher process.
      */
-    fun stillInClock(legacyId: Long, label: String) {
+    fun stillInClock(legacyId: Long, label: String): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
         val clock = clockApp()
-        post(
+        return post(
             legacyId,
             STILL_IN_CLOCK_ID,
             Notification.Builder(app, CHANNEL_CHANGES)
@@ -231,13 +232,16 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
 
     fun clearBackup(alarmId: Long) = manager.cancel(tag(alarmId), BACKUP_ID)
 
-    private fun post(alarmId: Long, id: Int, notification: Notification, tag: String = tag(alarmId)) {
+    /** False when it could not be posted. */
+    private fun post(alarmId: Long, id: Int, notification: Notification, tag: String = tag(alarmId)): Boolean {
         ensureChannels()
-        try {
+        return try {
             manager.notify(tag, id, notification)
+            true
         } catch (e: RuntimeException) {
             // No notification permission is not a reason to lose the rest of the work.
             Log.e(TAG, "cannot post notification for alarm $alarmId", e)
+            false
         }
     }
 

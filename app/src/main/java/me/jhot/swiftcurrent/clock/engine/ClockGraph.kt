@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.agenda.ContentResolverCalendarRepository
 import me.jhot.swiftcurrent.clock.ring.AndroidKlaxon
@@ -65,7 +66,7 @@ class ClockGraph(
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val notifications = RingNotifications(context, zone)
     val ringer = Ringer(context.applicationContext, store, notifications)
-    val engine = AlarmEngine(store, scheduler, ringer::deliver, now, zone, calendar, unlocked)
+    val engine = AlarmEngine(store, scheduler, ringer::deliver, now, zone, calendar, unlocked, context.getString(R.string.alarm_untitled))
 
     /** Runs [block] for a receiver that called goAsync, finishing it however the block ends. */
     fun run(pending: BroadcastReceiver.PendingResult, block: suspend (AlarmEngine) -> Unit) {

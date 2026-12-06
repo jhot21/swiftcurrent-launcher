@@ -45,6 +45,9 @@ class ImportTest {
 
     @Volatile private var unlocked = true
     private val notified = CopyOnWriteArrayList<Pair<Long, String>>()
+
+    /** Whether a notification can be shown; when not, the still-in-Clock one is not posted. */
+    @Volatile private var canNotify = true
     private var reconciles = 0
 
     private val now = Instant.parse("2026-12-07T17:00:00Z")
@@ -66,7 +69,7 @@ class ImportTest {
     }
 
     private fun import(dao: EventAlarmDao = old, store: AlarmStore = this.store) =
-        Import(dao, store, { unlocked }, "Event", { id, label -> notified += id to label }, { reconciles++ })
+        Import(dao, store, { unlocked }, "Event", { id, label -> canNotify.also { if (it) notified += id to label } }, { reconciles++ })
 
     private suspend fun seed(
         state: String,
@@ -141,7 +144,7 @@ class ImportTest {
 
     private suspend fun engineRecompute(): List<Effect> {
         val effects = CopyOnWriteArrayList<Effect>()
-        AlarmEngine(store, FakeScheduler(), { effects += it }, { now }, { zone }, FakeAlarmCalendar(), { true }).recomputeAll()
+        AlarmEngine(store, FakeScheduler(), { effects += it }, { now }, { zone }, FakeAlarmCalendar(), { true }, "Event").recomputeAll()
         return effects
     }
 
@@ -164,6 +167,21 @@ class ImportTest {
 
         assertEquals(listOf(id to "Standup (Mon, Dec 7, 3:00 PM)"), notified.toList())
         assertTrue(store.readAll().isEmpty())
+        assertEquals(emptyList<EventAlarmRow>(), old.read())
+    }
+
+    @Test
+    fun removeRow_keptUntilTheOwnerCanBeTold() = runTest {
+        val id = seed("REMOVE")
+        canNotify = false
+
+        import().run()
+        assertEquals(listOf(id), old.read().map { it.id })
+        assertTrue(notified.isEmpty())
+
+        canNotify = true
+        import().run()
+        assertEquals(listOf(id to "Standup (Mon, Dec 7, 3:00 PM)"), notified.toList())
         assertEquals(emptyList<EventAlarmRow>(), old.read())
     }
 

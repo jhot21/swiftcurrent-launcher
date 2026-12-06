@@ -3,10 +3,14 @@ package me.jhot.swiftcurrent.clock.engine
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Effect
@@ -55,6 +59,8 @@ class AlarmEngine(
     private val calendar: CalendarRepository,
     /** Whether the user has unlocked since boot: the calendar is not readable before. */
     private val unlocked: () -> Boolean,
+    /** The label of an alarm for an event with no title. */
+    private val untitled: String,
 ) {
     private val mutex = Mutex()
 
@@ -65,17 +71,20 @@ class AlarmEngine(
      */
     private val armed = mutableMapOf<Long, Set<Request>>()
 
-    suspend fun handle(id: Long, event: Event) = mutex.withLock {
+    suspend fun handle(id: Long, event: Event) {
         if (event is Event.CalendarCheck) followCalendar()
-        step(id, event)
+        mutex.withLock { step(id, event) }
     }
 
     suspend fun recomputeAll() = mutex.withLock { recompute() }
 
-    /** What the launcher asks for after an edit, at Home resume and at screen off: the calendar is checked too. */
-    suspend fun reconcile() = mutex.withLock {
+    /**
+     * What the launcher asks for after an edit, at Home resume and at screen off. Everything is set first, so a
+     * calendar read cut off by the broadcast limit cannot leave a new alarm unset; the calendar is checked after.
+     */
+    suspend fun reconcile() {
+        recomputeAll()
         followCalendar()
-        recompute()
     }
 
     private suspend fun recompute() {
@@ -109,6 +118,8 @@ class AlarmEngine(
      */
     private suspend fun followCalendar() {
         if (!unlocked()) return
+        // Read and decided outside the lock, so no ring waits on the calendar; a snapshot gone stale meanwhile is
+        // refused by the compare-and-swap writes.
         val rows = retrying { store.readAll() }.filter { (alarm, occ) ->
             alarm.rule.eventLink != null && occ?.phase != Phase.RINGING && occ?.phase != Phase.SNOOZED
         }
@@ -116,21 +127,19 @@ class AlarmEngine(
         val now = now()
         val zone = zone()
         val from = minOf(rows.minOf { it.first.rule.eventLink!!.start }, now).minus(CALENDAR_SLACK)
-        val events = try {
-            calendar.alarmEvents(from, now.plus(CALENDAR_HORIZON))
-        } catch (e: RuntimeException) {
-            Log.e(TAG, "calendar read failed", e)
-            null
-        } ?: return
+        val events = readCalendar(from, now.plus(CALENDAR_HORIZON)) ?: return
         for ((alarm, occ) in rows) {
             try {
-                when (val result = FollowCalendar.apply(alarm, FollowCalendar.match(alarm.rule.eventLink!!, events, zone), now)) {
-                    is FollowResult.Keep -> if (result.alarm != alarm &&
-                        retrying { store.replace(alarm.id, alarm.revision to occ, result.alarm) }
-                    ) {
-                        step(alarm.id, Event.Recompute)
+                val event = FollowCalendar.match(alarm.rule.eventLink!!, events, zone)
+                when (val result = FollowCalendar.apply(alarm, event, now, untitled)) {
+                    is FollowResult.Keep -> if (result.alarm != alarm) {
+                        mutex.withLock {
+                            if (retrying { store.replace(alarm.id, alarm.revision to occ, result.alarm) }) {
+                                step(alarm.id, Event.Recompute)
+                            }
+                        }
                     }
-                    is FollowResult.Removed -> removeCancelled(alarm, occ, zone)
+                    is FollowResult.Removed -> mutex.withLock { removeCancelled(alarm, occ, zone) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -139,6 +148,21 @@ class AlarmEngine(
             }
         }
     }
+
+    /**
+     * The provider read is blocking and cannot be interrupted, so it runs on its own and is waited for in a way the
+     * broadcast limit can cut off; a read left behind then ends on its own and its answer is dropped. Null when it
+     * failed in any way.
+     */
+    private suspend fun readCalendar(from: Instant, to: Instant): List<AgendaEvent>? =
+        CoroutineScope(Dispatchers.IO).async {
+            try {
+                calendar.alarmEvents(from, to)
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "calendar read failed", e)
+                null
+            }
+        }.await()
 
     private suspend fun removeCancelled(alarm: Alarm, occ: Occurrence?, zone: ZoneId) {
         val at = occ?.scheduledFor ?: Schedule.nextRing(alarm.rule, Instant.MIN, zone)

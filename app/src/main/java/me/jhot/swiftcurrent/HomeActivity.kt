@@ -51,15 +51,9 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        (application as SwiftcurrentApp).session.launcherVisible = true
-    }
-
     override fun onStop() {
         super.onStop()
         wasStopped = true
-        (application as SwiftcurrentApp).session.launcherVisible = false
     }
 
     override fun onResume() {
