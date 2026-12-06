@@ -10,6 +10,17 @@ enum class CheckKind(val before: Duration) {
     LAST(Duration.ofMinutes(10)),
 }
 
+/** One wake-up the engine wants set. */
+sealed interface Request {
+    val token: Token
+    val at: Instant
+
+    /** At the occurrence's own time, or a later one for a snooze. */
+    data class Ring(override val token: Token, override val at: Instant) : Request
+    data class Notice(override val token: Token, override val at: Instant) : Request
+    data class Check(override val token: Token, val kind: CheckKind, override val at: Instant) : Request
+}
+
 /**
  * Sets the system wake-ups for alarms. Each call returns false when the request was refused, never substituting an
  * inexact alarm. Setting the same token and kind again replaces the earlier request.
@@ -24,6 +35,9 @@ interface Scheduler {
 
     /** Cancels everything set for the alarm, by any earlier process too. */
     fun cancel(alarmId: Long)
+
+    /** Cancels what is set for the alarm, by any earlier process too, except the intents [keep] would use. */
+    fun cancelExcept(alarmId: Long, keep: Set<Request>)
 
     /** The alarms that may still have something set, so one deleted meanwhile can be cancelled. */
     fun scheduledAlarms(): Set<Long>

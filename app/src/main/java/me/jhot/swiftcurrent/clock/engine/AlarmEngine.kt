@@ -12,10 +12,8 @@ import me.jhot.swiftcurrent.clock.Effect
 import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.Lifecycle
 import me.jhot.swiftcurrent.clock.Occurrence
-import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
-import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import java.time.Duration
 import java.time.Instant
@@ -47,15 +45,10 @@ class AlarmEngine(
 
     /**
      * What this process has set per alarm, so a recompute with nothing new asks the system for nothing. An alarm
-     * missing here is unknown, as after a process start, and is cancelled before it is set again.
+     * missing here is unknown, as after a process start: whatever an earlier process set for it is cancelled once
+     * what it needs is set.
      */
-    private val armed = mutableMapOf<Long, Set<Arm>>()
-
-    private sealed interface Arm {
-        data class Ring(val token: Token, val at: Instant) : Arm
-        data class Notice(val token: Token, val at: Instant) : Arm
-        data class Check(val token: Token, val kind: CheckKind, val at: Instant) : Arm
-    }
+    private val armed = mutableMapOf<Long, Set<Request>>()
 
     suspend fun handle(id: Long, event: Event) = mutex.withLock { step(id, event) }
 
@@ -71,91 +64,108 @@ class AlarmEngine(
                 Log.e(TAG, "recompute of alarm $id failed", e)
             }
         }
-        for (gone in scheduler.scheduledAlarms() + armed.keys - ids.toSet()) {
+        val known = try {
+            scheduler.scheduledAlarms()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "cannot list scheduled alarms", e)
+            emptySet()
+        }
+        for (gone in known + armed.keys - ids.toSet()) {
             disarm(gone)
             armed.remove(gone)
         }
     }
 
+    /**
+     * Sets what the outcome needs first, then writes it once, its phase saying whether the ring could be set, so no
+     * stored WAITING is ever without its ring. Requests no longer wanted are cancelled only after the write: a refused
+     * write is redone from a fresh read, and that pass cancels what the newer outcome does not need.
+     */
     private suspend fun step(id: Long, event: Event) {
-        var next = event
         repeat(MAX_RACES) {
             val (alarm, occ) = retrying { store.readAll() }.firstOrNull { it.first.id == id } ?: run {
                 disarm(id)
                 return
             }
             // An event's own intent is used up even when the event changes nothing.
-            consume(id, next)
+            consume(id, event)
             // A save left the occurrence a revision behind: the event cannot match it, so bring it up to date.
-            val current = if (occ != null && occ.revision != alarm.revision) Event.Recompute else next
+            val current = if (occ != null && occ.revision != alarm.revision) Event.Recompute else event
             val settings = retrying { store.settings.first() }
             val out = Lifecycle.step(alarm, occ, current, now(), zone(), settings)
+            val planned = out.occurrence?.takeIf { out.alarm != null }
+            val wanted = if (planned == null) emptySet() else plan(out.alarm!!, planned)
+            val stale = armed[id].let { it == null || (it - wanted).isNotEmpty() }
+            val ringSet = set(id, wanted)
+            val written = out.copy(occurrence = planned?.let { decide(it, ringSet) })
             // Refused: the alarm changed meanwhile, so read it again and redo the same event.
-            if (!retrying { store.apply(id, alarm.revision to occ, out) }) return@repeat
-            val settled = settle(id, alarm.revision, out)
+            if (!retrying { store.apply(id, alarm.revision to occ, written) }) return@repeat
+            if (stale) prune(id, wanted)
+            if (!ringSet) Log.w(TAG, "alarm $id could not be scheduled")
             deliver(out.effects)
-            if (settled) return
-            // The launcher changed the alarm before its phase could be marked: whatever it is now, schedule that.
-            next = Event.Recompute
+            return
         }
         error("alarm $id kept changing during $event")
     }
 
-    /**
-     * Sets the wake-ups [out] needs and records in the phase whether its ring could be set. Returns false if the alarm
-     * changed before that could be written.
-     */
-    private suspend fun settle(id: Long, revision: Int, out: Outcome): Boolean {
-        val occ = out.occurrence
-        val alarm = out.alarm
-        if (alarm == null || occ == null) {
-            disarm(id)
-            return true
-        }
-        val ringSet = arm(id, alarm, occ)
-        val phase = when {
-            ringSet && occ.phase == Phase.NOT_SCHEDULED -> Phase.WAITING
-            !ringSet && occ.phase == Phase.WAITING -> Phase.NOT_SCHEDULED
-            // A snooze or ring keeps its phase: losing it would ring the occurrence again or not at all.
-            else -> return true
-        }
-        if (!ringSet) Log.w(TAG, "alarm $id could not be scheduled")
-        return retrying { store.apply(id, revision to occ, Outcome(alarm, occ.copy(phase = phase), emptyList())) }
+    private fun decide(occ: Occurrence, ringSet: Boolean) = when (occ.phase) {
+        Phase.WAITING, Phase.NOT_SCHEDULED -> occ.copy(phase = if (ringSet) Phase.WAITING else Phase.NOT_SCHEDULED)
+        // A snooze or ring keeps its phase: losing it would ring the occurrence again or not at all.
+        Phase.SNOOZED, Phase.RINGING -> occ
     }
 
-    /** Returns whether the ring is set, or none is needed. */
-    private fun arm(id: Long, alarm: Alarm, occ: Occurrence): Boolean {
-        val wanted = plan(alarm, occ)
-        val ring = wanted.filterIsInstance<Arm.Ring>().singleOrNull()
-        if (armed[id] == wanted) return true
-        scheduler.cancel(id)
-        val set = wanted.filterTo(mutableSetOf()) { arm ->
-            val ok = when (arm) {
-                is Arm.Ring -> scheduler.ring(arm.token, arm.at)
-                is Arm.Notice -> scheduler.notice(arm.token, arm.at)
-                is Arm.Check -> scheduler.check(arm.token, arm.kind, arm.at)
+    /**
+     * Sets each wanted request not already set; setting one again replaces it. Returns whether the ring is set, or
+     * none is needed. A throw is a refusal: the alarm is then marked, not left waiting with nothing set.
+     */
+    private fun set(id: Long, wanted: Set<Request>): Boolean {
+        val have = armed[id].orEmpty().intersect(wanted)
+        val added = (wanted - have).filterTo(mutableSetOf()) { request ->
+            val ok = try {
+                when (request) {
+                    is Request.Ring -> scheduler.ring(request.token, request.at)
+                    is Request.Notice -> scheduler.notice(request.token, request.at)
+                    is Request.Check -> scheduler.check(request.token, request.kind, request.at)
+                }
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "request failed: $request", e)
+                false
             }
-            if (!ok) Log.w(TAG, "refused: $arm")
+            if (!ok) Log.w(TAG, "refused: $request")
             ok
         }
-        armed[id] = set
-        return ring == null || ring in set
+        // What was set but is no longer wanted stays recorded until it is cancelled.
+        val now = armed[id].orEmpty() + added
+        armed[id] = now
+        val ring = wanted.filterIsInstance<Request.Ring>().singleOrNull()
+        return ring == null || ring in now
     }
 
-    private fun plan(alarm: Alarm, occ: Occurrence): Set<Arm> {
+    private fun prune(id: Long, wanted: Set<Request>) {
+        try {
+            scheduler.cancelExcept(id, wanted)
+            armed[id] = armed[id].orEmpty().intersect(wanted)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "cancel failed for alarm $id", e)
+            // Unknown again, so the next pass cancels once more.
+            armed.remove(id)
+        }
+    }
+
+    private fun plan(alarm: Alarm, occ: Occurrence): Set<Request> {
         val token = occ.token
         val now = now()
         return when (occ.phase) {
             // The ringing service owns the ring from here, its silence timer included.
             Phase.RINGING -> emptySet()
-            Phase.SNOOZED -> setOf(Arm.Ring(token, occ.ringsAt))
+            Phase.SNOOZED -> setOf(Request.Ring(token, occ.ringsAt))
             Phase.WAITING, Phase.NOT_SCHEDULED -> buildSet {
-                add(Arm.Ring(token, occ.ringsAt))
+                add(Request.Ring(token, occ.ringsAt))
                 // Only ahead of now: one already due would fire at once, and its re-arm would fire again.
-                occ.ringsAt.minus(NOTICE_BEFORE).takeIf { it > now }?.let { add(Arm.Notice(token, it)) }
+                occ.ringsAt.minus(NOTICE_BEFORE).takeIf { it > now }?.let { add(Request.Notice(token, it)) }
                 if (alarm.rule is Rule.EventOffset || alarm.rule is Rule.EventFixed) {
                     for (kind in CheckKind.entries) {
-                        occ.ringsAt.minus(kind.before).takeIf { it > now }?.let { add(Arm.Check(token, kind, it)) }
+                        occ.ringsAt.minus(kind.before).takeIf { it > now }?.let { add(Request.Check(token, kind, it)) }
                     }
                 }
             }
@@ -163,18 +173,17 @@ class AlarmEngine(
     }
 
     private fun consume(id: Long, event: Event) {
-        val used: (Arm) -> Boolean = when (event) {
-            is Event.Fired -> { arm -> arm is Arm.Ring && arm.token == event.token }
-            is Event.Notice -> { arm -> arm is Arm.Notice && arm.token == event.token }
+        val used: (Request) -> Boolean = when (event) {
+            is Event.Fired -> { request -> request is Request.Ring && request.token == event.token }
+            is Event.Notice -> { request -> request is Request.Notice && request.token == event.token }
             else -> return
         }
-        armed[id]?.let { arms -> armed[id] = arms.filterNot(used).toSet() }
+        armed[id]?.let { requests -> armed[id] = requests.filterNot(used).toSet() }
     }
 
     private fun disarm(id: Long) {
         if (armed[id]?.isEmpty() == true) return
-        scheduler.cancel(id)
-        armed[id] = emptySet()
+        prune(id, emptySet())
     }
 
     private fun deliver(effects: List<Effect>) {

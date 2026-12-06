@@ -7,13 +7,28 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
 private const val TAG = "ClockGraph"
+
+/**
+ * A receiver's goAsync work must end before the system's broadcast timeout (10 s for a foreground broadcast) or the
+ * process is reported as not responding. Work cut off is redone at the next recompute.
+ */
+val BROADCAST_WORK_LIMIT: Duration = Duration.ofSeconds(8)
+
+/** Runs [block], giving up at [BROADCAST_WORK_LIMIT]. */
+suspend fun withinBroadcastLimit(block: suspend () -> Unit) {
+    if (withTimeoutOrNull(BROADCAST_WORK_LIMIT.toMillis()) { block() } == null) {
+        Log.e(TAG, "alarm work cut off after $BROADCAST_WORK_LIMIT")
+    }
+}
 
 fun isAlarmProcess(processName: String): Boolean = processName.endsWith(":alarm")
 
@@ -38,7 +53,7 @@ class ClockGraph private constructor(context: Context) {
     fun run(pending: BroadcastReceiver.PendingResult, block: suspend (AlarmEngine) -> Unit) {
         scope.launch {
             try {
-                block(engine)
+                withinBroadcastLimit { block(engine) }
             } catch (e: Exception) {
                 Log.e(TAG, "alarm work failed", e)
             } finally {

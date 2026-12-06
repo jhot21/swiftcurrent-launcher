@@ -8,8 +8,11 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.alarms.OccurrenceKey
@@ -40,35 +43,62 @@ import org.robolectric.shadows.ShadowAlarmManager
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Records what the engine asked for; [fail] makes every request refused, as when exact alarms are not allowed. */
+/**
+ * Records what the engine asked for; [fail] makes every request refused, as when exact alarms are not allowed,
+ * [failNotices] only notices, and [throwFor] makes every request for that alarm throw.
+ */
 private class FakeScheduler : Scheduler {
     @Volatile var fail = false
+
+    @Volatile var failNotices = false
+
+    @Volatile var throwFor: Long? = null
     val rings = CopyOnWriteArrayList<Pair<Token, Instant>>()
     val notices = CopyOnWriteArrayList<Pair<Token, Instant>>()
     val checks = CopyOnWriteArrayList<Triple<Token, CheckKind, Instant>>()
     val cancels = CopyOnWriteArrayList<Long>()
-    private val set = mutableSetOf<Long>()
 
-    override fun ring(token: Token, at: Instant) = record(token) { rings += token to at }
-    override fun notice(token: Token, at: Instant) = record(token) { notices += token to at }
-    override fun check(token: Token, kind: CheckKind, at: Instant) = record(token) { checks += Triple(token, kind, at) }
+    /** What is set now, as the system would hold it. */
+    val live = mutableMapOf<Long, Set<Request>>()
 
-    override fun cancel(alarmId: Long) {
+    override fun ring(token: Token, at: Instant) = record(Request.Ring(token, at)) { rings += token to at }
+    override fun notice(token: Token, at: Instant) =
+        !failNotices && record(Request.Notice(token, at)) { notices += token to at }
+    override fun check(token: Token, kind: CheckKind, at: Instant) =
+        record(Request.Check(token, kind, at)) { checks += Triple(token, kind, at) }
+
+    override fun cancel(alarmId: Long) = cancelExcept(alarmId, emptySet())
+
+    override fun cancelExcept(alarmId: Long, keep: Set<Request>) {
         cancels += alarmId
-        synchronized(set) { set -= alarmId }
+        synchronized(live) {
+            val left = live[alarmId].orEmpty().filter { kept -> keep.any { it.sameIntent(kept) } }.toSet()
+            if (left.isEmpty()) live -= alarmId else live[alarmId] = left
+        }
     }
 
-    override fun scheduledAlarms(): Set<Long> = synchronized(set) { set.toSet() }
+    override fun scheduledAlarms(): Set<Long> = synchronized(live) { live.keys.toSet() }
 
-    private fun record(token: Token, add: () -> Unit): Boolean {
+    private fun record(request: Request, add: () -> Unit): Boolean {
+        if (request.token.alarmId == throwFor) throw IllegalStateException("binder died")
         if (fail) return false
         add()
-        synchronized(set) { set += token.alarmId }
+        synchronized(live) {
+            live[request.token.alarmId] = live[request.token.alarmId].orEmpty().filterNot { it.sameIntent(request) }.toSet() + request
+        }
         return true
+    }
+
+    // As with intents: a snooze set again replaces the last, whatever its time.
+    private fun Request.sameIntent(other: Request) = when (this) {
+        is Request.Ring -> other is Request.Ring && other.token == token && (other.at == token.scheduledFor) == (at == token.scheduledFor)
+        is Request.Notice -> other is Request.Notice && other.token == token
+        is Request.Check -> other is Request.Check && other.token == token && other.kind == kind
     }
 }
 
@@ -126,7 +156,7 @@ class AlarmEngineTest {
         engine.recomputeAll()
         assertEquals(Phase.NOT_SCHEDULED, occurrence(id)!!.phase)
 
-        // Recompute turns it back into WAITING; a second failure must mark it again.
+        // Lifecycle proposes WAITING again; a second failure must keep it NOT_SCHEDULED.
         engine.recomputeAll()
         assertEquals(Phase.NOT_SCHEDULED, occurrence(id)!!.phase)
         assertTrue(scheduler.rings.isEmpty())
@@ -241,7 +271,97 @@ class AlarmEngineTest {
 
         val eight = tuesday.plus(Duration.ofMinutes(30))
         assertEquals(Occurrence(id, 1, eight, Phase.WAITING, eight), occurrence(id))
-        assertEquals(listOf(Token(id, 1, eight) to eight), scheduler.rings)
+        // The refused pass had set its own ring; the pass that was written cancelled it.
+        assertEquals(Token(id, 1, eight) to eight, scheduler.rings.last())
+        assertEquals(
+            setOf(Request.Ring(Token(id, 1, eight), eight)),
+            scheduler.live[id].orEmpty().filterIsInstance<Request.Ring>().toSet(),
+        )
+    }
+
+    // A scheduler that throws (binder gone, a bug) is a refusal for that alarm, not the end of the recompute.
+    @Test
+    fun schedulerThrows_marksThatAlarmNotScheduled_andOthersStillScheduled() = runTest {
+        val broken = save()
+        val fine = save()
+        scheduler.throwFor = broken
+        engine().recomputeAll()
+
+        assertEquals(Phase.NOT_SCHEDULED, occurrence(broken)!!.phase)
+        assertEquals(Phase.WAITING, occurrence(fine)!!.phase)
+        assertEquals(listOf(Token(fine, 0, tuesday) to tuesday), scheduler.rings)
+    }
+
+    /** Records every occurrence written, and whether its ring was set by then. */
+    private inner class Watching : AlarmStore by store {
+        val written = CopyOnWriteArrayList<Pair<Occurrence?, Boolean>>()
+        override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: Outcome): Boolean {
+            val occ = outcome.occurrence
+            written += occ to (occ != null && scheduler.live[id].orEmpty().any { it is Request.Ring && it.token == occ.token })
+            return store.apply(id, expected, outcome)
+        }
+    }
+
+    // Written WAITING with no ring yet, a crash before the ring is set would leave an alarm that never rings.
+    @Test
+    fun ringIsSetBeforeWaitingIsWritten() = runTest {
+        val id = save()
+        val watching = Watching()
+        engine(store = watching).handle(id, Event.Recompute)
+
+        assertEquals(listOf(Occurrence(id, 0, tuesday, Phase.WAITING, tuesday) to true), watching.written)
+    }
+
+    @Test
+    fun notScheduled_isWrittenOnce_neverThroughWaiting() = runTest {
+        val id = save()
+        val watching = Watching()
+        val engine = engine(store = watching)
+        scheduler.fail = true
+        engine.recomputeAll()
+        engine.recomputeAll()
+
+        assertTrue(watching.written.isNotEmpty())
+        assertTrue(watching.written.all { it.first!!.phase == Phase.NOT_SCHEDULED })
+        assertEquals(Phase.NOT_SCHEDULED, occurrence(id)!!.phase)
+    }
+
+    @Test
+    fun failingNotice_leavesTheRingAlone() = runTest {
+        val id = save()
+        val engine = engine()
+        scheduler.failNotices = true
+        engine.recomputeAll()
+        val cancels = scheduler.cancels.size
+
+        engine.recomputeAll()
+
+        assertEquals(listOf(Token(id, 0, tuesday) to tuesday), scheduler.rings)
+        assertEquals(cancels, scheduler.cancels.size)
+        assertEquals(Phase.WAITING, occurrence(id)!!.phase)
+    }
+
+    @Test
+    fun oneOffStopped_isDeleted_andItsRequestsCancelled() = runTest {
+        val id = save(Rule.Once(LocalTime.of(7, 30), LocalDate.of(2026, 12, 8)))
+        val engine = engine()
+        engine.handle(id, Event.Recompute)
+        assertTrue(id in scheduler.scheduledAlarms())
+
+        now = tuesday
+        engine.handle(id, Event.Fired(Token(id, 0, tuesday)))
+        engine.handle(id, Event.Stop(Token(id, 0, tuesday)))
+
+        assertNull(store.alarm(id))
+        assertFalse(id in scheduler.scheduledAlarms())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun receiverWork_isCutOffBeforeTheBroadcastLimit() = runTest {
+        // Returns instead of hanging or throwing, and before the limit.
+        withinBroadcastLimit { awaitCancellation() }
+        assertTrue(currentTime in 1..BROADCAST_WORK_LIMIT.toMillis())
     }
 
     @Test
@@ -307,9 +427,9 @@ class AlarmEngineTest {
 
         engine.handle(id, Event.Recompute)
         seen += ringIntent()
-        assertEquals(tuesday.toEpochMilli(), shadow.scheduledAlarms.single { it.alarmClockInfo != null }.triggerAtTime)
+        assertEquals(tuesday.toEpochMilli(), shadow.scheduledAlarms.single { it.alarmClockInfo != null }.triggerAtMs)
         val notice = shadow.scheduledAlarms.single { it.alarmClockInfo == null }
-        assertTrue(notice.allowWhileIdle)
+        assertTrue(notice.isAllowWhileIdle)
 
         // Weekly advance.
         now = tuesday

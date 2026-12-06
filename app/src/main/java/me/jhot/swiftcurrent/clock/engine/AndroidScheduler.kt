@@ -22,25 +22,28 @@ class AndroidScheduler(context: Context) : Scheduler {
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val prefs = app.createDeviceProtectedStorageContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    override fun ring(token: Token, at: Instant): Boolean {
-        // A snooze rings the same occurrence later, so it needs an identity of its own.
-        val action = if (at == token.scheduledFor) ACTION_RING else ACTION_SNOOZE
-        return set(uri(token, action)) { alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at.toEpochMilli(), null), it) }
+    override fun ring(token: Token, at: Instant) = set(uri(Request.Ring(token, at))) {
+        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at.toEpochMilli(), null), it)
     }
 
-    override fun notice(token: Token, at: Instant) = exact(uri(token, ACTION_NOTICE), at)
+    override fun notice(token: Token, at: Instant) = exact(uri(Request.Notice(token, at)), at)
 
-    override fun check(token: Token, kind: CheckKind, at: Instant) = exact(uri(token, checkAction(kind)), at)
+    override fun check(token: Token, kind: CheckKind, at: Instant) = exact(uri(Request.Check(token, kind, at)), at)
 
-    override fun cancel(alarmId: Long) {
+    override fun cancel(alarmId: Long) = cancelExcept(alarmId, emptySet())
+
+    override fun cancelExcept(alarmId: Long, keep: Set<Request>) {
         val key = alarmId.toString()
-        for (uri in prefs.getStringSet(key, emptySet()).orEmpty()) {
+        val kept = keep.map { uri(it).toString() }.toSet()
+        val stored = prefs.getStringSet(key, emptySet()).orEmpty()
+        for (uri in stored - kept) {
             pendingIntent(app, Uri.parse(uri), create = false)?.let {
                 alarms.cancel(it)
                 it.cancel()
             }
         }
-        prefs.edit().remove(key).commit()
+        val left = stored.intersect(kept)
+        prefs.edit().apply { if (left.isEmpty()) remove(key) else putStringSet(key, left) }.commit()
     }
 
     override fun scheduledAlarms(): Set<Long> = prefs.all.keys.mapNotNull { it.toLongOrNull() }.toSet()
@@ -48,18 +51,20 @@ class AndroidScheduler(context: Context) : Scheduler {
     private fun exact(uri: Uri, at: Instant) =
         set(uri) { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), it) }
 
-    private fun set(uri: Uri, request: (PendingIntent) -> Unit): Boolean {
-        if (!alarms.canScheduleExactAlarms()) return false
-        // Recorded first, so a process that dies right after setting it still leaves it cancellable.
-        val key = uri.authority!!
-        prefs.edit().putStringSet(key, prefs.getStringSet(key, emptySet()).orEmpty() + uri.toString()).commit()
-        return try {
+    /** Any failure is a refusal: a throw would leave the engine believing nothing about this request. */
+    private fun set(uri: Uri, request: (PendingIntent) -> Unit): Boolean = try {
+        if (!alarms.canScheduleExactAlarms()) {
+            false
+        } else {
+            // Recorded first, so a process that dies right after setting it still leaves it cancellable.
+            val key = uri.authority!!
+            prefs.edit().putStringSet(key, prefs.getStringSet(key, emptySet()).orEmpty() + uri.toString()).commit()
             request(pendingIntent(app, uri, create = true)!!)
             true
-        } catch (e: SecurityException) {
-            Log.e(TAG, "exact alarm refused for $uri", e)
-            false
         }
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "exact alarm refused for $uri", e)
+        false
     }
 
     companion object {
@@ -70,6 +75,16 @@ class AndroidScheduler(context: Context) : Scheduler {
         const val ACTION_NOTICE = "notice"
 
         fun checkAction(kind: CheckKind) = "check-${kind.name.lowercase()}"
+
+        /** A snooze rings the same occurrence later, so it needs an identity of its own. */
+        fun uri(request: Request): Uri = uri(
+            request.token,
+            when (request) {
+                is Request.Ring -> if (request.at == request.token.scheduledFor) ACTION_RING else ACTION_SNOOZE
+                is Request.Notice -> ACTION_NOTICE
+                is Request.Check -> checkAction(request.kind)
+            },
+        )
 
         /** `swiftcurrent-alarm://<id>/<revision>/<scheduledFor>/<action>` */
         fun uri(token: Token, action: String): Uri = Uri.Builder()
