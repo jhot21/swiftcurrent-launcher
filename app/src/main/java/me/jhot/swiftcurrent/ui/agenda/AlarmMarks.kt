@@ -2,8 +2,8 @@ package me.jhot.swiftcurrent.ui.agenda
 
 import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.EventAlarm
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.alarms.RemovalReason
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

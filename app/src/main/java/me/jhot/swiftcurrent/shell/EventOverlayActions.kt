@@ -18,7 +18,7 @@ import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.CreateResult
 import me.jhot.swiftcurrent.alarms.EventAlarm
 import me.jhot.swiftcurrent.alarms.EventAlarms
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import java.time.ZoneId
 import java.util.Locale

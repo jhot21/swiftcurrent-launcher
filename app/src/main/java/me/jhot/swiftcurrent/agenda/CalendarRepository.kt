@@ -10,7 +10,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit

@@ -5,12 +5,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.EventLink
 import me.jhot.swiftcurrent.clock.Lifecycle
 import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule

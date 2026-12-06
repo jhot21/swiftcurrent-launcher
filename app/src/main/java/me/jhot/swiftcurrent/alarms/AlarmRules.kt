@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.alarms
 
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -7,12 +8,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-
-/**
- * Which occurrence an alarm belongs to. [instanceMs] is the occurrence's start in the provider's millis; it is null
- * for an event that does not repeat, where [seriesId] is just the event id.
- */
-data class OccurrenceKey(val seriesId: Long, val instanceMs: Long?)
 
 /** How an alarm is placed relative to its event: a lead time before the start, or a fixed instant. */
 sealed interface AlarmRule {

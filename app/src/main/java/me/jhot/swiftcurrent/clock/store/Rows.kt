@@ -4,10 +4,10 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.EventLink
 import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Settings

@@ -15,12 +15,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Effect
 import me.jhot.swiftcurrent.clock.Event
 import me.jhot.swiftcurrent.clock.EventLink
 import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule

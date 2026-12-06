@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.alarms
 
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

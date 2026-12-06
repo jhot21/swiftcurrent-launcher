@@ -1,6 +1,5 @@
 package me.jhot.swiftcurrent.clock
 
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -26,6 +25,12 @@ sealed interface Rule {
 
     data class EventFixed(val at: Instant, val event: EventLink) : Rule
 }
+
+/**
+ * Which occurrence an alarm belongs to. [instanceMs] is the occurrence's start in the provider's millis; it is null
+ * for an event that does not repeat, where [seriesId] is just the event id.
+ */
+data class OccurrenceKey(val seriesId: Long, val instanceMs: Long?)
 
 /** The event occurrence an alarm follows, as it was last seen. */
 data class EventLink(val key: OccurrenceKey, val calendarId: Long, val title: String?, val start: Instant)

@@ -3,8 +3,8 @@ package me.jhot.swiftcurrent.ui.agenda
 import me.jhot.swiftcurrent.alarms.AlarmRule
 import me.jhot.swiftcurrent.alarms.AlarmState
 import me.jhot.swiftcurrent.alarms.EventAlarm
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
 import me.jhot.swiftcurrent.alarms.RemovalReason
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
