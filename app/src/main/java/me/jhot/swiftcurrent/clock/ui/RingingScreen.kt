@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.clock.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,6 +66,10 @@ internal object RingLook {
     val label = AppType.row.copy(fontSize = 36.sp, lineHeight = 44.sp, shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 4f), 8f))
     val button = AppType.row.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium)
 
+    /** The time's size, fixed whatever the font scale: 130 sp at 1x. */
+    val timeSize = 130.dp
+    val timeLine = 140.dp
+
     val buttonHeight = 96.dp
     val buttonGap = 2.dp
     val side = 24.dp
@@ -92,12 +98,17 @@ internal fun RingingScreen(
     onSnooze: () -> Unit,
     onStop: () -> Unit,
     onLeft: () -> Unit,
+    /** The whole screen's opacity, animated here; given only by tests, to read it. */
+    alpha: Animatable<Float, AnimationVector1D> = remember { Animatable(0f) },
 ) {
-    val alpha = remember { Animatable(0f) }
     val left by rememberUpdatedState(onLeft)
     LaunchedEffect(Unit) { alpha.animateTo(1f, tween(RingLook.APPEAR_MS, easing = LinearEasing)) }
     LaunchedEffect(stage) {
-        if (stage == RingStage.RINGING) return@LaunchedEffect
+        if (stage == RingStage.RINGING) {
+            // Back to ringing mid-fade (a newer alarm took over, or a Stop did not end the ring): fully visible again.
+            alpha.animateTo(1f, tween(RingLook.APPEAR_MS, easing = LinearEasing))
+            return@LaunchedEffect
+        }
         if (stage == RingStage.ALARM_OFF) delay(RingLook.HOLD_MS)
         alpha.animateTo(0f, tween(RingLook.LEAVE_MS, easing = LinearEasing))
         left()
@@ -123,7 +134,12 @@ internal fun RingingScreen(
                             liveRegion = LiveRegionMode.Polite
                         },
                     ) {
-                        AppText(time, RingLook.time, Modifier.align(TIME).testTag("ring-time"), color = RingLook.text, maxLines = 1)
+                        // Already huge: it does not grow with the font scale, which would clip it at 2x.
+                        // Through the density, which knows Android's non-linear font scaling.
+                        val timeStyle = with(LocalDensity.current) {
+                            RingLook.time.copy(fontSize = RingLook.timeSize.toSp(), lineHeight = RingLook.timeLine.toSp())
+                        }
+                        AppText(time, timeStyle, Modifier.align(TIME).testTag("ring-time"), color = RingLook.text, maxLines = 1)
                         AppText(
                             label,
                             RingLook.label,

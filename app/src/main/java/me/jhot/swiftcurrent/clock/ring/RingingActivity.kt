@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -148,6 +149,9 @@ class RingingActivity : ComponentActivity() {
         super.onStop()
     }
 
+    @VisibleForTesting
+    internal fun volumeButtonsForTest() = settings.volumeButtons
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (volumeKeyAnswer(settings.volumeButtons, keyCode)) {
         KeyAnswer.SYSTEM -> super.onKeyDown(keyCode, event)
         KeyAnswer.SNOOZE -> true.also { if (event.repeatCount == 0) act(RingingService.ACTION_SNOOZE) }
@@ -187,8 +191,10 @@ class RingingActivity : ComponentActivity() {
     private fun startIfAsked(intent: Intent) {
         val token = AndroidScheduler.token(intent.data) ?: return
         if (intent.data?.lastPathSegment != START || graph.ringer.current.value != null) return
-        if (!RingingService.start(this, token)) {
+        if (!startService(this, token)) {
+            // Nothing will ring through this screen: do not stay as a blank one.
             Log.e(TAG, "service refused even from the ringing screen")
+            finish()
             return
         }
         waitForRing()
@@ -218,6 +224,13 @@ class RingingActivity : ComponentActivity() {
         private const val START_LIMIT_MS = 10_000L
         private const val PENDING_MS = 3_000L
         private const val MINUTE_MS = 60_000L
+
+        /**
+         * Starts the service from this screen. Never opens the screen again on a refusal, which would loop. Replaced by
+         * tests.
+         */
+        @VisibleForTesting
+        internal var startService: (Context, Token) -> Boolean = { context, token -> RingingService.start(context, token, openScreen = false) }
 
         /** With [start], the screen starts the ringing service if nothing rings yet. */
         fun intent(context: Context, token: Token, start: Boolean): Intent =

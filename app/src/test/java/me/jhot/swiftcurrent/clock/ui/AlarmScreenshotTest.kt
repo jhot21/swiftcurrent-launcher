@@ -180,4 +180,13 @@ class AlarmScreenshotTest {
 
     @Test
     fun ring_alarmOff() = ring("ringing_alarm_off", "Ring", RingStage.ALARM_OFF)
+
+    // Review 11a: at twice the font size the time stays whole (it does not scale), the name and pills grow.
+    @Test
+    fun ring_atTwiceTheFontSize() = shoot("ringing_font_2x") {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+            RingingScreen("12:59", "12:59 PM", "Pickup", RingStage.RINGING, buttonsEnabled = true, onSnooze = {}, onStop = {}, onLeft = {})
+        }
+    }
 }

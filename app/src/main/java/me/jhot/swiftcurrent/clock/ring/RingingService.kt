@@ -464,20 +464,20 @@ class RingingService : Service(), Ringer.Host {
          * Starts the service for the ring of [token]. False if the system refused, which is logged and answered with
          * a notification that rings by itself and opens the ringing screen, which can start the service.
          */
-        fun start(context: Context, token: Token): Boolean = try {
+        fun start(context: Context, token: Token, openScreen: Boolean = true): Boolean = try {
             context.startForegroundService(intent(context, ACTION_RING, token))
             true
         } catch (e: IllegalStateException) {
-            refused(context, token, e)
+            refused(context, token, e, openScreen)
         } catch (e: SecurityException) {
-            refused(context, token, e)
+            refused(context, token, e, openScreen)
         }
 
-        private fun refused(context: Context, token: Token, e: Exception): Boolean {
+        private fun refused(context: Context, token: Token, e: Exception, openScreen: Boolean): Boolean {
             Log.e(TAG, "ringing service refused for $token", e)
             RingNotifications(context).backup(token)
             // No notification to carry the backup: its screen, which starts the service from the foreground, opens.
-            openScreenIfNeeded(context, token, start = true, screenShown = false)
+            if (openScreen) openScreenIfNeeded(context, token, start = true, screenShown = false)
             return false
         }
 

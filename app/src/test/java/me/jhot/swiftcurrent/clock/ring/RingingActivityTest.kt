@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -67,6 +69,7 @@ class RingingActivityTest {
 
     @After
     fun close() {
+        RingingActivity.startService = { c, t -> RingingService.start(c, t, openScreen = false) }
         ClockGraph.install(null)
         db.close()
     }
@@ -177,5 +180,80 @@ class RingingActivityTest {
     fun intent_carriesTheToken() {
         assertEquals(gym, AndroidScheduler.token(RingingActivity.intent(context, gym, start = false).data))
         assertTrue(RingingActivity.intent(context, gym, start = false).flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    // Review 11a: a Stop that did not end the ring (it still sounds) brings the ring back after "Alarm off".
+    @Test
+    fun stopThatDidNotEndTheRing_showsTheRingAgain() {
+        graph.ringer.show(Ringing(gym, "Gym"))
+        val scenario = launch()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("ring-stop").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Alarm off").assertExists()
+
+        // Past the 1 s hold and the fade: the ring is still current, so the screen shows it again with its buttons.
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Alarm off").assertDoesNotExist()
+        compose.onNodeWithText("Gym", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ring-stop").assertIsEnabled()
+        assertFalse(finishing(scenario))
+    }
+
+    // Review 11a: a snooze the engine could not write keeps ringing; the buttons come back after a few seconds.
+    @Test
+    fun snoozeThatKeptRinging_enablesTheButtonsAgain() {
+        graph.ringer.show(Ringing(gym, "Gym"))
+        launch()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("ring-snooze").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("ring-snooze").assertIsNotEnabled()
+        compose.onNodeWithTag("ring-stop").assertIsNotEnabled()
+        assertEquals(listOf(RingingService.ACTION_SNOOZE), sentActions())
+
+        compose.mainClock.advanceTimeBy(3_100)
+        compose.onNodeWithTag("ring-snooze").assertIsEnabled()
+        compose.onNodeWithTag("ring-stop").assertIsEnabled()
+    }
+
+    // Review 11a: refused even from the foreground, the screen does not stay blank, and does not reopen itself.
+    @Test
+    fun startRefused_finishes() {
+        var asked = 0
+        RingingActivity.startService = { _, _ -> asked++; false }
+        val scenario = ActivityScenario.launch<RingingActivity>(RingingActivity.intent(context, gym, start = true).setFlags(0))
+        compose.waitUntil(5_000) { finishing(scenario) }
+        assertEquals(1, asked)
+        assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    private fun key(scenario: ActivityScenario<RingingActivity>, repeat: Int): Boolean {
+        var consumed = false
+        val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP, repeat)
+        scenario.onActivity { consumed = it.onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, event) }
+        return consumed
+    }
+
+    // Review 11a: a held volume key acts once (repeats are consumed, not sent again); "Dismiss" sends Stop.
+    @Test
+    fun heldVolumeKey_actsOnce_dismissSendsStop() {
+        runBlocking { graph.store.saveSettings(Settings(volumeButtons = VolumeButtons.STOP)) }
+        graph.ringer.show(Ringing(gym, "Gym"))
+        val scenario = launch()
+        compose.waitUntil(5_000) {
+            var stop = false
+            scenario.onActivity { stop = it.volumeButtonsForTest() == VolumeButtons.STOP }
+            stop
+        }
+
+        // A repeat on its own (the key held since before the screen came up) is consumed and does nothing.
+        assertTrue(key(scenario, repeat = 1))
+        assertTrue(sentActions().isEmpty())
+        assertTrue(key(scenario, repeat = 0))
+        assertTrue(key(scenario, repeat = 1))
+        assertEquals(listOf(RingingService.ACTION_STOP), sentActions())
     }
 }
