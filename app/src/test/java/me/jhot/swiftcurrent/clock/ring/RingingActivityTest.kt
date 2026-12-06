@@ -123,7 +123,10 @@ class RingingActivityTest {
         compose.waitForIdle()
 
         graph.ringer.show(null)
-        compose.waitUntil(5_000) { finishing(scenario) }
+        // Idle is the signal: it runs the collector, recomposes, and advances the test clock through the fade, after
+        // which the screen has left. (A 5 s real-time wait timed out once in the slower gate image.)
+        compose.waitForIdle()
+        assertTrue(finishing(scenario))
         assertTrue(sentActions().isEmpty())
     }
 
