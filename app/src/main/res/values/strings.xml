@@ -444,7 +444,10 @@
     <string name="alarm_dismiss">Dismiss</string>
     <string name="alarm_upcoming">Upcoming alarm</string>
     <string name="alarm_snoozed">Snoozed alarm</string>
-    <string name="alarm_snoozed_until">until %1$s</string>
+    <!-- Ends an upcoming or snoozed alarm, from its notification (Clock's wording). -->
+    <string name="alarm_dismiss_alarm">Dismiss alarm</string>
+    <!-- A notice's day and time, then the alarm's name: "Sun 1:48 AM - Wake". -->
+    <string name="alarm_notice_text">%1$s - %2$s</string>
     <string name="alarm_missed">Missed alarm</string>
     <!-- Toasted when another app (Tasker, an assistant) sets an alarm; the argument is its day and time. -->
     <string name="alarm_api_set">Alarm set for %1$s</string>

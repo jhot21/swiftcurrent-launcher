@@ -85,14 +85,19 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
             .build()
     }
 
-    /** The foreground notification of a ring. The system shows the ringing screen from its full-screen intent. */
-    fun ringing(token: Token, label: String?): Notification {
+    /**
+     * The foreground notification of a ring, as Clock's heads-up: the name, then "Sun 1:48 AM". The system shows the
+     * ringing screen from its full-screen intent, or this as a heads-up while the phone is in use. Only with [alert]
+     * does an update of it pop up (or bring the screen) again: a new ring with no ringing screen up to show it.
+     */
+    fun ringing(token: Token, label: String?, alert: Boolean = false): Notification {
         ensureChannels()
         val screen = screen(token, start = false)
         return Notification.Builder(app, CHANNEL_RINGING)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(title(label))
-            .setContentText(time(token.scheduledFor))
+            .setContentText(dayTime(token.scheduledFor))
+            .setOnlyAlertOnce(!alert)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
@@ -111,9 +116,9 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         Notification.Builder(app, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(app.getString(R.string.alarm_upcoming))
-            .setContentText(line(label, time(token.scheduledFor)))
+            .setContentText(notice(token.scheduledFor, label))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(action(R.string.alarm_dismiss, command(ClockCommands.ACTION_SKIP_UPCOMING, token)))
+            .addAction(action(R.string.alarm_dismiss_alarm, command(ClockCommands.ACTION_SKIP_UPCOMING, token)))
             .build(),
     )
 
@@ -124,10 +129,11 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         Notification.Builder(app, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(app.getString(R.string.alarm_snoozed))
-            .setContentText(line(label, app.getString(R.string.alarm_snoozed_until, time(until))))
+            .setContentText(notice(until, label))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .addAction(action(R.string.alarm_stop, command(ClockCommands.ACTION_STOP, token)))
+            // Clock's label for ending a snooze; it is the Stop command.
+            .addAction(action(R.string.alarm_dismiss_alarm, command(ClockCommands.ACTION_STOP, token)))
             .build(),
     )
 
@@ -138,7 +144,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         Notification.Builder(app, CHANNEL_MISSED)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(app.getString(R.string.alarm_missed))
-            .setContentText(line(label, time(at)))
+            .setContentText(notice(at, label))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .build(),
@@ -240,6 +246,16 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     private fun title(label: String?) = label?.takeIf { it.isNotBlank() } ?: app.getString(R.string.alarm_default_label)
 
     private fun line(label: String?, text: String) = app.getString(R.string.alarm_notice_line, title(label), text)
+
+    /** "Sun 1:48 AM - Wake", or only the day and time for an unnamed alarm, as Clock writes its notices. */
+    private fun notice(at: Instant, label: String?): String =
+        label?.takeIf { it.isNotBlank() }?.let { app.getString(R.string.alarm_notice_text, dayTime(at), it) } ?: dayTime(at)
+
+    private fun dayTime(at: Instant): String {
+        val skeleton = if (DateFormat.is24HourFormat(app)) "EEEHm" else "EEEhma"
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+        return DateTimeFormatter.ofPattern(pattern).withZone(zone()).format(at)
+    }
 
     private fun time(at: Instant): String {
         val skeleton = if (DateFormat.is24HourFormat(app)) "Hm" else "hm"

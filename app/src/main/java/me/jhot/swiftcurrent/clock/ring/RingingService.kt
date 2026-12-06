@@ -223,6 +223,8 @@ class RingingService : Service(), Ringer.Host {
         val continuing = synchronized(lock) { playing?.token?.ring == token.ring }
         val sounds = if (continuing) emptyList() else sounds(alarm)
         var present: Playing? = null
+        // A new ring alerts (pops up, or brings the screen) unless the ringing screen is up to show it.
+        var alert = false
         var replacedBackup = false
         val replaced: Playing?
         synchronized(lock) {
@@ -260,6 +262,7 @@ class RingingService : Service(), Ringer.Host {
                 playing = next
                 shown = next
                 present = next
+                alert = !graph.ringer.screenShown
                 wakeLock.acquire(WAKE_LIMIT.toMillis())
                 // A rare race made this a new ring after all: choose its sounds now.
                 val chosen = if (continuing) sounds(alarm) else sounds
@@ -282,7 +285,7 @@ class RingingService : Service(), Ringer.Host {
         }
         // A soundless ring was sounding through its backup notification, which must end with it.
         if (replacedBackup) replaced?.let { graph.notifications.clearBackup(it.token.alarmId) }
-        present?.let { present(it) }
+        present?.let { present(it, alert) }
         replaced?.let { retire(it) }
         return true
     }
@@ -324,10 +327,10 @@ class RingingService : Service(), Ringer.Host {
     }
 
     /** Notification and screen for what rings now. Outside the lock. */
-    private fun present(now: Playing) {
+    private fun present(now: Playing, alert: Boolean) {
         if (shown !== now) return
         try {
-            startForeground(RingNotifications.RINGING_ID, notification { graph.notifications.ringing(now.token, now.label) }, TYPE)
+            startForeground(RingNotifications.RINGING_ID, notification { graph.notifications.ringing(now.token, now.label, alert) }, TYPE)
             getSystemService(NotificationManager::class.java).cancel(RingNotifications.PREPARING_ID)
             // Started from the backup notification's screen: its own insistent sound must not play over this one.
             if (now.token.ring !in soundless) graph.notifications.clearBackup(now.token.alarmId)

@@ -54,6 +54,10 @@ class Ringer(
      */
     val ended = ConcurrentHashMap<Pair<Long, Instant>, Ending>()
 
+    /** True while the ringing screen is started (visible), set by it; read by the service to choose how a ring shows. */
+    @Volatile
+    var screenShown = false
+
     private val ringing = MutableStateFlow<Ringing?>(null)
     val current: StateFlow<Ringing?> = ringing.asStateFlow()
 

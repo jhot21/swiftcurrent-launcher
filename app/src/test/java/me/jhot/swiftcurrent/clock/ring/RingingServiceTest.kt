@@ -27,6 +27,7 @@ import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.clock.engine.ClockGraph
 import me.jhot.swiftcurrent.clock.engine.FakeScheduler
 import me.jhot.swiftcurrent.clock.engine.FireReceiver
@@ -368,7 +369,7 @@ class RingingServiceTest {
         assertFalse(klaxon.playing)
         assertEquals(Phase.SNOOZED, occurrence(id)!!.phase)
         val snoozed = status(id)!!
-        assertEquals(listOf("Stop"), snoozed.actionTitles())
+        assertEquals(listOf("Dismiss alarm"), snoozed.actionTitles())
         assertTrue(snoozed.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(stoppedBySelf(controller))
     }
@@ -762,14 +763,23 @@ class RingingServiceTest {
         val id = save(label = "Gym")
         val token = Token(id, 0, tuesday)
 
+        // Clock 9.3's notices (docs/scratch/clock/ref 16, 19): title, "Sun 1:48 AM - Wake", "Dismiss alarm".
         graph.ringer.deliver(Effect.Upcoming(token))
-        assertEquals(listOf("Dismiss"), status(id)!!.actionTitles())
+        val upcoming = status(id)!!
+        assertEquals(listOf("Dismiss alarm"), upcoming.actionTitles())
+        assertEquals("Upcoming alarm", upcoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Tue 7:30 AM - Gym", upcoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         graph.ringer.deliver(Effect.Snoozed(token, tuesday.plus(Duration.ofMinutes(10))))
         val snoozed = status(id)!!
-        assertEquals(listOf("Stop"), snoozed.actionTitles())
-        assertTrue(snoozed.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("7:40"))
+        assertEquals(listOf("Dismiss alarm"), snoozed.actionTitles())
+        assertEquals("Snoozed alarm", snoozed.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Tue 7:40 AM - Gym", snoozed.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        // Dismissing a snooze is the Stop command, as before.
+        assertEquals(ClockCommands.ACTION_STOP, shadowOf(snoozed.actions.single().actionIntent).savedIntent.action)
         graph.ringer.deliver(Effect.Missed(id, "Gym", tuesday))
-        assertNotNull(missed(id))
+        assertEquals("Tue 7:30 AM - Gym", missed(id)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        graph.ringer.deliver(Effect.Missed(id, "", tuesday))
+        assertEquals("Tue 7:30 AM", missed(id)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
 
         graph.ringer.deliver(Effect.ClearNotices(id))
         assertNull(status(id))
@@ -779,5 +789,49 @@ class RingingServiceTest {
             NotificationManager.IMPORTANCE_HIGH,
             notifications.getNotificationChannel(RingNotifications.CHANNEL_RINGING).importance,
         )
+    }
+
+    private fun ringNotice(controller: ServiceController<RingingService>) = shadowOf(controller.get()).lastForegroundNotification
+
+    // Clock's heads-up (ref 18): the name (or "Alarm") as title, "Tue 7:30 AM" as text, Snooze then Stop.
+    @Test
+    fun ringNotification_looksLikeClocks() = runTest(dispatcher) {
+        val id = save(label = "")
+        jumpTo(tuesday)
+        val controller = startService(ringIntent(Token(id, 0, tuesday)))
+
+        val ring = ringNotice(controller)
+        assertEquals("Alarm", ring.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Tue 7:30 AM", ring.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf("Snooze", "Stop"), ring.actionTitles())
+        assertNotNull(ring.fullScreenIntent)
+    }
+
+    // Engine check: a takeover with the ringing screen up showed the heads-up over it too. The screen shows the newer
+    // ring by itself, so the notification's update must not alert again; with no screen up it must, to bring one.
+    @Test
+    fun takeover_alertsAgainOnlyWhenTheScreenIsNotShown() = runTest(dispatcher) {
+        val first = save(label = "First")
+        val second = save(label = "Second")
+        val third = save(weekdays.copy(time = LocalTime.of(7, 31)), label = "Third")
+        jumpTo(tuesday)
+        val controller = startService(ringIntent(Token(first, 0, tuesday)))
+        val onlyOnce = { ringNotice(controller).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 }
+
+        graph.ringer.screenShown = true
+        command(controller, ringIntent(Token(second, 0, tuesday)), 2)
+        assertEquals("Second", ringNotice(controller).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertTrue(onlyOnce())
+
+        // The same ring again (a repeated fire, an edit) never alerts again.
+        graph.ringer.screenShown = false
+        command(controller, ringIntent(Token(second, 0, tuesday)), 3)
+        assertTrue(onlyOnce())
+
+        val later = tuesday.plus(Duration.ofMinutes(1))
+        jumpTo(later)
+        command(controller, ringIntent(Token(third, 0, later)), 4)
+        assertEquals("Third", ringNotice(controller).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertFalse(onlyOnce())
     }
 }
