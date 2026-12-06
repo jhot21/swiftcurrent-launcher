@@ -63,6 +63,41 @@ or reinstall it after installing Meld.
 A condition on a device that is no longer paired, or on a Meld mode that no
 longer exists, never matches; the editor outlines it in red.
 
+## Alarms
+
+Swiftcurrent has its own alarm clock. Tap the time on Home to open the list. An
+alarm can ring once, on a date, on chosen weekdays, or a set time before a
+calendar event (from the agenda sheet, hold an event and choose Create alarm; it
+follows the event if it moves and goes away if it is deleted). The list, editor
+and ring screen follow Google Clock's layout, with Snooze and Stop. Long-press the
+time to open Google Clock instead. Silence-after, snooze length, volume, gradual
+volume and the first day of the week are under the list's menu, Settings.
+
+Other apps can use it too. Tasker and similar apps can send `SET_ALARM`,
+`DISMISS_ALARM` and `SNOOZE_ALARM`, which Android only lets through for apps
+holding Clock's `com.android.alarm.permission.SET_ALARM`; `SHOW_ALARMS` opens the
+list. If Google Clock is installed, Android shows a chooser for an implicit
+`SET_ALARM`; in Tasker use **Send Intent** with package `me.jhot.swiftcurrent` to
+skip it.
+
+Permissions, all for alarms:
+
+- `USE_EXACT_ALARM`: ring at the exact minute.
+- `USE_FULL_SCREEN_INTENT`: show the ring screen over the lock screen.
+- `POST_NOTIFICATIONS`: the ringing, snoozed and missed notices. Swiftcurrent asks
+  at runtime, and a banner on the alarm list tells you when alarms are not
+  healthy (notifications off, for example). The ring screen still opens without it
+  while Swiftcurrent is the home app.
+- `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`: keep the ring playing.
+- `RECEIVE_BOOT_COMPLETED`: set alarms again after a restart, update or clock change.
+- `WAKE_LOCK` and `VIBRATE`: wake the device and vibrate.
+
+Limits: force-stopping the app cancels its alarms until it next starts. Do Not
+Disturb on "Total silence" mutes alarms; "Alarms only" does not. Before the first
+unlock after a restart an alarm still rings, with the bundled tone, but requests
+from other apps are not handled. There is no power-off alarm. There are no
+timers, stopwatch, world clock or Bedtime; use Clock for those.
+
 ## Privacy
 
 No ads and no tracking. The only thing the app itself sends over the network is for
@@ -93,8 +128,10 @@ Swiftcurrent started as a fork of
 has since been rebuilt. Its design owes a lot to
 [Niagara Launcher](https://niagaralauncher.app), which set the bar for a list-based
 home screen. Parts of search were inspired by
-[Sesame Shortcuts](https://play.google.com/store/apps/details?id=ninja.sesame.app.edge). None of these projects is affiliated with
-this one.
+[Sesame Shortcuts](https://play.google.com/store/apps/details?id=ninja.sesame.app.edge). The alarm ring's volume ramp and
+call handling are derived in part from [BlackyHawky/Clock](https://github.com/BlackyHawky/Clock) (GPL-3.0) and the Android
+Open Source Project's DeskClock it builds on (Apache-2.0); the notice is in `Klaxon.kt`. None of these projects is
+affiliated with this one.
 
 ## License
 
