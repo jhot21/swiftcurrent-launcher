@@ -30,8 +30,9 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
     private val manager = app.getSystemService(NotificationManager::class.java)
 
     init {
-        // Replaced by the upcoming and snoozed channels: a channel's importance cannot be raised once made. Once per
-        // process (each process builds this once), not before every post.
+        // Replaced by the upcoming and snoozed channels: a channel's importance cannot be raised once made. When built,
+        // not before every post: the clock graph builds one per process; the few other builds (the still-in-Clock
+        // notice, a refused ring start) repeat a delete that does nothing once the channel is gone.
         try {
             manager.deleteNotificationChannel(OLD_CHANNEL_STATUS)
         } catch (e: RuntimeException) {

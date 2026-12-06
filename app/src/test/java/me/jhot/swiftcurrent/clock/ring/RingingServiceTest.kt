@@ -893,9 +893,25 @@ class RingingServiceTest {
         assertEquals(RingingActivity.intent(context, token, start = true).data, opened.data)
     }
 
-    // The old low-importance status channel goes when the notifications are built, before any post.
+    // Review 11a: the ringing screen starts the service itself (openScreen = false). A refusal there still leaves the
+    // backup ringing, and must not open another screen, which would start the service again in a loop.
     @Test
-    fun oldStatusChannel_isDeletedOnce_atStart() {
+    fun refusedStartFromTheScreen_postsTheBackup_opensNothing() {
+        shadowOf(notifications).setNotificationsEnabled(false)
+        val refusing = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent) = throw ForegroundServiceStartNotAllowedException("not now")
+        }
+        val token = Token(3, 0, tuesday)
+
+        assertFalse(RingingService.start(refusing, token, openScreen = false))
+
+        assertNull(shadowOf(context).nextStartedActivity)
+        assertNotNull(backup(3))
+    }
+
+    // The old low-importance status channel goes when the notifications are built, not before every post.
+    @Test
+    fun oldStatusChannel_isDeletedWhenTheNotificationsAreBuilt() {
         notifications.createNotificationChannel(android.app.NotificationChannel("alarm_status", "old", NotificationManager.IMPORTANCE_LOW))
 
         RingNotifications(context)
