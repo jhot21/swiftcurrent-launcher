@@ -346,7 +346,8 @@ class UserShortcutsTest {
         assertEquals(null, stored().iconBytes)
     }
 
-    // The launcher holds SET_ALARM, so a stored shortcut must not be a way to set, dismiss or snooze alarms in its name.
+    // Swiftcurrent's own alarm intents let its own uid through without SET_ALARM, so a stored shortcut must not be a way
+    // to set, dismiss or snooze alarms in its name.
     @Test
     fun alarm_changing_intents_are_never_a_shortcut_target() {
         for (action in listOf(

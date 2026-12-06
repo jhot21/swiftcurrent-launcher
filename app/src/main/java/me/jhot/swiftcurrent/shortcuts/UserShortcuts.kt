@@ -188,8 +188,9 @@ class UserShortcuts(
         )
 
         /**
-         * True when [intent] names no component or package other than [appPackage], and does not change alarms: the
-         * launcher holds SET_ALARM, so a stored intent must not use it on another app's behalf.
+         * True when [intent] names no component or package other than [appPackage], and does not change alarms: sent by
+         * the launcher, it would reach Swiftcurrent's own alarm intents, which its own uid passes without SET_ALARM,
+         * so a stored intent must not be a way around that permission.
          */
         internal fun targetsOnly(intent: Intent, appPackage: String): Boolean {
             if (intent.action in ALARM_ACTIONS) return false

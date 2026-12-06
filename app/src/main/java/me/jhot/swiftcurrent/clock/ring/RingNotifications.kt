@@ -6,15 +6,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.provider.AlarmClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Log
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
+import me.jhot.swiftcurrent.shell.ClockApp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -160,7 +159,7 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
 
     /**
      * An alarm an older version left in the clock app and meant to dismiss, which nothing here dismisses any more. Its
-     * button opens the clock app's alarms, so the owner can delete it there. Posted by the launcher process.
+     * button opens the clock app, so the owner can delete it there. Posted by the launcher process.
      */
     fun stillInClock(legacyId: Long, label: String): Boolean {
         if (!manager.areNotificationsEnabled()) return false
@@ -186,17 +185,12 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
         )
     }
 
-    /** The clock app's alarm list, never this app's own. */
-    private fun clockApp(): Intent? {
-        val show = Intent(AlarmClock.ACTION_SHOW_ALARMS)
-        val target = try {
-            app.packageManager.queryIntentActivities(show, PackageManager.ResolveInfoFlags.of(0))
-                .firstOrNull { it.activityInfo.packageName != app.packageName }?.activityInfo
-        } catch (e: RuntimeException) {
-            Log.e(TAG, "cannot look for the clock app", e)
-            null
-        } ?: return null
-        return show.setClassName(target.packageName, target.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** The clock app itself, never this app: its alarm list needs a permission Swiftcurrent does not hold. */
+    private fun clockApp(): Intent? = try {
+        ClockApp.intent(app.packageManager, app.packageName)
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "cannot look for the clock app", e)
+        null
     }
 
     /**

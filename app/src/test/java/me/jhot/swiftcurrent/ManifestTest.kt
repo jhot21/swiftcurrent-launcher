@@ -276,9 +276,10 @@ class ManifestTest {
         }
     }
 
-    // Home still opens Clock's alarm list, which Clock guards with it.
+    // Nothing opens Clock's guarded alarm list any more (Home and the import notice open Clock's launcher entry), so
+    // the launcher no longer asks for the permission that guards it.
     @Test
-    fun the_launcher_still_holds_set_alarm_for_clock() {
-        assertTrue(setAlarmPermission in permissions)
+    fun the_launcher_holds_no_set_alarm_permission() {
+        assertTrue(setAlarmPermission !in permissions)
     }
 }

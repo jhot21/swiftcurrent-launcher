@@ -14,9 +14,6 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- CALL_PHONE implies a telephony radio to the store; the launcher runs without one. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <!-- Normal permission: the clock app guards its alarm list with it, which the time on Home opens until
-         Swiftcurrent has its own list. -->
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Granted at install: alarms ring at their exact time, also in Doze. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Alarms are set again after a reboot, before the first unlock. -->
