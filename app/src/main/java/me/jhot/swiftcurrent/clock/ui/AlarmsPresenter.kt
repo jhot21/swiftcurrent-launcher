@@ -2,18 +2,24 @@ package me.jhot.swiftcurrent.clock.ui
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Occurrence
+import me.jhot.swiftcurrent.clock.Outcome
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Schedule
+import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.api.MAX_ALARMS
+import me.jhot.swiftcurrent.clock.engine.NOTICE_BEFORE
 import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.clock.events.eventRingsAt
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -34,6 +40,9 @@ sealed interface Day {
 
     /** A one-off or dated alarm switched off. */
     data object NotScheduled : Day
+
+    /** A weekly alarm whose pause skips its next days: the date it rings again, named by its day if within a week. */
+    data class Resume(val date: LocalDate, val withinAWeek: Boolean = true) : Day
 }
 
 /** One card of the list. [time] is the time of day it rings; [on] is its switch. */
@@ -46,7 +55,12 @@ data class AlarmCard(
     val nextRing: Instant?,
     val snoozedUntil: Instant? = null,
     val ringing: Boolean = false,
+    /** The ring due within the upcoming notice's lead, which Dismiss skips; null otherwise. */
+    val upcoming: Token? = null,
 )
+
+/** What [AlarmsPresenter.delete] removed, so Undo can add it back. */
+data class Deleted(val alarm: Alarm, val occurrence: Occurrence?)
 
 /**
  * What the editor holds until Save. [date] is a scheduled date (Clock's "Schedule alarm"), null for the next time the
@@ -103,13 +117,26 @@ class AlarmsPresenter(
     private val reconcile: () -> Unit,
     private val now: () -> Instant,
     private val zone: () -> ZoneId,
+    /** The upcoming notice's Dismiss: asks the alarm process to skip that ring. */
+    private val skipUpcoming: (Token) -> Unit = {},
 ) {
     private val lock = Mutex()
 
-    /** Soonest first; switched-off alarms last, by time of day. */
-    val cards: Flow<List<AlarmCard>> = combine(store.alarms, store.occurrences) { alarms, occurrences ->
+    /** By time of day, as Clock lists them. */
+    val cards: Flow<List<AlarmCard>> = cards(flowOf(Unit))
+
+    /** [cards], worked out again on each of [ticks] too, so labels such as "Tomorrow" follow the clock. */
+    fun cards(ticks: Flow<*>): Flow<List<AlarmCard>> = combine(store.alarms, store.occurrences, ticks) { alarms, occurrences, _ ->
         val byId = occurrences.associateBy { it.alarmId }
         cards(alarms.map { it to byId[it.id] }, now(), zone())
+    }
+
+    /** The first day of the week the editor and cards use, from the alarm settings. */
+    val weekStart: Flow<DayOfWeek> = store.settings.map { it.weekStart }
+
+    /** Skips the upcoming ring of [card], as the upcoming notice's Dismiss does. */
+    fun dismiss(card: AlarmCard) {
+        card.upcoming?.let(skipUpcoming)
     }
 
     /** The soonest ring of any alarm, for "next alarm" lines; never a silence deadline. */
@@ -190,9 +217,42 @@ class AlarmsPresenter(
         }
     }
 
-    suspend fun delete(id: Long) = lock.withLock {
+    /** Deletes the alarm; what was deleted, for [restore], or null if it was already gone. */
+    suspend fun delete(id: Long): Deleted? = lock.withLock {
+        val (alarm, occ) = store.readAll().firstOrNull { it.first.id == id } ?: return@withLock null
         store.delete(id)
         reconcile()
+        Deleted(alarm, occ)
+    }
+
+    /**
+     * Undo of [delete]: adds the alarm back under a new id. A ring under way or snoozed when it was deleted is over, and
+     * an upcoming ring dismissed before stays dismissed, so it is added back with its next ring after those, written
+     * with its occurrence. Added back plainly, the engine would ring a one-off due within the silence time again. One
+     * that has nothing left to ring is added back switched off, as Clock leaves a one-off that has rung. False if at
+     * the cap.
+     */
+    suspend fun restore(deleted: Deleted): Boolean = lock.withLock {
+        if (store.readAll().size >= MAX_ALARMS) return@withLock false
+        val (alarm, occ) = deleted
+        val live = alarm.enabled && !alarm.dropped
+        // Off at first, so the alarm process has nothing to ring before the occurrence below is written with it.
+        val id = store.save(alarm.copy(id = 0, revision = 0, enabled = if (live) false else alarm.enabled))
+        if (live) {
+            val now = now()
+            val zone = zone()
+            val over = occ?.scheduledFor?.takeIf { occ.phase == Phase.RINGING || occ.phase == Phase.SNOOZED }
+            val lastDone = listOfNotNull(occ?.lastDone, over).maxOrNull()
+            val next = Schedule.nextRing(alarm.rule, maxOf(now, lastDone ?: now), zone)
+            if (next != null) {
+                val on = alarm.copy(id = id, revision = 0, enabled = true)
+                val waiting = Occurrence(id, 0, next, Phase.WAITING, ringsAt = next, lastDone = lastDone)
+                // Refused only if the alarm process wrote the new row first: then it stays off rather than guess.
+                store.apply(id, 0 to null, Outcome(on, waiting, emptyList()))
+            }
+        }
+        reconcile()
+        true
     }
 
     /** The draft rung once on [date] instead of by days; null if [date] is already past. */
@@ -201,9 +261,15 @@ class AlarmsPresenter(
         return draft.copy(date = date, days = emptySet(), pause = null)
     }
 
-    /** The draft's weekly rings skipped from [start] to [end], both included; null unless weekly, in order and not past. */
+    /**
+     * The draft's weekly rings skipped from [start] to [end], both included; null unless weekly, in order and not past.
+     * The start of a pause already under way may be past.
+     */
     fun pause(draft: AlarmDraft, start: LocalDate, end: LocalDate): AlarmDraft? {
-        if (draft.days.isEmpty() || end < start || start < today()) return null
+        val today = today()
+        // A pause under way started in the past: its unchanged start is not checked again, so its end can be moved.
+        val startOk = start >= today || start == draft.pause?.start
+        if (draft.days.isEmpty() || end < start || !startOk || end < today) return null
         return draft.copy(pause = start..end)
     }
 
@@ -234,26 +300,18 @@ class AlarmsPresenter(
     companion object {
         private const val TRIES = 5
 
-        fun cards(rows: List<Pair<Alarm, Occurrence?>>, now: Instant, zone: ZoneId): List<AlarmCard> {
-            val cards = rows.map { (alarm, occ) -> card(alarm, occ, now, zone) }
-            val (on, off) = cards.partition { it.on }
-            return on.sortedWith(compareBy({ sortKey(it) }, { it.alarm.id })) +
-                off.sortedWith(compareBy({ it.time }, { it.alarm.id }))
-        }
-
-        // A ring under way first, then by when each rings.
-        private fun sortKey(card: AlarmCard): Instant = when {
-            card.ringing -> Instant.MIN
-            else -> card.snoozedUntil ?: card.nextRing ?: Instant.MAX
-        }
+        // Clock lists by time of day, whether on or off (ref 14a, 21a).
+        fun cards(rows: List<Pair<Alarm, Occurrence?>>, now: Instant, zone: ZoneId): List<AlarmCard> =
+            rows.map { (alarm, occ) -> card(alarm, occ, now, zone) }.sortedWith(compareBy({ it.time }, { it.alarm.id }))
 
         private fun card(alarm: Alarm, occ: Occurrence?, now: Instant, zone: ZoneId): AlarmCard {
             val on = alarm.enabled && !alarm.dropped
             val today = now.atZone(zone).toLocalDate()
             val title = alarm.rule.let { (it as? Rule.EventOffset)?.event ?: (it as? Rule.EventFixed)?.event }?.title
                 ?.takeIf { it.isNotBlank() } ?: alarm.label
+            val next = if (on) nextRing(alarm, occ, now, zone) else null
             val day = when (val r = alarm.rule) {
-                is Rule.Weekly -> Day.Weekly(r.days)
+                is Rule.Weekly -> resumes(r, next, now, zone)?.let { Day.Resume(it, it < today.plusDays(7)) } ?: Day.Weekly(r.days)
                 is Rule.Once -> when {
                     !on -> Day.NotScheduled
                     r.date == today -> Day.Today
@@ -273,10 +331,20 @@ class AlarmsPresenter(
                 time = time,
                 on = on,
                 day = day,
-                nextRing = if (on) nextRing(alarm, occ, now, zone) else null,
+                nextRing = next,
                 snoozedUntil = occ?.takeIf { on && it.phase == Phase.SNOOZED }?.ringsAt,
                 ringing = on && occ?.phase == Phase.RINGING,
+                upcoming = occ?.takeIf {
+                    on && it.phase == Phase.WAITING && it.ringsAt > now && Duration.between(now, it.ringsAt) <= NOTICE_BEFORE
+                }?.token,
             )
+        }
+
+        // The date a pause holds the alarm until, if the pause skips what would otherwise be its next ring.
+        private fun resumes(rule: Rule.Weekly, next: Instant?, now: Instant, zone: ZoneId): LocalDate? {
+            if (rule.pause == null || next == null) return null
+            val unpaused = Schedule.nextRing(rule.copy(pause = null), now, zone) ?: return null
+            return next.atZone(zone).toLocalDate().takeIf { unpaused < next }
         }
 
         /**

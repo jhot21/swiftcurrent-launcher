@@ -3,7 +3,10 @@ package me.jhot.swiftcurrent.clock.ui
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.Effect
@@ -15,6 +18,7 @@ import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Settings
+import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.api.MAX_ALARMS
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
@@ -73,8 +77,9 @@ class AlarmsPresenterTest {
 
     // ---- the list ----
 
+    // As Clock (ref 14a, 21a): by time of day, whether on or off, snoozing or not.
     @Test
-    fun cards_areSortedByNextRing_disabledLast() = runTest {
+    fun cards_areSortedByTimeOfDay_likeClock() = runTest {
         val off = store.save(weekly(6, "off", enabled = false))
         val later = store.save(once(9, today.plusDays(3), "later"))
         val sooner = store.save(once(23, today, "sooner"))
@@ -82,8 +87,71 @@ class AlarmsPresenterTest {
 
         val ids = presenter.cards.first().map { it.alarm.id }
 
-        // Tonight 23:00, Wednesday 7:00, Thursday 9:00, then the switched-off one.
-        assertEquals(listOf(sooner, weekly, later, off), ids)
+        assertEquals(listOf(off, weekly, later, sooner), ids)
+    }
+
+    // The list stays open past midnight: "Tomorrow" must become "Today" when the list is told the time moved on.
+    @Test
+    fun cards_workedOutAgainOnEachTick_soTomorrowBecomesToday() = runTest {
+        var clock = now
+        val presenter = AlarmsPresenter(store, { }, { clock }, { zone })
+        store.save(once(7, today.plusDays(1)))
+        val ticks = MutableStateFlow(0)
+        val seen = mutableListOf<Day>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            presenter.cards(ticks).collect { seen += it.single().day }
+        }
+        waitFor { seen.isNotEmpty() }
+        clock = at(8, 0, 1)
+        ticks.value = 1
+        waitFor { seen.size == 2 }
+        job.cancel()
+
+        assertEquals(listOf(Day.Tomorrow, Day.Today), seen)
+    }
+
+    // A weekly alarm whose pause covers its next days says when it rings again (ref 11a "Resume on Friday").
+    @Test
+    fun pausedWeeklyCard_saysWhenItResumes() = runTest {
+        store.save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY, WEDNESDAY, FRIDAY), today..today.plusDays(2)), "", true))
+        // Today (Monday) 7:00 is past anyway, Wednesday is paused, so Friday.
+        assertEquals(Day.Resume(today.plusDays(4)), presenter.cards.first().single().day)
+    }
+
+    @Test
+    fun weeklyCard_withAPauseThatSkipsNothingYet_saysItsDays() = runTest {
+        store.save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY), today.plusDays(10)..today.plusDays(12)), "", true))
+        assertEquals(Day.Weekly(setOf(MONDAY)), presenter.cards.first().single().day)
+    }
+
+    // Within the upcoming notice's two hours a card offers Dismiss, which skips that ring as the notice's button does.
+    @Test
+    fun upcomingCard_offersDismiss_whichSkipsThatRing() = runTest {
+        val skipped = mutableListOf<Token>()
+        val presenter = AlarmsPresenter(store, { }, { now }, { zone }, skipUpcoming = { skipped += it })
+        val soon = seed(weekly(11), Phase.WAITING, at(7, 11))
+        val later = seed(weekly(13), Phase.WAITING, at(7, 13))
+        val cards = presenter.cards.first().associateBy { it.alarm.id }
+
+        assertEquals(Token(soon, 0, at(7, 11)), cards.getValue(soon).upcoming)
+        assertNull(cards.getValue(later).upcoming)
+        presenter.dismiss(cards.getValue(soon))
+        assertEquals(listOf(Token(soon, 0, at(7, 11))), skipped)
+    }
+
+    @Test
+    fun weekStart_comesFromTheSettings() = runTest {
+        assertEquals(java.time.DayOfWeek.SUNDAY, presenter.weekStart.first())
+        store.saveSettings(Settings(weekStart = MONDAY))
+        assertEquals(MONDAY, presenter.weekStart.first())
+    }
+
+    private suspend fun waitFor(condition: () -> Boolean) {
+        repeat(500) {
+            if (condition()) return
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(10) }
+        }
+        error("timed out")
     }
 
     @Test
@@ -401,6 +469,144 @@ class AlarmsPresenterTest {
         val draft = AlarmDraft(time = LocalTime.of(7, 0), days = setOf(MONDAY))
         assertNull(presenter.pause(draft, today.minusDays(1), today.plusDays(1)))
         assertEquals(today..today, presenter.pause(draft, today, today)?.pause)
+    }
+
+    // A pause already under way started in the past: moving only its end must not be refused for that start.
+    @Test
+    fun pause_inProgress_canHaveOnlyItsEndMoved() {
+        val draft = AlarmDraft(time = LocalTime.of(7, 0), days = setOf(MONDAY), pause = today.minusDays(2)..today.plusDays(1))
+        assertEquals(today.minusDays(2)..today.plusDays(5), presenter.pause(draft, today.minusDays(2), today.plusDays(5))?.pause)
+        // Another start in the past is still refused, and so is an end already past.
+        assertNull(presenter.pause(draft, today.minusDays(3), today.plusDays(5)))
+        assertNull(presenter.pause(draft, today.minusDays(2), today.minusDays(1)))
+    }
+
+    // ---- delete and Undo ----
+
+    @Test
+    fun undo_ofADeletedAlarm_addsItBackAsItWas() = runTest {
+        val id = store.save(weekly(7, "Gym").copy(vibrate = false, ringtone = "content://x"))
+        val deleted = presenter.delete(id)!!
+        assertEquals(0, store.readAll().size)
+
+        assertTrue(presenter.restore(deleted))
+        val back = only().first
+        assertEquals(Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY, WEDNESDAY, FRIDAY)), back.rule)
+        assertEquals("Gym", back.label)
+        assertTrue(back.enabled)
+        assertFalse(back.vibrate)
+        assertEquals("content://x", back.ringtone)
+        assertEquals(2, reconciles)
+    }
+
+    private suspend fun engineNow(at: Instant = now.plusSeconds(30)) =
+        only().let { (alarm, occ) -> Lifecycle.step(alarm, occ, Event.Recompute, at, zone, Settings()) }
+
+    // A one-off is due within the silence time: added back plainly, the engine would ring it again.
+    @Test
+    fun undo_ofAOneOffDeletedWhileRinging_neverRingsItAgain() = runTest {
+        val id = seed(Alarm(0, Rule.Once(LocalTime.of(10, 0), today), "", true), Phase.RINGING, now, now.plusSeconds(300))
+        presenter.restore(presenter.delete(id)!!)
+
+        val out = engineNow()
+        assertTrue(out.effects.none { it is Effect.StartRinging || it is Effect.Missed })
+        // It stays, switched off, as Clock leaves a one-off that has rung.
+        assertFalse(out.alarm!!.enabled)
+        assertNull(out.occurrence)
+    }
+
+    @Test
+    fun undo_ofAWeeklyDeletedWhileRinging_waitsForItsNextDay() = runTest {
+        val id = seed(weekly(10), Phase.RINGING, now, now.plusSeconds(300))
+        presenter.restore(presenter.delete(id)!!)
+
+        val out = engineNow()
+        assertTrue(out.effects.none { it is Effect.StartRinging || it is Effect.Missed })
+        assertEquals(at(9, 10), out.occurrence?.ringsAt)
+    }
+
+    @Test
+    fun undo_ofASnoozedWeekly_doesNotRingTheSnoozeAgain() = runTest {
+        val id = store.importAlarm(legacy++, weekly(10), Occurrence(0, 0, now, Phase.SNOOZED, now.plusSeconds(60)))
+        presenter.restore(presenter.delete(id)!!)
+
+        val out = engineNow(now.plusSeconds(120))
+        assertTrue(out.effects.none { it is Effect.StartRinging || it is Effect.Missed })
+        assertEquals(at(9, 10), out.occurrence?.ringsAt)
+    }
+
+    // Its upcoming ring was dismissed (Mon 11:00 done, Wed 11:00 next): Undo must not bring Monday's ring back.
+    @Test
+    fun undo_keepsADismissedUpcomingRingDismissed() = runTest {
+        val id = store.importAlarm(legacy++, weekly(11), Occurrence(0, 0, at(9, 11), Phase.WAITING, at(9, 11), lastDone = at(7, 11)))
+        presenter.restore(presenter.delete(id)!!)
+
+        assertEquals(at(9, 11), engineNow().occurrence?.ringsAt)
+    }
+
+    // If the alarm process writes the new row first, the alarm is left off rather than risking a ring already done.
+    @Test
+    fun undo_racingTheAlarmProcess_leavesItOff() = runTest {
+        val id = seed(weekly(10), Phase.RINGING, now, now.plusSeconds(300))
+        val racing = object : AlarmStore by store {
+            override suspend fun apply(id: Long, expected: Pair<Int, Occurrence?>, outcome: me.jhot.swiftcurrent.clock.Outcome) = false
+        }
+        val presenter = AlarmsPresenter(racing, { }, { now }, { zone })
+        presenter.restore(presenter.delete(id)!!)
+
+        val out = engineNow()
+        assertTrue(out.effects.none { it is Effect.StartRinging })
+        assertFalse(only().first.enabled)
+    }
+
+    @Test
+    fun undo_ofASwitchedOffAlarm_leavesItOff() = runTest {
+        val id = store.save(weekly(7, enabled = false))
+        presenter.restore(presenter.delete(id)!!)
+        assertFalse(only().first.enabled)
+    }
+
+    @Test
+    fun delete_ofAnAlarmAlreadyGone_hasNothingToUndo() = runTest {
+        val id = store.save(weekly(7))
+        store.delete(id)
+        assertNull(presenter.delete(id))
+    }
+
+    // ---- "Alarm set for ... from now." ----
+
+    @Test
+    fun alarmSetText_matchesClocksWording() {
+        val res = ApplicationProvider.getApplicationContext<Context>().resources
+        fun text(d: Long, h: Long, m: Long, s: Long = 0) =
+            alarmSetText(res, now, now.plus(Duration.ofDays(d).plusHours(h).plusMinutes(m).plusSeconds(s)))
+        assertEquals("Alarm set for 5 hours and 21 minutes from now.", text(0, 5, 21))
+        assertEquals("Alarm set for 5 days, 5 hours, and 19 minutes from now.", text(5, 5, 19))
+        assertEquals("Alarm set for 1 day, 5 hours, and 18 minutes from now.", text(1, 5, 18))
+        assertEquals("Alarm set for 23 hours and 48 minutes from now.", text(0, 23, 48))
+        assertEquals("Alarm set for 4 minutes from now.", text(0, 0, 4))
+        // Part of a minute counts as a whole one, so it never says less than is left.
+        assertEquals("Alarm set for 4 minutes from now.", text(0, 0, 3, 10))
+        assertEquals("Alarm set for 1 hour from now.", text(0, 1, 0))
+        assertEquals("Alarm set for 2 days from now.", text(2, 0, 0))
+        assertEquals("Alarm set for 1 day and 1 minute from now.", text(1, 0, 1))
+        assertEquals("Alarm set for less than 1 minute from now.", text(0, 0, 0, 0))
+    }
+
+    // ---- days ----
+
+    @Test
+    fun daysText_runsOfThreeOrMoreAreARange_inTheWeekStartedBySettings() {
+        val us = java.util.Locale.US
+        val sun = java.time.DayOfWeek.SUNDAY
+        val sat = java.time.DayOfWeek.SATURDAY
+        val weekdays = setOf(MONDAY, java.time.DayOfWeek.TUESDAY, WEDNESDAY, java.time.DayOfWeek.THURSDAY, FRIDAY)
+        assertEquals("Mon-Fri", daysText(weekdays, sun, us))
+        assertEquals("Sun Sat", daysText(setOf(sun, sat), sun, us))
+        assertEquals("Sat Sun", daysText(setOf(sun, sat), MONDAY, us))
+        assertEquals("Mon Wed Fri", daysText(setOf(MONDAY, WEDNESDAY, FRIDAY), sun, us))
+        assertEquals("Sun-Fri", daysText(weekdays + sun, sun, us))
+        assertEquals("Mon Tue", daysText(setOf(MONDAY, java.time.DayOfWeek.TUESDAY), sun, us))
     }
 
     // Editing a ringing alarm never takes over its occurrence: the engine decides (Lifecycle.edited) whether it carries on.

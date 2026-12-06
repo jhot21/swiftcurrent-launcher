@@ -496,4 +496,27 @@
     <string name="alarm_cannot_ring">That alarm can no longer ring.</string>
     <!-- The alarm kept changing (it rang or snoozed) while it was being saved; nothing was written. -->
     <string name="alarm_busy">The alarm just changed. Try again.</string>
+    <!-- The confirmation after an alarm is made or switched on, as Clock words it: one, two or three of the parts below. -->
+    <string name="alarm_set_1">Alarm set for %1$s from now.</string>
+    <string name="alarm_set_2">Alarm set for %1$s and %2$s from now.</string>
+    <string name="alarm_set_3">Alarm set for %1$s, %2$s, and %3$s from now.</string>
+    <string name="alarm_set_soon">Alarm set for less than 1 minute from now.</string>
+    <plurals name="alarm_set_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="alarm_set_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="alarm_set_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="alarm_undo">Undo</string>
+    <!-- A weekly alarm's card while a pause skips its next days: the day (or date) it rings again. -->
+    <string name="alarm_resume_on">Resume on %1$s</string>
+    <string name="alarm_more">More options</string>
+    <string name="alarm_settings">Settings</string>
+    <string name="alarm_is_off">Alarm is off</string>
 </resources>

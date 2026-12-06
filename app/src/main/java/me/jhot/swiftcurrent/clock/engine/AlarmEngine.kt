@@ -31,8 +31,8 @@ import java.time.ZoneId
 
 private const val TAG = "AlarmEngine"
 
-/** The upcoming notice comes this long before a ring. */
-private val NOTICE_BEFORE: Duration = Duration.ofHours(2)
+/** The upcoming notice comes this long before a ring; the alarm list's Dismiss shows for as long. */
+internal val NOTICE_BEFORE: Duration = Duration.ofHours(2)
 
 /** A compare-and-swap lost this many times in a row means something is wrong, not busy. */
 private const val MAX_RACES = 50
