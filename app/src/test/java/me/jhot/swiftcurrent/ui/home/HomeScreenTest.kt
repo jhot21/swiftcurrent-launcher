@@ -17,6 +17,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -397,6 +400,25 @@ class HomeScreenTest {
         compose.onNodeWithTag("event").performClick()
         assertEquals(2, agenda)
         assertEquals(1, clock)
+    }
+
+    // The date and the event line open the agenda from anywhere along their row, the gutter included, but not from the
+    // right-hand strip an edge swipe owns.
+    @Test
+    fun agenda_rows_tap_anywhereButTheEdgeStrip() {
+        var agenda = 0
+        compose.setContent { HomeScreen(state(emptyList()), {}, { agenda++ }, {}) }
+        val width = compose.onRoot().fetchSemanticsNode().size.width.toFloat()
+        for (tag in listOf("date", "event")) {
+            val bounds = compose.onNodeWithTag(tag).getBoundsInRoot()
+            val y = with(compose.density) { ((bounds.top + bounds.bottom) / 2).toPx() }
+            val before = agenda
+            compose.onRoot().performTouchInput { click(Offset(2f, y)) }
+            compose.onRoot().performTouchInput { click(Offset(width * 0.75f, y)) }
+            assertEquals("$tag: left gutter and empty right of the text", before + 2, agenda)
+            compose.onRoot().performTouchInput { click(Offset(width - 2f, y)) }
+            assertEquals("$tag: the edge strip", before + 2, agenda)
+        }
     }
 
     @Test

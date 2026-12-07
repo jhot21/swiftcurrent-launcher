@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.Entry
+import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
@@ -97,10 +98,15 @@ fun HomeScreen(
                 .padding(top = topInset, bottom = bottomInset),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Tokens.homeGutter)) {
+            // The date and event lines take a tap along their whole row, gutters included, up to the edge strip an
+            // edge swipe owns (the same width the app list reserves for its alphabet).
+            val strip = this@BoxWithConstraints.maxWidth * ScrubberDefaults.STRIP_FRACTION
+            val agendaTap = Modifier.fillMaxWidth().padding(end = strip).clickable(onClick = onAgenda)
+                .padding(start = Tokens.homeGutter, end = (Tokens.homeGutter - strip).coerceAtLeast(0.dp))
+            Column(Modifier.fillMaxWidth()) {
                 AppText(
                     state.clock, AppType.clock,
-                    Modifier.testTag("clock").combinedClickable(
+                    Modifier.padding(horizontal = Tokens.homeGutter).testTag("clock").combinedClickable(
                         onClickLabel = stringResource(R.string.home_clock_alarms),
                         onLongClickLabel = stringResource(R.string.home_clock_open_app),
                         onLongClick = onClockHold,
@@ -108,14 +114,14 @@ fun HomeScreen(
                     ),
                 )
                 AppText(
-                    state.date, AppType.body, Modifier.testTag("date").clickable(onClick = onAgenda),
+                    state.date, AppType.body, Modifier.testTag("date").then(agendaTap),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (state.nextEvent != null) {
                     // Only the title gives way, so the time and the "+N" stay readable, as in Niagara.
                     val tail = state.nextEventTail
                     Row(
-                        Modifier.testTag("event").padding(top = 4.dp).clickable(onClick = onAgenda)
+                        Modifier.testTag("event").padding(top = 4.dp).then(agendaTap)
                             // One text with the whole line, so it reads and matches as before the split.
                             .clearAndSetSemantics { text = AnnotatedString(state.nextEvent) },
                     ) {
