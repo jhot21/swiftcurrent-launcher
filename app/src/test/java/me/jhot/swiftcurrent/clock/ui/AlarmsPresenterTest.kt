@@ -79,19 +79,6 @@ class AlarmsPresenterTest {
 
     // ---- the list ----
 
-    // As Clock (ref 14a, 21a): by time of day, whether on or off, snoozing or not.
-    @Test
-    fun cards_areSortedByTimeOfDay_likeClock() = runTest {
-        val off = store.save(weekly(6, "off", enabled = false))
-        val later = store.save(once(9, today.plusDays(3), "later"))
-        val sooner = store.save(once(23, today, "sooner"))
-        val weekly = store.save(weekly(7, "weekly"))
-
-        val ids = presenter.cards.first().map { it.alarm.id }
-
-        assertEquals(listOf(off, weekly, later, sooner), ids)
-    }
-
     // The list stays open past midnight: "Tomorrow" must become "Today" when the list is told the time moved on.
     @Test
     fun cards_workedOutAgainOnEachTick_soTomorrowBecomesToday() = runTest {
@@ -177,10 +164,25 @@ class AlarmsPresenterTest {
     }
 
     @Test
+    fun cards_sortByNextRing_andOffOnesSinkToTheBottomByTimeOfDay() = runTest {
+        store.save(once(9, today.plusDays(1), "Tomorrow 9"))
+        store.save(once(23, today, "Tonight"))
+        store.save(weekly(7, "Gym"))
+        store.save(once(5, today, "Off early", enabled = false))
+        store.save(once(8, today, "Off late", enabled = false))
+        store.save(once(11, today, "Today 11"))
+
+        val labels = presenter.cards.first().map { it.alarm.label }
+
+        // Now is 10:00 on Dec 7, a Monday: Gym rings 7:00 on Wednesday.
+        assertEquals(listOf("Today 11", "Tonight", "Tomorrow 9", "Gym", "Off early", "Off late"), labels)
+    }
+
+    @Test
     fun eventCard_saysTheTitleAndMinutesBefore() = runTest {
         store.save(Alarm(0, Rule.EventOffset(10, link), "Standup", enabled = true))
         val card = presenter.cards.first().single()
-        assertEquals(Day.Event("Standup", 10), card.day)
+        assertEquals(Day.Event("Standup", 10, Day.Tomorrow), card.day)
         assertEquals(LocalTime.of(8, 50), card.time)
     }
 
@@ -188,7 +190,7 @@ class AlarmsPresenterTest {
     fun eventCard_withAPickedTime_saysTheTitleAndThatTime() = runTest {
         store.save(Alarm(0, Rule.EventFixed(at(8, 7, 15), link), "Standup", enabled = true))
         val card = presenter.cards.first().single()
-        assertEquals(Day.EventAt("Standup"), card.day)
+        assertEquals(Day.EventAt("Standup", Day.Tomorrow), card.day)
         assertEquals(LocalTime.of(7, 15), card.time)
     }
 

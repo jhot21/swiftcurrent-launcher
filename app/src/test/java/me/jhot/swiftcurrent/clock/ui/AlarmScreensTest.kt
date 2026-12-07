@@ -158,12 +158,14 @@ class AlarmScreensTest {
     }
 
     @Test
-    fun eventCard_showsTitleAndMinutesBefore() {
+    fun eventCard_showsTheDayThenTitleAndMinutesBefore() {
         val link = EventLink(OccurrenceKey(7, null), 1, "Standup", ZonedDateTime.of(2026, 12, 8, 9, 0, 0, 0, zone).toInstant())
         val id = save(Alarm(0, Rule.EventOffset(10, link), "Standup", enabled = true))
         show()
         waitForTag("alarm-card-$id")
-        compose.onNodeWithTag("alarm-day-$id", useUnmergedTree = true).assertTextEquals("Standup, 10 min before")
+        compose.onNodeWithTag("alarm-day-$id", useUnmergedTree = true).assertTextEquals("Tomorrow")
+        compose.onNodeWithTag("alarm-name-$id", useUnmergedTree = true).assertTextEquals("Standup")
+        compose.onNodeWithTag("alarm-offset-$id", useUnmergedTree = true).assertTextEquals(", 10 min before")
         compose.onNodeWithTag("alarm-time-$id", useUnmergedTree = true).assertTextEquals(time.format(LocalTime.of(8, 50)))
     }
 

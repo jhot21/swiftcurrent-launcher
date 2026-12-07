@@ -79,7 +79,7 @@ class AlarmScreenshotTest {
         "Work", true, Day.Resume(today.plusDays(3)), LocalTime.of(6, 15),
     )
     private val dated = card(5, Rule.Once(LocalTime.of(8, 0), today.plusDays(8)), "Flight", true, Day.On(today.plusDays(8)), LocalTime.of(8, 0))
-    private val eventCard = card(6, Rule.EventOffset(10, event), "", true, Day.Event("Standup", 10), LocalTime.of(8, 50))
+    private val eventCard = card(6, Rule.EventOffset(10, event), "", true, Day.Event("Standup", 10, Day.Tomorrow), LocalTime.of(8, 50))
     private val off = card(7, Rule.Weekly(LocalTime.of(9, 0), setOf(SUNDAY, SATURDAY)), "", false, Day.Weekly(setOf(SUNDAY, SATURDAY)), LocalTime.of(9, 0))
     private val offOnce = card(8, Rule.Once(LocalTime.of(5, 30), today), "", false, Day.NotScheduled, LocalTime.of(5, 30))
 

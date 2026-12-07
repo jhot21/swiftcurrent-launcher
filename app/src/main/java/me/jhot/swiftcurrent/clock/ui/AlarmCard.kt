@@ -91,14 +91,20 @@ fun dayText(day: Day, formats: AlarmFormats): String = when (day) {
     Day.Today -> stringResource(R.string.alarm_today)
     Day.Tomorrow -> stringResource(R.string.alarm_tomorrow)
     is Day.On -> stringResource(R.string.alarm_scheduled_for, formats.monthDay.format(day.date))
-    is Day.Event -> stringResource(R.string.alarm_event_before, day.title, day.minutes)
-    is Day.EventAt -> day.title
+    // An event alarm leads with its date, the way a scheduled one does; the title and offset follow as its name.
+    is Day.Event -> eventDayText(day.on, formats)
+    is Day.EventAt -> eventDayText(day.on, formats)
     Day.NotScheduled -> stringResource(R.string.alarm_not_scheduled)
     is Day.Resume -> stringResource(
         R.string.alarm_resume_on,
         if (day.withinAWeek) day.date.dayOfWeek.getDisplayName(TextStyle.FULL, formats.locale) else formats.monthDay.format(day.date),
     )
 }
+
+/** Just the date, without a scheduled alarm's "Scheduled for". */
+@Composable
+private fun eventDayText(on: Day, formats: AlarmFormats): String =
+    if (on is Day.On) formats.monthDay.format(on.date) else dayText(on, formats)
 
 /**
  * "Alarm set for 5 hours and 21 minutes from now.", as Clock words it. A part of a minute counts as a whole one, so it
@@ -158,12 +164,25 @@ fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) ->
             }
             // Large font sizes wrap the day and the status onto a second line rather than cut them.
             AppText(dayText(card.day, formats), AppType.row, Modifier.testTag("alarm-day-$id"), color = text, maxLines = 2)
-            if (card.alarm.label.isNotBlank() && card.day !is Day.Event && card.day !is Day.EventAt) {
+            // An event alarm's title gives way to the ellipsis, not the "10 min before" after it.
+            val name = when (val d = card.day) {
+                is Day.Event -> d.title
+                is Day.EventAt -> d.title
+                else -> card.alarm.label
+            }
+            val offset = (card.day as? Day.Event)?.let { stringResource(R.string.alarm_event_offset, it.minutes) }
+            if (name.isNotBlank()) {
                 Spacer(Modifier.width(12.dp))
                 AppText(
-                    card.alarm.label, AppType.row, Modifier.weight(1f, fill = false).testTag("alarm-name-$id"),
+                    name, AppType.row, Modifier.weight(1f, fill = false).testTag("alarm-name-$id"),
                     color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                if (offset != null) {
+                    AppText(
+                        offset, AppType.row, Modifier.testTag("alarm-offset-$id"),
+                        color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1,
+                    )
+                }
             }
             val until = card.snoozedUntil
             // Unweighted, the status is measured with what the day leaves, so it wraps only when it must; the name gets

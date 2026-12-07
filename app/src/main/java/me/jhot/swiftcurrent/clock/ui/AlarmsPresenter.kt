@@ -34,11 +34,11 @@ sealed interface Day {
     data object Tomorrow : Day
     data class On(val date: LocalDate) : Day
 
-    /** "<title>, N min before". */
-    data class Event(val title: String, val minutes: Int) : Day
+    /** An event alarm: the day it rings ([on]: today, tomorrow or a date), then "<title>, N min before". */
+    data class Event(val title: String, val minutes: Int, val on: Day) : Day
 
-    /** An event alarm at a picked time: the title, with the time on the card. */
-    data class EventAt(val title: String) : Day
+    /** An event alarm at a picked time: the day it rings ([on]: today, tomorrow or a date), then the title, with the time on the card. */
+    data class EventAt(val title: String, val on: Day) : Day
 
     /** A one-off or dated alarm switched off. */
     data object NotScheduled : Day
@@ -350,9 +350,10 @@ class AlarmsPresenter(
     companion object {
         private const val TRIES = 5
 
-        // Clock lists by time of day, whether on or off (ref 14a, 21a).
+        // Soonest ring first; off alarms have none, so they sink to the bottom by time of day.
         fun cards(rows: List<Pair<Alarm, Occurrence?>>, now: Instant, zone: ZoneId): List<AlarmCard> =
-            rows.map { (alarm, occ) -> card(alarm, occ, now, zone) }.sortedWith(compareBy({ it.time }, { it.alarm.id }))
+            rows.map { (alarm, occ) -> card(alarm, occ, now, zone) }
+                .sortedWith(compareBy<AlarmCard, Instant?>(nullsLast()) { it.nextRing }.thenBy { it.time }.thenBy { it.alarm.id })
 
         private fun card(alarm: Alarm, occ: Occurrence?, now: Instant, zone: ZoneId): AlarmCard {
             val on = alarm.enabled && !alarm.dropped
@@ -360,6 +361,14 @@ class AlarmsPresenter(
             val title = alarm.rule.let { (it as? Rule.EventOffset)?.event ?: (it as? Rule.EventFixed)?.event }?.title
                 ?.takeIf { it.isNotBlank() } ?: alarm.label
             val next = if (on) nextRing(alarm, occ, now, zone) else null
+            val eventDay by lazy {
+                val date = alarm.eventRingsAt()!!.atZone(zone).toLocalDate()
+                when (date) {
+                    today -> Day.Today
+                    today.plusDays(1) -> Day.Tomorrow
+                    else -> Day.On(date)
+                }
+            }
             val day = when (val r = alarm.rule) {
                 is Rule.Weekly -> resumes(r, next, now, zone)?.let { Day.Resume(it, it < today.plusDays(7)) } ?: Day.Weekly(r.days)
                 is Rule.Once -> when {
@@ -368,8 +377,8 @@ class AlarmsPresenter(
                     r.date == today.plusDays(1) -> Day.Tomorrow
                     else -> Day.On(r.date)
                 }
-                is Rule.EventOffset -> Day.Event(title, r.minutes)
-                is Rule.EventFixed -> Day.EventAt(title)
+                is Rule.EventOffset -> Day.Event(title, r.minutes, eventDay)
+                is Rule.EventFixed -> Day.EventAt(title, eventDay)
             }
             val time = when (val r = alarm.rule) {
                 is Rule.Weekly -> r.time
