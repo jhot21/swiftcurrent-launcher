@@ -76,6 +76,16 @@ class AlarmPermissionShellTest {
         assertEquals(listOf(p), perms.requests)
     }
 
+    // After an update the old alarms are imported as the launcher starts: the check must see them, not an empty store.
+    @Test
+    fun start_withAlarmsOnlyTheImportAdds_asks() {
+        val deps = deps(alarmOn = false)
+        deps.importAdds = Alarm(0, Rule.Once(LocalTime.of(7, 0), java.time.LocalDate.of(2099, 1, 1)), "", enabled = true)
+        showWithFake(deps)
+        compose.waitUntil(5_000) { perms.requests.isNotEmpty() }
+        assertEquals(listOf(p), perms.requests)
+    }
+
     @Test
     fun start_noAlarmOn_asksNothing() {
         showWithFake(deps(alarmOn = false))
