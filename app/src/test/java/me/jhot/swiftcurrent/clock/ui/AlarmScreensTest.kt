@@ -164,8 +164,9 @@ class AlarmScreensTest {
         show()
         waitForTag("alarm-card-$id")
         compose.onNodeWithTag("alarm-day-$id", useUnmergedTree = true).assertTextEquals("Tomorrow")
-        compose.onNodeWithTag("alarm-name-$id", useUnmergedTree = true).assertTextEquals("Standup")
-        compose.onNodeWithTag("alarm-offset-$id", useUnmergedTree = true).assertTextEquals(", 10 min before")
+        // The comma closes the name, so an ellipsis takes it along with the rest of a title that does not fit.
+        compose.onNodeWithTag("alarm-name-$id", useUnmergedTree = true).assertTextEquals("Standup,")
+        compose.onNodeWithTag("alarm-offset-$id", useUnmergedTree = true).assertTextEquals("10 min before")
         compose.onNodeWithTag("alarm-time-$id", useUnmergedTree = true).assertTextEquals(time.format(LocalTime.of(8, 50)))
     }
 

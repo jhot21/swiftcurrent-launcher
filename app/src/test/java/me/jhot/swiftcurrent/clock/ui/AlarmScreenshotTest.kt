@@ -80,6 +80,14 @@ class AlarmScreenshotTest {
     )
     private val dated = card(5, Rule.Once(LocalTime.of(8, 0), today.plusDays(8)), "Flight", true, Day.On(today.plusDays(8)), LocalTime.of(8, 0))
     private val eventCard = card(6, Rule.EventOffset(10, event), "", true, Day.Event("Standup", 10, Day.Tomorrow), LocalTime.of(8, 50))
+
+    // A title wider than the card: its ellipsis takes the comma, and the "60 min before" keeps its place.
+    private val longEventTitle = "Leave for school pickup with the library books"
+    private val longEvent = card(
+        9,
+        Rule.EventOffset(60, EventLink(OccurrenceKey(10, null), 1, longEventTitle, at(17, 30, today.plusDays(1)))),
+        "", true, Day.Event(longEventTitle, 60, Day.Tomorrow), LocalTime.of(16, 30),
+    )
     private val off = card(7, Rule.Weekly(LocalTime.of(9, 0), setOf(SUNDAY, SATURDAY)), "", false, Day.Weekly(setOf(SUNDAY, SATURDAY)), LocalTime.of(9, 0))
     private val offOnce = card(8, Rule.Once(LocalTime.of(5, 30), today), "", false, Day.NotScheduled, LocalTime.of(5, 30))
 
@@ -103,6 +111,9 @@ class AlarmScreenshotTest {
 
     @Test
     fun list_datedEventOff() = list("alarmList_dated_event_off", listOf(dated, eventCard, off, offOnce))
+
+    @Test
+    fun list_longEventTitle() = list("alarmList_long_event_title", listOf(longEvent, eventCard))
 
     @Test
     fun list_snackbar() = list("alarmList_snackbar", listOf(weekly, off), AlarmSnack("Alarm deleted", 1, "Undo") {})
@@ -130,7 +141,7 @@ class AlarmScreenshotTest {
     fun list_atTwiceTheFontSize() = shoot("alarmList_font_2x") {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
-            AlarmListScreen(listOf(snoozing, paused, dated, off), formats, onToggle = { _, _ -> }, onOpen = {}, onAdd = {}, onClose = {}, onSettings = {})
+            AlarmListScreen(listOf(snoozing, paused, dated, off, longEvent), formats, onToggle = { _, _ -> }, onOpen = {}, onAdd = {}, onClose = {}, onSettings = {})
         }
     }
 

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,9 +128,9 @@ fun alarmSetText(res: Resources, now: Instant, ringsAt: Instant): String {
 private const val MINUTES_A_DAY = 24 * 60L
 
 /**
- * One alarm as Clock draws it: a large rounded card, lighter when on, with the days (or date) and name on top, a
- * status on the right (snoozing until when, or Dismiss within the upcoming notice's lead), and the time and switch
- * below. A tap opens the editor.
+ * One alarm as Clock draws it: a large rounded card, lighter when on, with the days (or date) and a status on the right
+ * (snoozing until when, or Dismiss within the upcoming notice's lead), the name on a line of its own, and the time and
+ * switch below. A tap opens the editor.
  */
 @Composable
 fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, onDismiss: () -> Unit = {}) {
@@ -143,28 +142,49 @@ fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) ->
             // Clock swaps the card's colour at once when it is switched (NOTES: no cross-fade).
             .background(if (card.on) AlarmLook.cardOn else AlarmLook.cardOff)
             .clickable(onClick = onOpen)
-            // The header row is 48dp so Dismiss takes a finger's touch; 10dp of Clock's 32dp top and its 12dp gap
-            // below are inside it, so the text sits where Clock's does.
+            // 10dp of Clock's 32dp top and its 12dp gap below sit inside the header, so the text sits where Clock's
+            // does.
             .padding(start = AlarmLook.cardInset, end = 20.dp, top = 22.dp, bottom = 15.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            // What kind of alarm it is, before the text: a paused weekly one shows its pause, other weekly ones a repeat
-            // mark, event ones a calendar. A one-off carries none.
-            val mark: (DrawScope.(Color) -> Unit)? = when {
-                card.day is Day.Resume -> { c -> alarmClock(c, check = true) }
-                card.alarm.rule is Rule.Weekly -> { c -> repeatArrows(c) }
-                card.alarm.rule is Rule.EventOffset || card.alarm.rule is Rule.EventFixed -> { c -> calendarEvent(c) }
-                else -> null
+        // The header: the icon, day and status on one line, then the name on a line of its own. The two lines are 24dp
+        // each, so they fit the 48dp block and the card keeps Clock's height; Dismiss keeps its finger's touch from
+        // the touch target Compose grows around it, which takes no layout room.
+        Column(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // What kind of alarm it is, before the text: a paused weekly one shows its pause, other weekly ones a
+                // repeat mark, event ones a calendar. A one-off carries none.
+                val mark: (DrawScope.(Color) -> Unit)? = when {
+                    card.day is Day.Resume -> { c -> alarmClock(c, check = true) }
+                    card.alarm.rule is Rule.Weekly -> { c -> repeatArrows(c) }
+                    card.alarm.rule is Rule.EventOffset || card.alarm.rule is Rule.EventFixed -> { c -> calendarEvent(c) }
+                    else -> null
+                }
+                if (mark != null) {
+                    val tag = if (card.alarm.rule is Rule.Weekly) "alarm-repeats-$id" else "alarm-event-$id"
+                    Box(Modifier.testTag(if (card.day is Day.Resume) "alarm-paused-$id" else tag)) { AlarmIcon(text, draw = mark) }
+                    Spacer(Modifier.width(8.dp))
+                }
+                // Large font sizes wrap the day and the status onto a second line rather than cut them.
+                AppText(dayText(card.day, formats), AppType.row, Modifier.testTag("alarm-day-$id"), color = text, maxLines = 2)
+                // Unweighted, the status is measured with what the day leaves, so it wraps only when it must.
+                Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
+                when {
+                    card.snoozedUntil != null -> AppText(
+                        stringResource(R.string.alarm_snoozing_until, formats.dayTime(card.snoozedUntil)),
+                        AppType.rowStrong, Modifier.testTag("alarm-status-$id"), color = text, maxLines = 2,
+                        textAlign = TextAlign.End,
+                    )
+                    card.upcoming != null -> AppText(
+                        stringResource(R.string.alarm_dismiss),
+                        AppType.rowStrong,
+                        Modifier.testTag("alarm-dismiss-$id").clickable(role = Role.Button, onClick = onDismiss),
+                        color = text,
+                    )
+                }
             }
-            if (mark != null) {
-                val tag = if (card.alarm.rule is Rule.Weekly) "alarm-repeats-$id" else "alarm-event-$id"
-                Box(Modifier.testTag(if (card.day is Day.Resume) "alarm-paused-$id" else tag)) { AlarmIcon(text, draw = mark) }
-                Spacer(Modifier.width(8.dp))
-            }
-            // Large font sizes wrap the day and the status onto a second line rather than cut them.
-            AppText(dayText(card.day, formats), AppType.row, Modifier.testTag("alarm-day-$id"), color = text, maxLines = 2)
-            // An event alarm's title gives way to the ellipsis, not the "10 min before" after it.
+            // An event alarm's title gives way to the ellipsis, not the "10 min before" after it: the suffix is
+            // measured first and the title takes the rest of the card's width.
             val name = when (val d = card.day) {
                 is Day.Event -> d.title
                 is Day.EventAt -> d.title
@@ -172,35 +192,22 @@ fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) ->
             }
             val offset = (card.day as? Day.Event)?.let { stringResource(R.string.alarm_event_offset, it.minutes) }
             if (name.isNotBlank()) {
-                Spacer(Modifier.width(12.dp))
-                AppText(
-                    name, AppType.row, Modifier.weight(1f, fill = false).testTag("alarm-name-$id"),
-                    color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (offset != null) {
+                Row(Modifier.fillMaxWidth()) {
                     AppText(
-                        offset, AppType.row, Modifier.testTag("alarm-offset-$id"),
-                        color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1,
+                        // The comma closes the name, so an ellipsis on a title that does not fit takes it with the
+                        // rest instead of leaving it stranded before the suffix.
+                        name + if (offset != null) stringResource(R.string.alarm_event_comma) else "",
+                        AppType.row, Modifier.weight(1f, fill = false).testTag("alarm-name-$id"),
+                        color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                    if (offset != null) {
+                        Spacer(Modifier.width(4.dp))
+                        AppText(
+                            offset, AppType.row, Modifier.testTag("alarm-offset-$id"),
+                            color = if (card.on) AlarmLook.nameOn else AlarmLook.textOff, maxLines = 1,
+                        )
+                    }
                 }
-            }
-            val until = card.snoozedUntil
-            // Unweighted, the status is measured with what the day leaves, so it wraps only when it must; the name gets
-            // what is left after both.
-            Spacer(Modifier.weight(1f).widthIn(min = 16.dp))
-            when {
-                until != null -> AppText(
-                    stringResource(R.string.alarm_snoozing_until, formats.dayTime(until)),
-                    AppType.rowStrong, Modifier.testTag("alarm-status-$id"), color = text, maxLines = 2,
-                    textAlign = TextAlign.End,
-                )
-                card.upcoming != null -> AppText(
-                    stringResource(R.string.alarm_dismiss),
-                    AppType.rowStrong,
-                    Modifier.testTag("alarm-dismiss-$id").clickable(role = Role.Button, onClick = onDismiss)
-                        .heightIn(min = 48.dp).wrapContentHeight(),
-                    color = text,
-                )
             }
         }
         Spacer(Modifier.height(2.dp))

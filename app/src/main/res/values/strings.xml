@@ -481,7 +481,10 @@
     <string name="alarm_not_scheduled">Not scheduled</string>
     <string name="alarm_scheduled_for">Scheduled for %1$s</string>
     <!-- An event alarm's card: the event's title, then how long before its start it rings. -->
-    <string name="alarm_event_offset">, %1$d min before</string>
+    <string name="alarm_event_offset">%1$d min before</string>
+    <!-- Punctuation that closes an event alarm's title. It rides with the title, so an ellipsis takes it when the
+         title does not fit. -->
+    <string name="alarm_event_comma">,</string>
     <string name="alarm_snoozing_until">Snoozing until %1$s</string>
     <!-- The switch on a card; the argument is the alarm's time. -->
     <string name="alarm_switch">%1$s alarm</string>
