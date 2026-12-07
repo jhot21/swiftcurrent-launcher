@@ -149,7 +149,10 @@ object Lifecycle {
                         return due(alarm, occ.copy(scheduledFor = moved, ringsAt = moved), now, zone, settings)
                     }
                 }
-                val out = fresh(alarm, occ.lastDone, now, zone, settings)
+                // A weekly alarm rings once a day: after a zone change the next ring is on a later local day than the
+                // one that was done, or a ring that already happened would come again before the day is out.
+                val after = occ.lastDone?.takeIf { alarm.rule is Rule.Weekly }?.let { endOfDay(it, zone) }
+                val out = fresh(alarm, occ.lastDone, now, zone, settings, after)
                 if (out.occurrence?.token == occ.token && out.effects.isEmpty()) out else out.plus(Effect.ClearNotices(alarm.id))
             }
         }
@@ -175,8 +178,8 @@ object Lifecycle {
     }
 
     /** The next ring from now. A one-off, dated or event alarm already past is rung or reported, never kept idle. */
-    private fun fresh(alarm: Alarm, lastDone: Instant?, now: Instant, zone: ZoneId, settings: Settings): Outcome {
-        Schedule.nextRing(alarm.rule, notBefore(lastDone, now), zone)?.let {
+    private fun fresh(alarm: Alarm, lastDone: Instant?, now: Instant, zone: ZoneId, settings: Settings, after: Instant? = null): Outcome {
+        Schedule.nextRing(alarm.rule, maxOf(notBefore(lastDone, now), after ?: Instant.MIN), zone)?.let {
             return outcome(alarm, waiting(alarm, it, lastDone), emptyList())
         }
         if (alarm.rule is Rule.Weekly) return outcome(alarm, null, emptyList())
@@ -225,6 +228,9 @@ object Lifecycle {
 
     // Never before lastDone, so a wall clock set back does not ring a done occurrence again.
     private fun notBefore(lastDone: Instant?, now: Instant) = if (lastDone != null && lastDone > now) lastDone else now
+
+    private fun endOfDay(at: Instant, zone: ZoneId): Instant =
+        at.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1)
 
     private fun rings(rule: Rule, at: Instant, zone: ZoneId) = Schedule.nextRing(rule, at.minusNanos(1), zone) == at
 

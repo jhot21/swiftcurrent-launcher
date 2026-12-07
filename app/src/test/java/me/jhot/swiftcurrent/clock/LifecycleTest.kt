@@ -383,6 +383,17 @@ class LifecycleTest {
     }
 
     @Test
+    fun zoneChangeWest_afterTodaysRing_doesNotRingTodayAgain() {
+        // Monday's ring was done at 07:00 Denver; half an hour later the phone is in Los Angeles, where 07:00 is still ahead.
+        val tuesday = at(monday.plusDays(1), seven)
+        val occ = waiting(daily, tuesday, lastDone = ring)
+
+        val out = Lifecycle.step(daily, occ, Event.Recompute, ring.plus(min(30)), losAngeles, settings)
+
+        assertEquals(waiting(daily, at(monday.plusDays(1), seven, losAngeles), lastDone = ring), out.occurrence)
+    }
+
+    @Test
     fun newOneOff_alreadyPast_isMissedNotKept() {
         val late = step(once, null, Event.Recompute, ring.plus(min(60)))
         assertNull(late.alarm)
