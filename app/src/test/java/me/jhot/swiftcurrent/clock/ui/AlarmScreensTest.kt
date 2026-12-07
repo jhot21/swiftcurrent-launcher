@@ -139,6 +139,24 @@ class AlarmScreensTest {
         compose.onNodeWithTag("alarm-switch-$off").assertIsOff()
     }
 
+    // A repeat mark for a weekly alarm, a calendar for an event one; a one-off carries none, so the owner can tell which
+    // alarms stay after they ring.
+    @Test
+    fun card_marksRecurringAndEventAlarms_butNotOneOffs() {
+        val weekly = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "", enabled = true))
+        val once = save(Alarm(0, Rule.Once(LocalTime.of(9, 30), today.plusDays(1)), "", enabled = true))
+        val dated = save(Alarm(0, Rule.Once(LocalTime.of(9, 30), today.plusDays(8)), "", enabled = true))
+        val link = EventLink(OccurrenceKey(7, null), 1, "Standup", ZonedDateTime.of(2026, 12, 8, 9, 0, 0, 0, zone).toInstant())
+        val event = save(Alarm(0, Rule.EventOffset(10, link), "Standup", enabled = true))
+        show()
+        waitForTag("alarm-card-$weekly")
+
+        assertTrue(exists("alarm-repeats-$weekly"))
+        assertTrue(exists("alarm-event-$event"))
+        assertFalse(exists("alarm-repeats-$once") || exists("alarm-event-$once"))
+        assertFalse(exists("alarm-repeats-$dated") || exists("alarm-event-$dated"))
+    }
+
     @Test
     fun eventCard_showsTitleAndMinutesBefore() {
         val link = EventLink(OccurrenceKey(7, null), 1, "Standup", ZonedDateTime.of(2026, 12, 8, 9, 0, 0, 0, zone).toInstant())

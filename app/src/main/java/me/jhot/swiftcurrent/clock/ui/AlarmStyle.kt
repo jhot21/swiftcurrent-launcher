@@ -180,6 +180,32 @@ internal fun DrawScope.calendarClock(color: Color) {
     drawLine(color, c, Offset(c.x, c.y - r * 0.6f), size.width * 0.07f, StrokeCap.Round)
 }
 
+/** A calendar page: an alarm tied to a calendar event. */
+internal fun DrawScope.calendarEvent(color: Color) = calendarPage(color)
+
+/** Two arrows chasing round a loop: an alarm that repeats. */
+internal fun DrawScope.repeatArrows(color: Color) {
+    val w = size.width
+    val box = Size(w * 0.64f, w * 0.64f)
+    val corner = Offset(w * 0.18f, w * 0.18f)
+    // Two arcs a little short of a half turn each, with a head on the end of each.
+    drawArc(color, 200f, 140f, false, corner, box, style = stroke())
+    drawArc(color, 20f, 140f, false, corner, box, style = stroke())
+    val c = Offset(w * 0.5f, w * 0.5f)
+    val r = w * 0.32f
+    for (end in listOf(340f, 160f)) {
+        val a = Math.toRadians(end.toDouble())
+        val tip = Offset(c.x + r * Math.cos(a).toFloat(), c.y + r * Math.sin(a).toFloat())
+        // The tangent at the end of a clockwise arc points to the next angle round.
+        val t = Math.toRadians(end + 90.0)
+        val dir = Offset(Math.cos(t).toFloat(), Math.sin(t).toFloat())
+        val side = Offset(-dir.y, dir.x)
+        val back = Offset(tip.x - dir.x * w * 0.14f, tip.y - dir.y * w * 0.14f)
+        drawLine(color, tip, Offset(back.x + side.x * w * 0.1f, back.y + side.y * w * 0.1f), w * 0.08f, StrokeCap.Round)
+        drawLine(color, tip, Offset(back.x - side.x * w * 0.1f, back.y - side.y * w * 0.1f), w * 0.08f, StrokeCap.Round)
+    }
+}
+
 /** A calendar page crossed out: cancel the scheduled date. */
 internal fun DrawScope.calendarCross(color: Color) {
     calendarPage(color)

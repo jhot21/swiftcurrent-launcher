@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import java.time.DayOfWeek
@@ -140,8 +143,17 @@ fun AlarmCardView(card: AlarmCard, formats: AlarmFormats, onToggle: (Boolean) ->
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (card.day is Day.Resume) {
-                AlarmIcon(text) { alarmClock(it, check = true) }
+            // What kind of alarm it is, before the text: a paused weekly one shows its pause, other weekly ones a repeat
+            // mark, event ones a calendar. A one-off carries none.
+            val mark: (DrawScope.(Color) -> Unit)? = when {
+                card.day is Day.Resume -> { c -> alarmClock(c, check = true) }
+                card.alarm.rule is Rule.Weekly -> { c -> repeatArrows(c) }
+                card.alarm.rule is Rule.EventOffset || card.alarm.rule is Rule.EventFixed -> { c -> calendarEvent(c) }
+                else -> null
+            }
+            if (mark != null) {
+                val tag = if (card.alarm.rule is Rule.Weekly) "alarm-repeats-$id" else "alarm-event-$id"
+                Box(Modifier.testTag(if (card.day is Day.Resume) "alarm-paused-$id" else tag)) { AlarmIcon(text, draw = mark) }
                 Spacer(Modifier.width(8.dp))
             }
             // Large font sizes wrap the day and the status onto a second line rather than cut them.
