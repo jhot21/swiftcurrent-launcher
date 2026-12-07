@@ -177,7 +177,8 @@ class AlarmApi(
         val mine = rule
         val theirs = other.rule
         return when {
-            mine is Rule.Once && theirs is Rule.Once -> mine.time == theirs.time
+            // A one-off dated later than the request is the owner's own dated alarm, not this one again.
+            mine is Rule.Once && theirs is Rule.Once -> mine.time == theirs.time && mine.date <= theirs.date
             mine is Rule.Weekly && theirs is Rule.Weekly -> mine.time == theirs.time && mine.days == theirs.days
             else -> false
         }

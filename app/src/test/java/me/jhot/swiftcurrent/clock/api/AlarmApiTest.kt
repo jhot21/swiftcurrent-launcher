@@ -102,6 +102,20 @@ class AlarmApiTest {
         assertEquals(Instant.parse("2026-12-08T14:00:00Z"), (result as ApiResult.Set).ringsAt)
     }
 
+    // A dated alarm for next week is the owner's own, not the alarm a Tasker task sets for tomorrow at that time.
+    @Test
+    fun create_atTheTimeOfALaterDatedAlarm_addsAnAlarmAndLeavesThatOneAlone() = runTest {
+        val later = Rule.Once(LocalTime.of(7, 0), LocalDate.of(2026, 12, 15))
+        val id = store.save(once(7, label = "Flight").copy(enabled = false, rule = later))
+        api.handle(ApiRequest.Create(once(7, label = "Flight"), skipUi = true))
+
+        val all = store.readAll().map { it.first }
+        assertEquals(2, all.size)
+        val kept = all.single { it.id == id }
+        assertEquals(later, kept.rule)
+        assertEquals(false, kept.enabled)
+    }
+
     // Extras the caller left out are not the caller asking for the defaults: the owner's sound stays.
     @Test
     fun create_matchWithoutSoundExtras_keepsTheOwnersSound() = runTest {
