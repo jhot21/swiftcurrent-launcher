@@ -83,7 +83,9 @@ internal fun AlarmsOverlay(
     notifications: NotificationAsk? = null,
     /** Opens a system settings page (a warning's fix). */
     openSettings: (Intent) -> Unit = {},
-    pickTime: PickTime = rememberTimePicker(),
+    /** One tick of haptic feedback, as the alphabet strip gives per letter; the time picker's dial uses it. */
+    onTick: () -> Unit = {},
+    pickTime: PickTime = rememberTimePicker(onTick),
     /** Null is Clock's date picker, its weeks starting as the settings say. */
     pickDate: PickDate? = null,
     /** Null is Clock's range picker for a pause, its weeks starting as the settings say. */

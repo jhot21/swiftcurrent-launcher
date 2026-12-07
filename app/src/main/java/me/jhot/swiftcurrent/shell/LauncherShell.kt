@@ -662,6 +662,7 @@ private fun ShellContent(
                     system = deps.alarmSystem,
                     notifications = notificationAsk,
                     openSettings = openSettingsPage,
+                    onTick = { if (data.settings.haptics) deps.haptics.scrub(data.settings.scrubHaptic) },
                 )
             }
             is Overlay.Rename -> RenameOverlay(

@@ -159,6 +159,34 @@ class TimePickerTest {
         assertEquals(listOf(LocalTime.of(15, 8)), times)
     }
 
+    private fun dialWithTicks(keyboard: Boolean) {
+        hourFormat("12")
+        compose.setContent {
+            AlarmTimeDialog(LocalTime.of(6, 45), is24Hour = false, keyboard = keyboard, onKeyboard = {}, onConfirm = {}, onDismiss = {}, onTick = { ticks++ })
+        }
+        compose.waitForIdle()
+    }
+
+    private var ticks = 0
+
+    // The dial ticks as the time moves, as the alphabet strip does per letter; opening it is not a move.
+    @Test
+    fun dial_ticksWhenTheTimeMoves_notWhenItOpens() {
+        dialWithTicks(keyboard = false)
+        assertEquals(0, ticks)
+        compose.onNodeWithText("PM", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(1, ticks)
+    }
+
+    @Test
+    fun typing_doesNotTick() {
+        dialWithTicks(keyboard = true)
+        type("for hour", "03")
+        type("for minutes", "27")
+        assertEquals(0, ticks)
+    }
+
     @Test
     fun keyboardMode_survivesSaveAndRestore() {
         val restoring = StateRestorationTester(compose)

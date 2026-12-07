@@ -9,6 +9,9 @@ import androidx.compose.material3.TimePickerDialogDefaults
 import androidx.compose.material3.TimePickerDisplayMode
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.flow.drop
 import java.time.LocalTime
 
 /** Asks for a time, starting at the first argument, and passes the one picked on; nothing if cancelled. */
@@ -28,7 +32,7 @@ typealias PickTime = (initial: LocalTime, onPicked: (LocalTime) -> Unit) -> Unit
  * shown by the composable that called this, and only while that one is; tests pass their own [PickTime].
  */
 @Composable
-fun rememberTimePicker(): PickTime {
+fun rememberTimePicker(onTick: () -> Unit = {}): PickTime {
     val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
     // Plain remember: what to do with the pick cannot be saved, so a recreated screen must not show an orphan dialog.
     // HomeActivity keeps itself through configuration changes, and the picker's own hour and minute are saved by
@@ -43,6 +47,7 @@ fun rememberTimePicker(): PickTime {
             is24Hour = is24Hour,
             keyboard = keyboard,
             onKeyboard = { keyboard = it },
+            onTick = onTick,
             onConfirm = { time ->
                 // A second tap on OK before the dialog has gone is ignored.
                 if (shown != null) {
@@ -71,8 +76,15 @@ internal fun AlarmTimeDialog(
     onKeyboard: (Boolean) -> Unit,
     onConfirm: (LocalTime) -> Unit,
     onDismiss: () -> Unit,
+    /** A tick each time the dial moves the time to a new hour or minute, as scrubbing the alphabet ticks per letter. */
+    onTick: () -> Unit = {},
 ) {
     val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour)
+    val tick by rememberUpdatedState(onTick)
+    // Typing is not a drag, so only the dial ticks; each start of the effect skips the time it begins with.
+    LaunchedEffect(keyboard) {
+        snapshotFlow { state.hour to state.minute }.drop(1).collect { if (!keyboard) tick() }
+    }
     val mode = if (keyboard) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker
     AlarmPickerTheme {
         TimePickerDialog(
