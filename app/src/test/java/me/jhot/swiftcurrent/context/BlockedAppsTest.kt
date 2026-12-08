@@ -7,7 +7,10 @@ import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.core.UserShortcut
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
+import me.jhot.swiftcurrent.shortcuts.userShortcutKey
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,11 +25,41 @@ class BlockedAppsTest {
 
     @Test fun a_system_shortcut_is_blocked_by_the_package_before_the_slash() {
         assertTrue(BlockedApps.isBlocked(Entry("s", Target.Shortcut("pkg.tasker/work")), blocked, userPackages))
+        assertFalse(BlockedApps.isBlocked(Entry("s2", Target.Shortcut("pkg.beta/work")), blocked, userPackages))
+    }
+
+    @Test fun a_component_or_key_names_its_package_and_a_blank_one_names_none() {
+        assertEquals("pkg.alpha", BlockedApps.packageOf("pkg.alpha/.Main"))
+        assertEquals("pkg.alpha", BlockedApps.packageOf("pkg.alpha/work"))
+        assertNull(BlockedApps.packageOf("   "))
     }
 
     @Test fun a_user_shortcut_is_blocked_by_its_owner_package_not_the_user_prefix() {
         assertTrue(BlockedApps.isBlocked(Entry("u", Target.Shortcut("user/u1")), blocked, userPackages))
         assertFalse(BlockedApps.isBlocked(Entry("u", Target.Shortcut("user/missing")), setOf("user"), userPackages))
+    }
+
+    // A web link is an owner shortcut too: what Meld blocks is the browser its URL opens in.
+    @Test fun a_web_link_is_blocked_through_its_browser_package() {
+        val link = UserShortcut("u2", "pkg.browser", "Docs", "https://example.com")
+        val packages = mapOf(userShortcutKey(link.id) to link.appPackage)
+        assertTrue(BlockedApps.isBlocked(Entry("w", Target.Shortcut(userShortcutKey(link.id))), blocked, packages))
+    }
+
+    @Test fun a_folder_holding_only_blocked_links_goes() {
+        val link = UserShortcut("u2", "pkg.browser", "Docs", "https://example.com")
+        val packages = mapOf(userShortcutKey(link.id) to link.appPackage)
+        val folder = Entry(
+            "f",
+            Target.Folder,
+            popup = Popup(
+                listOf(
+                    PopupRow.Item(Entry("a", Target.App("pkg.alpha/.Main"))),
+                    PopupRow.Item(Entry("w", Target.Shortcut(userShortcutKey(link.id)))),
+                ),
+            ),
+        )
+        assertTrue(BlockedApps.isBlocked(folder, blocked, packages))
     }
 
     @Test fun a_mixed_folder_stays_but_an_all_blocked_folder_goes() {
