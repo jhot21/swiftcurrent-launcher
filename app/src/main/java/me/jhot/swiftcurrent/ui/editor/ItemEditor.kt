@@ -284,12 +284,18 @@ private fun SelectedRow(
     }
     val label: String
     val subtitle: String?
+    val blocked = row is PopupRow.Item && state.isBlocked(row.entry)
     when (row) {
         is PopupRow.Item -> {
             label = state.labelOf(row.entry)
             // Conditions only mean something on Home's favorites; a favorite copied into a pop-up ignores them.
             val summary = if (mode == Mode.Favorites) conditionSummary(row.entry.conditions, state.strings) else null
-            subtitle = if (state.missing(row.entry)) state.strings.notInstalled else summary
+            subtitle = when {
+                // A gone app is the more specific reason, so it keeps the subtitle even when Meld also blocks it.
+                state.missing(row.entry) -> state.strings.notInstalled
+                blocked -> state.strings.blockedByMeld
+                else -> summary
+            }
         }
         is PopupRow.OwnShortcuts -> {
             label = state.ownShortcutsLabel()
@@ -297,7 +303,8 @@ private fun SelectedRow(
         }
     }
 
-    val dimmed = mode == Mode.Favorites && row is PopupRow.Item && state.isDimmed(row.entry)
+    // A Meld block hides an entry everywhere, so it dims in a pop-up too; conditions only apply to favorites.
+    val dimmed = blocked || (mode == Mode.Favorites && row is PopupRow.Item && state.isDimmed(row.entry))
     Row(
         Modifier.fillMaxWidth().testTag("sel-$id")
             .onSizeChanged { heightPx = it.height }
@@ -315,7 +322,7 @@ private fun SelectedRow(
             .then(if (dragging) Modifier.background(Tokens.card, Tokens.cardShape) else Modifier)
             .alpha(if (beyond || dimmed) 0.5f else 1f)
             .semantics {
-                if (dimmed) stateDescription = state.strings.hiddenByConditions
+                if (dimmed) stateDescription = if (blocked) state.strings.blockedByMeld else state.strings.hiddenByConditions
                 customActions = listOfNotNull(
                     CustomAccessibilityAction(state.strings.moveUp) { if (index > 0) { state.move(index, index - 1); true } else false },
                     CustomAccessibilityAction(state.strings.moveDown) { if (index < count - 1) { state.move(index, index + 1); true } else false },

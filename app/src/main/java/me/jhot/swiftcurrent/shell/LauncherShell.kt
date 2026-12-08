@@ -914,6 +914,9 @@ private fun EditorHost(
                 ShortcutCandidate(userShortcutKey(u.id), u.label, userShortcutAppLabel(u, app))
             }
     }
+    val userShortcutPackages = remember(data.userShortcuts) {
+        data.userShortcuts.associate { userShortcutKey(it.id) to it.appPackage }
+    }
     val popupEntry = EditorSession.popupEntry(data, apps, target)
     if (target is EditorTarget.Popup && popupEntry == null) {
         LaunchedEffect(Unit) { onClose() }
@@ -937,6 +940,8 @@ private fun EditorHost(
             EditorSession(
                 scope, model::update, data, apps, loaded, userCandidates, deps.usage.counts(), popupEntry, capacity, strings,
                 isInactive = { !ConditionEval.shown(it, ctx) },
+                // Read at call time like isInactive, so a block set changed while the editor is open dims the rows.
+                isBlocked = { entry -> BlockedApps.isBlocked(entry, ctx.blockedPackages.orEmpty(), userShortcutPackages) },
             )
         }
         val state = session.state

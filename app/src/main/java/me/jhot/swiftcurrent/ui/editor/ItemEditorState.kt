@@ -37,9 +37,10 @@ data class Candidates(
  *
  * - [capacity] is the most favorites home can draw, or null in a pop-up. It does not gate adding: a
  *   list past it keeps every entry, and [overLimit] and [firstHiddenIndex] flag it.
- * - A favorite whose app is gone ([isMissing]), or whose conditions do not hold right now
- *   ([isInactive]), stays in the saved list, but home skips it, so it is not counted and does not
- *   use one of the drawn slots ([counter], [overLimit] and [firstHiddenIndex] account for that).
+ * - A favorite whose app is gone ([isMissing]), whose conditions do not hold right now
+ *   ([isInactive]), or which Meld blocks ([isBlocked]), stays in the saved list, but home skips it,
+ *   so it is not counted and does not use one of the drawn slots ([counter], [overLimit] and
+ *   [firstHiddenIndex] account for that).
  * - In a pop-up the app's own shortcuts are one movable row. [ownShortcutsApp] is its package (null
  *   when the host is not an app); [ownShortcutsIndex] is its place among the rows, or null when the
  *   stored pop-up left it out (hidden).
@@ -61,6 +62,8 @@ class ItemEditorState(
     private val isMissing: (Entry) -> Boolean = { false },
     /** True for an entry whose conditions are not met right now, so home is not showing it. */
     private val isInactive: (Entry) -> Boolean = { false },
+    /** True for an entry Meld's blocked packages keep off home. */
+    private val isBlockedEntry: (Entry) -> Boolean = { false },
     /** What entries are called. The host passes one over every app and shortcut, not only the ones on offer. */
     labels: Labels? = null,
     private val newId: () -> String = { "folder-" + UUID.randomUUID() },
@@ -132,9 +135,9 @@ class ItemEditorState(
 
     val folders: List<Entry> get() = folderList.toList()
 
-    private fun shown(e: Entry) = !isMissing(e) && !isInactive(e)
+    private fun shown(e: Entry) = !isMissing(e) && !isInactive(e) && !isBlockedEntry(e)
 
-    /** How many entries home can show right now: the ones that are neither missing nor condition-inactive. */
+    /** How many entries home can show right now: the ones that are neither missing, condition-inactive nor blocked. */
     private val shownCount: Int get() = entries.count(::shown)
 
     val counter: String
@@ -159,8 +162,11 @@ class ItemEditorState(
 
     fun missing(e: Entry): Boolean = isMissing(e)
 
-    /** True while the entry's conditions keep it off home; the list draws it dimmed. */
-    fun isDimmed(e: Entry): Boolean = isInactive(e)
+    /** True while Meld's blocked packages keep the entry off home. */
+    fun isBlocked(e: Entry): Boolean = isBlockedEntry(e)
+
+    /** True while the entry's conditions or a Meld block keep it off home; the list draws it dimmed. */
+    fun isDimmed(e: Entry): Boolean = isInactive(e) || isBlockedEntry(e)
 
     /** Names given to apps in this editor session, by component; a blank one means the system name again. */
     private val renamedApps = mutableStateMapOf<String, String>()

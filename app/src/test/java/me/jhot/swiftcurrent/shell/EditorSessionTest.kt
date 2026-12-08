@@ -54,6 +54,7 @@ class EditorSessionTest {
         target: EditorTarget = EditorTarget.Favorites,
         capacity: Int = 4,
         isInactive: (Entry) -> Boolean = { false },
+        isBlocked: (Entry) -> Boolean = { false },
     ): EditorSession = EditorSession(
         scope = CoroutineScope(StandardTestDispatcher(testScheduler)),
         update = store.update,
@@ -66,6 +67,7 @@ class EditorSessionTest {
         capacity = capacity,
         strings = EnglishEditorStrings,
         isInactive = isInactive,
+        isBlocked = isBlocked,
     )
 
     private fun EditorSession.offeredShortcut(): Entry = EditorSections.shortcutEntry(state.shortcutCandidates.first())
@@ -111,6 +113,23 @@ class EditorSessionTest {
 
         assertEquals(listOf(alpha, Entry(BETA, Target.App(BETA))), store.data.favorites)
         assertEquals(listOf(folder), store.data.folders)
+    }
+
+    @Test
+    fun a_blocked_favorite_stays_dimmed_and_does_not_count_as_shown() = runTest {
+        val store = FakeEditorStore(
+            LauncherData(
+                favorites = listOf(
+                    Entry("fav-alpha", Target.App(ALPHA)),
+                    Entry("fav-beta", Target.App(BETA)),
+                ),
+            ),
+        )
+        val session = session(store, isBlocked = { (it.target as? Target.App)?.component == BETA })
+        val beta = session.state.entries.single { it.id == "fav-beta" }
+        assertTrue(session.state.isBlocked(beta))
+        assertTrue(session.state.isDimmed(beta))
+        assertEquals("1 of 4", session.state.counter)
     }
 
     @Test

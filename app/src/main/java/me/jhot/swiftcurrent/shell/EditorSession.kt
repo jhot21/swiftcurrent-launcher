@@ -43,6 +43,7 @@ class EditorSession(
     capacity: Int,
     strings: EditorStrings,
     isInactive: (Entry) -> Boolean,
+    isBlocked: (Entry) -> Boolean = { false },
 ) {
     /** The host a pop-up rename is confined to; null for the favorites list. */
     private val hostId: String? = popupEntry?.id
@@ -98,6 +99,7 @@ class EditorSession(
                 selected = favorites, candidates = candidates, capacity = capacity, strings = strings,
                 isMissing = missing, labels = labels,
                 isInactive = isInactive,
+                isBlockedEntry = isBlocked,
                 onChange = { rows ->
                     val selected = rows.filterIsInstance<PopupRow.Item>().map { it.entry }
                     // The whole library goes with every write, so a folder made or unticked here is kept.
@@ -117,6 +119,7 @@ class EditorSession(
                 ownShortcutsApp = pkg,
                 ownShortcutsIndex = stored.indexOfFirst { it is PopupRow.OwnShortcuts }.takeIf { it >= 0 },
                 isMissing = missing, labels = labels,
+                isBlockedEntry = isBlocked,
                 onChange = { rows ->
                     val edited = self.copy(popup = Popup(rows))
                     val libs = built.folders

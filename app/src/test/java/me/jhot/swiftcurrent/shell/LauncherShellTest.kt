@@ -1876,6 +1876,30 @@ class LauncherShellTest {
     }
 
     @Test
+    fun editor_dims_a_blocked_favorite_with_the_blocked_subtitle() {
+        val deps = FakeDependencies(LauncherData(favorites = listOf(Entry("fav-alpha", Target.App(ALPHA)))), apps)
+        compose.setContent { LauncherShell(deps) }
+        compose.waitUntil(5_000) { exists("clock") }
+        openFavoritesEditor()
+        deps.context.value = ContextState(blockedPackages = setOf("pkg.alpha"))
+        val blocked = res(R.string.blocked_by_meld)
+        compose.waitUntil(5_000) {
+            androidx.compose.ui.semantics.SemanticsProperties.StateDescription in
+                compose.onNodeWithTag("sel-fav-alpha").fetchSemanticsNode().config
+        }
+        compose.onNodeWithTag("sel-fav-alpha").assert(
+            androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, blocked),
+        )
+        compose.onNodeWithText(blocked).assertExists()
+        deps.context.value = ContextState(blockedPackages = emptySet())
+        compose.waitUntil(5_000) {
+            androidx.compose.ui.semantics.SemanticsProperties.StateDescription !in
+                compose.onNodeWithTag("sel-fav-alpha").fetchSemanticsNode().config
+        }
+        compose.onAllNodesWithText(blocked).assertCountEquals(0)
+    }
+
+    @Test
     fun folder_and_shortcut_favorites_honour_conditions() {
         val on = listOf(work)
         val data = LauncherData(

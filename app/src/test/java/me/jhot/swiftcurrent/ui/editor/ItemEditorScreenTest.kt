@@ -464,5 +464,6 @@ class ItemEditorScreenTest {
         assertEquals(fake.groupExpanded, real.groupExpanded)
         assertEquals(fake.groupCollapsed, real.groupCollapsed)
         assertEquals(fake.overLimit("9 of 8"), real.overLimit("9 of 8"))
+        assertEquals(fake.blockedByMeld, real.blockedByMeld)
     }
 }

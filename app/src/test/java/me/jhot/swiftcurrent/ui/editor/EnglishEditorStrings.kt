@@ -45,5 +45,6 @@ object EnglishEditorStrings : EditorStrings {
     override fun bluetoothClause(name: String, whenTrue: Boolean) = "$name is " + if (whenTrue) "connected" else "not connected"
     override fun anyBluetoothClause(whenTrue: Boolean) = if (whenTrue) "any Bluetooth device is connected" else "no Bluetooth device is connected"
     override val hiddenByConditions = "Not shown on home: conditions not met"
+    override val blockedByMeld = "Blocked by Meld"
     override fun overLimit(counter: String) = "$counter · over the limit"
 }

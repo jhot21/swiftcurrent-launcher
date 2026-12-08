@@ -49,6 +49,9 @@ interface EditorStrings {
 
     /** Spoken state of a favorite that stays saved but is not on home because its conditions do not hold. */
     val hiddenByConditions: String
+
+    /** The line under, and spoken state of, a favorite Meld's blocks keep off home. */
+    val blockedByMeld: String
 }
 
 class ResourceEditorStrings(private val res: Resources) : EditorStrings {
@@ -107,6 +110,7 @@ class ResourceEditorStrings(private val res: Resources) : EditorStrings {
     override fun anyBluetoothClause(whenTrue: Boolean) =
         res.getString(if (whenTrue) R.string.editor_clause_any_bt_connected else R.string.editor_clause_no_bt_connected)
     override val hiddenByConditions get() = res.getString(R.string.editor_hidden_by_conditions)
+    override val blockedByMeld get() = res.getString(R.string.blocked_by_meld)
 }
 
 /**
