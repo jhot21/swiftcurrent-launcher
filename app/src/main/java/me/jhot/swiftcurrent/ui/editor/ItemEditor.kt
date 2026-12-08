@@ -284,6 +284,7 @@ private fun SelectedRow(
     }
     val label: String
     val subtitle: String?
+    val missing = row is PopupRow.Item && state.missing(row.entry)
     val blocked = row is PopupRow.Item && state.isBlocked(row.entry)
     when (row) {
         is PopupRow.Item -> {
@@ -292,7 +293,7 @@ private fun SelectedRow(
             val summary = if (mode == Mode.Favorites) conditionSummary(row.entry.conditions, state.strings) else null
             subtitle = when {
                 // A gone app is the more specific reason, so it keeps the subtitle even when Meld also blocks it.
-                state.missing(row.entry) -> state.strings.notInstalled
+                missing -> state.strings.notInstalled
                 blocked -> state.strings.blockedByMeld
                 else -> summary
             }
@@ -322,7 +323,14 @@ private fun SelectedRow(
             .then(if (dragging) Modifier.background(Tokens.card, Tokens.cardShape) else Modifier)
             .alpha(if (beyond || dimmed) 0.5f else 1f)
             .semantics {
-                if (dimmed) stateDescription = if (blocked) state.strings.blockedByMeld else state.strings.hiddenByConditions
+                // Same precedence as the subtitle: the more specific reason is spoken.
+                if (dimmed) {
+                    stateDescription = when {
+                        missing -> state.strings.notInstalled
+                        blocked -> state.strings.blockedByMeld
+                        else -> state.strings.hiddenByConditions
+                    }
+                }
                 customActions = listOfNotNull(
                     CustomAccessibilityAction(state.strings.moveUp) { if (index > 0) { state.move(index, index - 1); true } else false },
                     CustomAccessibilityAction(state.strings.moveDown) { if (index < count - 1) { state.move(index, index + 1); true } else false },

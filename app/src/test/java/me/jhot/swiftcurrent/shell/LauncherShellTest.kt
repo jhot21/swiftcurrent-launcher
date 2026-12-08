@@ -1900,6 +1900,28 @@ class LauncherShellTest {
     }
 
     @Test
+    fun editor_announces_a_missing_favorite_as_not_installed_even_when_blocked() {
+        val data = LauncherData(
+            favorites = listOf(
+                Entry("fav-alpha", Target.App(ALPHA)),
+                Entry("fav-gone", Target.App("pkg.gone/.Main"), customLabel = "Gone"),
+            ),
+        )
+        val deps = FakeDependencies(data, apps)
+        deps.context.value = ContextState(blockedPackages = setOf("pkg.gone"))
+        compose.setContent { LauncherShell(deps) }
+        compose.waitUntil(5_000) { exists("clock") }
+        // fav-alpha stays visible on Home, so the editor can be opened there.
+        openFavoritesEditor()
+        compose.onNodeWithTag("sel-fav-gone").assert(
+            androidx.compose.ui.test.SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.StateDescription,
+                res(R.string.editor_not_installed),
+            ),
+        )
+    }
+
+    @Test
     fun folder_and_shortcut_favorites_honour_conditions() {
         val on = listOf(work)
         val data = LauncherData(

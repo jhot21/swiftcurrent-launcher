@@ -133,6 +133,20 @@ class EditorSessionTest {
     }
 
     @Test
+    fun a_blocked_favorite_can_still_be_removed() = runTest {
+        val alpha = Entry("fav-alpha", Target.App(ALPHA))
+        val beta = Entry("fav-beta", Target.App(BETA))
+        val store = FakeEditorStore(LauncherData(favorites = listOf(alpha, beta)))
+        val session = session(store, isBlocked = { (it.target as? Target.App)?.component == BETA })
+        val blocked = session.state.entries.single { it.id == "fav-beta" }
+
+        session.state.toggle(blocked)
+
+        assertFalse(session.state.isSelected(blocked))
+        assertEquals(listOf(alpha), store.data.favorites)
+    }
+
+    @Test
     fun a_folder_unticked_stays_in_the_library() = runTest {
         val folder = Entry("folder", Target.Folder, popup = Popup(listOf(PopupRow.Item(Entry("inside", Target.App(BETA))))))
         val store = FakeEditorStore(LauncherData(favorites = listOf(folder), folders = listOf(folder)))
