@@ -3,7 +3,6 @@ package me.jhot.swiftcurrent.shell
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
@@ -56,7 +55,6 @@ import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
-import me.jhot.swiftcurrent.alarms.EventAlarm
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
 import me.jhot.swiftcurrent.context.DefaultMeldModes
@@ -105,6 +103,7 @@ import me.jhot.swiftcurrent.search.sources.UserShortcutSource
 import me.jhot.swiftcurrent.search.sources.webSearchRow
 import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shell.overlays.ActionSheetOverlay
+import me.jhot.swiftcurrent.shell.overlays.AlarmsOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventAlarmOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
 import me.jhot.swiftcurrent.shell.overlays.PopupOverlay
@@ -118,9 +117,7 @@ import me.jhot.swiftcurrent.shortcuts.userShortcutAppLabel
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
-import me.jhot.swiftcurrent.ui.agenda.RemovalTemplates
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
-import me.jhot.swiftcurrent.ui.agenda.removalLines
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -163,6 +160,8 @@ fun LauncherShell(
     permissions: PermissionRequesterFactory = { onResult -> rememberActivityPermissionRequester(onResult) },
     state: ShellState = remember { ShellState() },
     model: ShellData = remember(deps, ioDispatcher) { ShellData(deps, ioDispatcher) },
+    /** Told once the start-time notification check has decided, with whether it asked; for tests. */
+    onStartChecked: (asked: Boolean) -> Unit = {},
 ) {
     LaunchedEffect(model) { model.run() }
     val ready by model.ready.collectAsState()
@@ -171,7 +170,7 @@ fun LauncherShell(
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.black))
     } else {
-        key(token) { ShellContent(deps, model, state, ioDispatcher, permissions) }
+        key(token) { ShellContent(deps, model, state, ioDispatcher, permissions, onStartChecked) }
     }
 }
 
@@ -248,7 +247,14 @@ private fun ContactIntentSpec.toIntent(): Intent {
 }
 
 @Composable
-private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: ShellState, io: CoroutineDispatcher, permissions: PermissionRequesterFactory) {
+private fun ShellContent(
+    deps: LauncherDependencies,
+    model: ShellData,
+    state: ShellState,
+    io: CoroutineDispatcher,
+    permissions: PermissionRequesterFactory,
+    onStartChecked: (Boolean) -> Unit,
+) {
     val session = deps.session
     val screen by session.screen.collectAsState()
     val overlay by state.overlay.collectAsState()
@@ -259,7 +265,19 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val apps by model.namedApps.collectAsState()
     val scope = rememberCoroutineScope()
     val failedText = stringResource(R.string.search_launch_failed)
+    val noClockApp = stringResource(R.string.home_clock_no_app)
     val packageName = LocalContext.current.packageName
+    val openSettingsPage = rememberSettingsLauncher(deps, io, state::showMessage)
+    val notificationAsk = rememberNotificationAsk(deps, permissions, openSettingsPage)
+    // Once per process start, with an alarm on and the permission missing: the update from a build that never
+    // declared it leaves it denied, and rings then show nothing to stop them by.
+    LaunchedEffect(notificationAsk) {
+        val alarms = deps.alarms ?: return@LaunchedEffect
+        val ask = notificationAsk ?: return@LaunchedEffect
+        // The old alarms are imported first (it is safe to run twice, and waits for a run in progress): after an
+        // update the store may still be empty here, and no ask would come for alarms the import then adds.
+        onStartChecked(ask.atStart { withContext(io) { deps.importOldAlarms(); alarms.anyEnabled() } })
+    }
 
     val loadFailed by model.loadFailed.collectAsState()
     val loadFailedText = stringResource(R.string.load_failed)
@@ -312,15 +330,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
     val agendaFormatter = rememberAgendaFormatter()
     val locale = LocalLocale.current.platformLocale
     val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    val removalTemplates = RemovalTemplates(
-        untitled = stringResource(R.string.alarm_untitled),
-        cancelled = stringResource(R.string.alarm_removal_cancelled),
-        moved = stringResource(R.string.alarm_removal_moved),
-    )
     val marks = remember(alarmRows, agendaZone, alarmTimeFormat) { alarmMarks(alarmRows, agendaZone, alarmTimeFormat) }
-    val removals = remember(alarmRows, agendaZone, alarmTimeFormat, removalTemplates) {
-        removalLines(alarmRows, agendaZone, alarmTimeFormat, removalTemplates)
-    }
     // One pass gives the whole line and the part after the title, so Home can cut only the title.
     val nextLine = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone, agenda.calendarGranted) {
         if (agenda.calendarGranted) agendaFormatter.nextLineParts(agendaEvents, agendaNow, agendaZone) else null
@@ -352,7 +362,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             onNotice = { currentState.showMessage(ShellMessage.Notice(it)) },
         )
     }
-    val eventActions = remember(deps, model, launcher) {
+    val eventActions = remember(deps, model, launcher, notificationAsk) {
         EventOverlayActions(
             scope = scope,
             io = { currentIo },
@@ -361,6 +371,7 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             description = { deps.calendar.description(it) },
             startActivity = { deps.startActivity(it) },
             onNotice = { currentState.showMessage(ShellMessage.Notice(it)) },
+            afterSave = { notificationAsk?.afterSave() },
         )
     }
 
@@ -459,7 +470,12 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             ) {
                 HomeScreen(
                     state = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail),
-                    onClock = { launcher.intent(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
+                    // Without the alarm logic (a fake with none) there is no list to open.
+                    onClock = { if (deps.alarms != null) state.openAlarms() },
+                    onClockHold = {
+                        gestureTick()
+                        launcher.run { deps.clockApp()?.let(deps::startActivity) ?: LaunchOutcome.Failed(noClockApp) }
+                    },
                     // Without calendar access there is no agenda to show, so the tap offers to grant it.
                     onAgenda = { if (agenda.calendarGranted) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
                     onItem = ::activate,
@@ -589,10 +605,8 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
                 zone = agendaZone,
                 onEvent = { e -> state.dismissOverlay(); launcher.intent(AgendaIntents.view(e, agendaZone)) },
                 alarms = marks,
-                removals = removals,
                 // Without the alarm logic (a fake with no clock) a hold has nothing to open.
                 onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
-                onRemoveNow = eventActions::remove,
             )
         }
         when (val o = overlay) {
@@ -629,13 +643,28 @@ private fun ShellContent(deps: LauncherDependencies, model: ShellData, state: Sh
             )
             is Overlay.EventAlarm -> EventAlarmOverlay(
                 overlay = o,
-                io = io,
-                isNotHome = { deps.eventAlarms?.isHome == false },
                 actions = eventActions,
                 now = agendaNow,
                 zone = agendaZone,
                 onShowAgenda = state::openAgenda,
             )
+            is Overlay.Alarms -> deps.alarms?.let { alarms ->
+                AlarmsOverlay(
+                    overlay = o,
+                    presenter = alarms,
+                    scope = scope,
+                    io = io,
+                    now = { Instant.ofEpochMilli(deps.nowMs()) },
+                    zone = deps.zone(),
+                    onMessage = { state.showMessage(ShellMessage.Notice(it)) },
+                    onDismiss = state::dismissOverlay,
+                    onEditorClosed = { state.openAlarms() },
+                    system = deps.alarmSystem,
+                    notifications = notificationAsk,
+                    openSettings = openSettingsPage,
+                    onTick = { if (data.settings.haptics) deps.haptics.scrub(data.settings.scrubHaptic) },
+                )
+            }
             is Overlay.Rename -> RenameOverlay(
                 overlay = o,
                 data = data,

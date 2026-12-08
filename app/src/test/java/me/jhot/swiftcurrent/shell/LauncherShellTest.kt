@@ -1,7 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
 import android.content.Intent
-import android.provider.AlarmClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
@@ -503,42 +502,15 @@ class LauncherShellTest {
     }
 
     @Test
-    fun removing_now_from_the_agenda_drops_the_removal_line() {
+    fun a_saved_alarm_is_marked_and_handed_to_the_alarm_process() {
         val deps = holdEvent(teamSync)
         compose.onNodeWithText("Create alarm").performClick()
         waitForTag("event-alarm-sheet")
         compose.onNodeWithTag("alarm-save").performClick()
+
         waitForTag("agenda-alarm")
-        // The event is cancelled, so the alarm the clock holds is now one to be dismissed.
-        deps.fakeCalendar.alarmRows = emptyList()
-        val id = kotlinx.coroutines.runBlocking {
-            deps.eventAlarms.reconcile()
-            deps.eventAlarms.all.first().single().id
-        }
-        waitForTag("agenda-removal-$id")
-        compose.onNodeWithText(res(R.string.alarm_remove)).performClick()
-        waitForNoTag("agenda-removal-$id")
         waitForTag("agenda-sheet")
-    }
-
-    @Test
-    fun an_alarm_no_clock_app_took_says_so_and_leaves_the_agenda_open() {
-        val deps = startWithAgenda(listOf(teamSync))
-        deps.fakeAlarmPlatform.takesAlarms = false
-        waitForTag("event")
-        compose.onNodeWithTag("date").performClick()
-        waitForTag("agenda-sheet")
-
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
-        compose.onNodeWithText("Create alarm").performClick()
-        waitForTag("event-alarm-sheet")
-        compose.onNodeWithTag("alarm-save").performClick()
-
-        waitForTag("shell-message")
-        compose.onNodeWithText("No clock app took the alarm.").assertIsDisplayed()
-        waitForTag("agenda-sheet")
-        assertTrue(!exists("agenda-alarm"))
+        compose.waitUntil(5_000) { deps.alarmReconciles.get() > 0 }
     }
 
     @Test
@@ -958,20 +930,34 @@ class LauncherShellTest {
     }
 
     @Test
-    fun clock_tap_starts_the_default_clock_app() {
+    fun tapClock_opensAlarms() {
         val deps = start()
         compose.onNodeWithTag("clock").performClick()
-        compose.waitUntil(5_000) { deps.started.isNotEmpty() }
-        assertEquals(AlarmClock.ACTION_SHOW_ALARMS, deps.started.single().action)
+        waitForTag("alarms")
+        assertTrue("the tap no longer hands over to Clock", deps.started.isEmpty())
+        back()
+        waitForNoTag("alarms")
+        compose.onNodeWithTag("clock").assertIsDisplayed()
     }
 
     @Test
-    fun a_clock_app_that_cannot_start_shows_a_message() {
+    fun holdClock_opensSystemClock() {
         val deps = start()
-        deps.startOutcome = LaunchOutcome.Failed("No clock app")
-        compose.onNodeWithTag("clock").performClick()
+        val clock = Intent(Intent.ACTION_MAIN).setClassName("com.google.android.deskclock", "com.android.deskclock.DeskClock")
+        deps.clockAppIntent = clock
+        compose.onNodeWithTag("clock").performTouchInput { longClick() }
+        compose.waitUntil(5_000) { deps.started.isNotEmpty() }
+        assertEquals(clock, deps.started.single())
+    }
+
+    @Test
+    fun holdClock_noClock_saysSo() {
+        val deps = start()
+        deps.clockAppIntent = null
+        compose.onNodeWithTag("clock").performTouchInput { longClick() }
         waitForTag("shell-message")
-        compose.onNodeWithText("No clock app").assertIsDisplayed()
+        compose.onNodeWithText("No clock app found").assertIsDisplayed()
+        assertTrue(deps.started.isEmpty())
     }
 
     @Test

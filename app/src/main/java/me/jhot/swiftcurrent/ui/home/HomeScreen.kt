@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.Entry
+import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
@@ -67,6 +69,8 @@ fun HomeScreen(
     onAgenda: () -> Unit,
     onItem: (Entry) -> Unit,
     onAddFavorites: () -> Unit = {},
+    // A long press on the time: the phone's own clock app.
+    onClockHold: () -> Unit = {},
     insets: WindowInsets = WindowInsets.systemBars,
     // How many favorites fit, reported for the spacing preview (HomeSpacingPage), which says when a row drops off.
     onCapacity: (Int) -> Unit = {},
@@ -94,17 +98,30 @@ fun HomeScreen(
                 .padding(top = topInset, bottom = bottomInset),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Tokens.homeGutter)) {
-                AppText(state.clock, AppType.clock, Modifier.testTag("clock").clickable(onClick = onClock))
+            // The date and event lines take a tap along their whole row, gutters included, up to the edge strip an
+            // edge swipe owns (the same width the app list reserves for its alphabet).
+            val strip = this@BoxWithConstraints.maxWidth * ScrubberDefaults.STRIP_FRACTION
+            val agendaTap = Modifier.fillMaxWidth().padding(end = strip).clickable(onClick = onAgenda)
+                .padding(start = Tokens.homeGutter, end = (Tokens.homeGutter - strip).coerceAtLeast(0.dp))
+            Column(Modifier.fillMaxWidth()) {
                 AppText(
-                    state.date, AppType.body, Modifier.testTag("date").clickable(onClick = onAgenda),
+                    state.clock, AppType.clock,
+                    Modifier.padding(horizontal = Tokens.homeGutter).testTag("clock").combinedClickable(
+                        onClickLabel = stringResource(R.string.home_clock_alarms),
+                        onLongClickLabel = stringResource(R.string.home_clock_open_app),
+                        onLongClick = onClockHold,
+                        onClick = onClock,
+                    ),
+                )
+                AppText(
+                    state.date, AppType.body, Modifier.testTag("date").then(agendaTap),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (state.nextEvent != null) {
                     // Only the title gives way, so the time and the "+N" stay readable, as in Niagara.
                     val tail = state.nextEventTail
                     Row(
-                        Modifier.testTag("event").padding(top = 4.dp).clickable(onClick = onAgenda)
+                        Modifier.testTag("event").padding(top = 4.dp).then(agendaTap)
                             // One text with the whole line, so it reads and matches as before the split.
                             .clearAndSetSemantics { text = AnnotatedString(state.nextEvent) },
                     ) {

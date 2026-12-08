@@ -13,12 +13,11 @@ import me.jhot.swiftcurrent.agenda.LocationIntents
 import me.jhot.swiftcurrent.agenda.send.EventDetails
 import me.jhot.swiftcurrent.agenda.send.EventSendAction
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
-import me.jhot.swiftcurrent.alarms.AlarmRule
-import me.jhot.swiftcurrent.alarms.AlarmState
-import me.jhot.swiftcurrent.alarms.CreateResult
-import me.jhot.swiftcurrent.alarms.EventAlarm
-import me.jhot.swiftcurrent.alarms.EventAlarms
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.OccurrenceKey
+import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.events.EventTiming
+import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import java.time.ZoneId
 import java.util.Locale
@@ -42,6 +41,8 @@ class EventOverlayActions(
     private val description: (Long) -> String?,
     private val startActivity: (Intent) -> LaunchOutcome,
     private val onNotice: (String) -> Unit,
+    /** After an alarm is made: the notification permission is asked for then, as after a save in the alarm list. */
+    private val afterSave: () -> Unit = {},
 ) {
     /** Installed send apps, then the event's links, then Share. */
     fun menu(location: String?, description: String?, installed: Set<String>): List<EventMenuEntry> =
@@ -49,8 +50,9 @@ class EventOverlayActions(
             EventMenuActions.links(location, description).map { EventMenuEntry.Link(it) } +
             EventMenuEntry.Send(EventSendActions.share)
 
-    fun hasAlarm(rows: List<EventAlarm>, key: OccurrenceKey): Boolean =
-        rows.any { it.key == key && (it.state == AlarmState.WAITING || it.state == AlarmState.IN_CLOCK) }
+    /** A live alarm: a dropped one is only explained, and the menu offers to create one again. */
+    fun hasAlarm(rows: List<Alarm>, key: OccurrenceKey): Boolean =
+        rows.any { it.rule.eventLink?.key == key && it.enabled && !it.dropped }
 
     fun send(action: EventSendAction, event: AgendaEvent, title: String, zone: ZoneId, locale: Locale) {
         // The description is read again inside the launch, so a tap before it first arrived still sends it.
@@ -66,25 +68,16 @@ class EventOverlayActions(
         }
     }
 
-    fun create(event: AgendaEvent, rule: AlarmRule, noClock: String, past: String) {
+    fun create(event: AgendaEvent, timing: EventTiming, past: String) {
         val alarms = alarms ?: return
         scope.launch {
-            when (withContext(io()) { alarms.create(event, rule) }) {
-                CreateResult.NO_CLOCK -> onNotice(noClock)
-                // The sheet judges "past" by a time that can be a minute old.
-                CreateResult.PAST -> onNotice(past)
-                CreateResult.SAVED -> Unit
-            }
+            // The sheet judges "past" by a time that can be a minute old.
+            if (withContext(io()) { alarms.create(event, timing) }) afterSave() else onNotice(past)
         }
     }
 
     fun removeFor(key: OccurrenceKey) {
         val alarms = alarms ?: return
         scope.launch { withContext(io()) { alarms.removeFor(key) } }
-    }
-
-    fun remove(id: Long) {
-        val alarms = alarms ?: return
-        scope.launch { withContext(io()) { alarms.remove(id) } }
     }
 }

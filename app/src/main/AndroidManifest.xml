@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -13,10 +14,19 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- CALL_PHONE implies a telephony radio to the store; the launcher runs without one. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <!-- Normal permission: event alarms are made and dismissed in the clock app. -->
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- Granted at install: an event alarm is handed to the clock app at a set time, also in Doze. -->
+    <!-- Granted at install: alarms ring at their exact time, also in Doze. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Alarms are set again after a reboot, before the first unlock. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- A ringing alarm plays from a foreground service, which USE_EXACT_ALARM lets be of the systemExempted type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- The ringing screen over the lock screen; granted at install when not from the Play Store. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Ringing, upcoming, snoozed and missed alarm notifications. Asked for at run time; a ring sounds without it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The device stays awake while an alarm rings. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
          search's pill is sent, to that engine. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -105,10 +115,124 @@
             </intent-filter>
         </activity>
 
-        <!-- The one wake-up for event alarms. -->
+        <!-- Moves the event alarms an older version kept for the Clock handoff into the alarm store. In the launcher
+             process, whose database holds them, so it hears BOOT_COMPLETED only after the first unlock. Exported to
+             hear the system: both actions are protected broadcasts, and the import is safe to run again. -->
         <receiver
-            android:name=".alarms.AlarmWakeReceiver"
-            android:exported="false" />
+            android:name=".clock.events.ImportReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The alarm clock runs in :alarm, direct-boot aware so it rings before the first unlock. Only :alarm sets
+             wake-ups or changes alarm state; the launcher asks it through CommandReceiver. -->
+        <receiver
+            android:name=".clock.engine.CommandReceiver"
+            android:directBootAware="true"
+            android:exported="false"
+            android:process=":alarm" />
+
+        <receiver
+            android:name=".clock.engine.FireReceiver"
+            android:directBootAware="true"
+            android:exported="false"
+            android:process=":alarm" />
+
+        <!-- Exported to hear the system: each action is a protected broadcast no app can send, and all it does is an
+             idempotent recompute. -->
+        <receiver
+            android:name=".clock.engine.SystemReceiver"
+            android:directBootAware="true"
+            android:exported="true"
+            android:process=":alarm">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Rings an alarm. Started by FireReceiver, and by its own notification's Snooze and Stop. -->
+        <service
+            android:name=".clock.ring.RingingService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:process=":alarm" />
+
+        <!-- Only ever opened by the ring's full-screen intent; shows nothing but the ringing alarm. -->
+        <activity
+            android:name=".clock.ring.RingingActivity"
+            android:directBootAware="true"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:process=":alarm"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
+
+        <!-- Other apps (Tasker, assistants) create, dismiss and snooze alarms here, through the alias below. Shows
+             nothing. In the launcher process, which writes alarms as Home does; it is not direct-boot aware, so
+             before the first unlock these intents do not reach Swiftcurrent. singleTop: a request sent while
+             another is still open arrives as a new intent instead of being dropped. One activity class per alias: a
+             singleTop instance receives new intents sent through any alias of its class, so with one shared class a
+             SET_ALARM could reach an instance opened through the open alias, and the class decides what is allowed. -->
+        <activity
+            android:name=".clock.api.AlarmChangeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".clock.api.AlarmListActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The way in from other apps for changing alarms, only with the permission Clock asks for too. -->
+        <activity-alias
+            android:name=".AlarmClockApi"
+            android:exported="true"
+            android:permission="com.android.alarm.permission.SET_ALARM"
+            android:targetActivity=".clock.api.AlarmChangeActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SET_ALARM" />
+                <action android:name="android.intent.action.DISMISS_ALARM" />
+                <action android:name="android.intent.action.SNOOZE_ALARM" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- SHOW_ALARMS opens Swiftcurrent's alarm list and changes nothing, so any app may ask. The activity refuses
+             every other action that arrives through this alias. -->
+        <activity-alias
+            android:name=".AlarmListApi"
+            android:exported="true"
+            android:targetActivity=".clock.api.AlarmListActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SHOW_ALARMS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Room's, which is direct-boot aware. In the main process, opening the clock database from :alarm before the
+             first unlock would start the launcher process, which crashes there. -->
+        <service
+            android:name="androidx.room.MultiInstanceInvalidationService"
+            android:exported="false"
+            android:process=":alarm"
+            tools:node="merge" />
 
         <service
             android:name=".lock.LockService"

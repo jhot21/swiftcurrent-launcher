@@ -6,11 +6,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import me.jhot.swiftcurrent.clock.api.AlarmApi
+import me.jhot.swiftcurrent.clock.api.ApiRequest
+import me.jhot.swiftcurrent.clock.api.ApiResult
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
+import me.jhot.swiftcurrent.clock.engine.ClockGraph
+import me.jhot.swiftcurrent.clock.engine.isAlarmProcess
 import me.jhot.swiftcurrent.context.BLUETOOTH_CHANGE_ACTIONS
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -38,29 +47,60 @@ open class SwiftcurrentApp : Application() {
 
     private val alarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Brings the stored alarms up to date; [done] runs when that has finished, however it went. */
-    fun reconcileAlarms(done: () -> Unit = {}) {
+    /**
+     * Moves the event alarms an older version kept for the Clock handoff into the alarm store; [done] runs when that
+     * has finished, however it went. Safe to run any number of times.
+     */
+    fun importOldAlarms(done: () -> Unit = {}) {
         alarmScope.launch {
             try {
-                dependencies.eventAlarms?.reconcile()
+                dependencies.importOldAlarms()
             } catch (e: Exception) {
-                // An alarm that could not be looked after must not take the launcher down with it.
-                Log.e("EventAlarms", "reconcile failed", e)
+                // An import that failed is tried again at the next start; it must not take the launcher down.
+                Log.e("AlarmImport", "import failed", e)
             } finally {
                 done()
             }
         }
     }
 
+    /**
+     * Handles what another app asked of the alarms, off the main thread and beyond the activity that received it;
+     * [done] gets the result, or null if it failed.
+     */
+    fun handleAlarmRequest(api: AlarmApi, request: ApiRequest, done: (ApiResult?) -> Unit) {
+        alarmScope.launch {
+            val result = try {
+                api.handle(request)
+            } catch (e: Exception) {
+                Log.e("AlarmApi", "alarm request failed", e)
+                null
+            }
+            done(result)
+        }
+    }
+
+    /** Waits for every alarm request and import started so far: tests settle on this instead of polling. */
+    @VisibleForTesting
+    internal suspend fun awaitAlarmWork() = alarmScope.coroutineContext.job.children.toList().joinAll()
+
+    /** Seam for tests: Robolectric runs every app as the main process. */
+    protected open fun currentProcessName(): String = getProcessName().orEmpty()
+
     override fun onCreate() {
         super.onCreate()
+        // Before anything else: :alarm may run before the first unlock, where launcher storage cannot be read.
+        if (isAlarmProcess(currentProcessName())) {
+            ClockGraph.of(this)
+            return
+        }
         // App lifetime: never unregistered, so any screen-off resets the launcher.
         registerReceiver(ScreenResetReceiver(session), ScreenResetReceiver.filter(), Context.RECEIVER_NOT_EXPORTED)
 
-        // A removal waits for the screen to go off, so that the clock app is never seen.
+        // Screen off is one of the calendar check's triggers, while this process runs.
         registerReceiver(
             object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = reconcileAlarms()
+                override fun onReceive(context: Context, intent: Intent) = ClockCommands.reconcile(context)
             },
             ScreenResetReceiver.filter(),
             Context.RECEIVER_NOT_EXPORTED,
@@ -89,7 +129,8 @@ open class SwiftcurrentApp : Application() {
         )
         // A stopped process missed every broadcast, so read once at start.
         dependencies.refreshContext()
-        // Also what re-arms the wake-up after a reboot: as home app, this process starts with the phone.
-        reconcileAlarms()
+        // After an update the launcher starts (as home app) before anything else touches the old alarms.
+        importOldAlarms()
+        ClockCommands.reconcile(this)
     }
 }

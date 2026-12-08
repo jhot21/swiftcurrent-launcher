@@ -22,7 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,11 +63,9 @@ class AgendaSheetTest {
         onEvent: (AgendaEvent) -> Unit = {},
         onDismiss: () -> Unit = {},
         alarms: Map<OccurrenceKey, AlarmMark> = emptyMap(),
-        removals: List<RemovalLine> = emptyList(),
         onEventHold: (AgendaEvent) -> Unit = {},
-        onRemoveNow: (Long) -> Unit = {},
     ) = compose.setContent {
-        AgendaSheet(days, onNewEvent, onDismiss, now, zone, onEvent, alarms, removals, onEventHold, onRemoveNow)
+        AgendaSheet(days, onNewEvent, onDismiss, now, zone, onEvent, alarms, onEventHold)
     }
 
     @Test
@@ -264,20 +262,6 @@ class AgendaSheetTest {
         compose.mainClock.advanceTimeBy(10_000)
         compose.waitForIdle()
         compose.onNodeWithText(DROPPED).assertIsDisplayed()
-    }
-
-    @Test
-    fun a_pending_removal_shows_its_line_and_remove_button() {
-        val removed = mutableListOf<Long>()
-        show(
-            emptyList(),
-            removals = listOf(RemovalLine(7, "Standup was cancelled, alarm still set for 8:00")),
-            onRemoveNow = { removed += it },
-        )
-
-        compose.onNodeWithText("Standup was cancelled, alarm still set for 8:00").assertIsDisplayed()
-        compose.onNodeWithText("Remove").performClick()
-        assertEquals(listOf(7L), removed)
     }
 
     private companion object {

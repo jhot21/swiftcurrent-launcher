@@ -13,11 +13,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.CalendarRepository
-import me.jhot.swiftcurrent.alarms.AlarmRule
-import me.jhot.swiftcurrent.alarms.AlarmState
-import me.jhot.swiftcurrent.alarms.EventAlarm
-import me.jhot.swiftcurrent.alarms.EventAlarms
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.EventLink
+import me.jhot.swiftcurrent.clock.OccurrenceKey
+import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.events.EventTiming
 import me.jhot.swiftcurrent.core.LauncherData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,7 +158,7 @@ class AgendaControllerTest {
     fun stored_alarms_are_followed() = runBlocking {
         val agenda = controller()
         val job = launch(Dispatchers.IO) { agenda.followAlarms() }
-        fake.eventAlarms.create(later, AlarmRule.BeforeStart(10))
+        fake.eventAlarms.create(later, EventTiming.BeforeStart(10))
         withTimeout(5_000) { agenda.state.first { it.storedAlarms.isNotEmpty() } }
         job.cancelAndJoin()
     }
@@ -168,7 +169,7 @@ class AgendaControllerTest {
         agenda = controller(
             hooked {
                 runBlocking {
-                    fake.eventAlarms.create(later, AlarmRule.BeforeStart(10))
+                    fake.eventAlarms.create(later, EventTiming.BeforeStart(10))
                     withTimeout(5_000) { agenda.state.first { it.storedAlarms.isNotEmpty() } }
                 }
             },
@@ -180,15 +181,24 @@ class AgendaControllerTest {
     }
 
     @Test
-    fun a_rung_alarm_is_left_out_and_a_dropped_one_kept() {
-        fun alarm(id: Long, atMs: Long, state: AlarmState) = EventAlarm(
-            id, OccurrenceKey(id, null), 1, "t", Instant.ofEpochMilli(atMs), AlarmRule.BeforeStart(0),
-            Instant.ofEpochMilli(atMs), "l", state,
+    fun a_rung_or_switched_off_alarm_is_left_out_and_a_dropped_one_kept_until_its_event_starts() {
+        fun alarm(id: Long, atMs: Long, startMs: Long = atMs, dropped: Boolean = false, enabled: Boolean = true) = Alarm(
+            id,
+            Rule.EventFixed(Instant.ofEpochMilli(atMs), EventLink(OccurrenceKey(id, null), 1, "t", Instant.ofEpochMilli(startMs))),
+            "l",
+            enabled = enabled,
+            dropped = dropped,
         )
         val state = AgendaState(
             now = Instant.ofEpochMilli(1_000),
             zone = ZoneId.of("UTC"),
-            storedAlarms = listOf(alarm(1, 500, AlarmState.WAITING), alarm(2, 2_000, AlarmState.WAITING), alarm(3, 500, AlarmState.DROPPED)),
+            storedAlarms = listOf(
+                alarm(1, 500),
+                alarm(2, 2_000),
+                alarm(3, 500, startMs = 3_000, dropped = true),
+                alarm(4, 500, startMs = 900, dropped = true),
+                alarm(5, 2_000, enabled = false),
+            ),
         )
         assertEquals(listOf(2L, 3L), state.alarmRows.map { it.id })
     }
@@ -199,6 +209,6 @@ class AgendaControllerTest {
             override val eventAlarms: EventAlarms? = null
         })
         withTimeout(5_000) { agenda.followAlarms() }
-        assertEquals(emptyList<EventAlarm>(), agenda.state.value.storedAlarms)
+        assertEquals(emptyList<Alarm>(), agenda.state.value.storedAlarms)
     }
 }

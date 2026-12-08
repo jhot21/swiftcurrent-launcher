@@ -263,9 +263,6 @@
     <string name="alarm_hold">Hold to change its alarm</string>
     <string name="alarm_dropped">Alarm dropped: the event moved and its alarm time had passed</string>
     <string name="alarm_why_dropped">Why the alarm was dropped</string>
-    <string name="alarm_remove">Remove</string>
-    <string name="alarm_removal_cancelled">%1$s was cancelled, alarm still set for %2$s</string>
-    <string name="alarm_removal_moved">%1$s moved, alarm still set for %2$s</string>
     <string name="alarm_menu_create">Create alarm</string>
     <string name="alarm_menu_change">Change alarm</string>
     <string name="alarm_menu_remove">Remove alarm</string>
@@ -283,10 +280,8 @@
     <string name="alarm_custom_minutes">Minutes before start</string>
     <string name="alarm_starts">Starts %1$s</string>
     <string name="alarm_at_time">Alarm at %1$s</string>
-    <string name="alarm_not_home">Swiftcurrent isn\'t your home app, so this alarm won\'t be set.</string>
     <string name="alarm_save">Save</string>
     <string name="alarm_past">That time has already passed.</string>
-    <string name="alarm_no_clock">No clock app took the alarm.</string>
     <string name="calendar_access_needed">Allow calendar access to see your agenda</string>
     <string name="calendar_access_grant">Grant</string>
     <string name="calendar_filter_title">Calendars</string>
@@ -442,4 +437,142 @@
     <string name="settings_advanced_setup">Setup</string>
     <string name="settings_advanced_setup_desc">Default launcher, contacts, calendar and quick lock</string>
     <string name="home_add_favorites">Add your favorites</string>
+    <!-- Alarm clock: ringing and its notifications. -->
+    <string name="alarm_default_label">Alarm</string>
+    <string name="alarm_snooze">Snooze</string>
+    <string name="alarm_stop">Stop</string>
+    <string name="alarm_dismiss">Dismiss</string>
+    <string name="alarm_upcoming">Upcoming alarm</string>
+    <string name="alarm_snoozed">Snoozed alarm</string>
+    <!-- Ends an upcoming or snoozed alarm, from its notification (Clock's wording). -->
+    <string name="alarm_dismiss_alarm">Dismiss alarm</string>
+    <!-- A notice's day and time, then the alarm's name: "Sun 1:48 AM - Wake". -->
+    <string name="alarm_notice_text">%1$s - %2$s</string>
+    <string name="alarm_missed">Missed alarm</string>
+    <!-- The ringing screen after its Stop, as Clock says it. -->
+    <string name="alarm_off">Alarm off</string>
+    <!-- What TalkBack reads of the ringing screen: the alarm's name, then the time now. -->
+    <string name="alarm_ringing_description">%1$s, %2$s</string>
+    <!-- Toasted when another app (Tasker, an assistant) sets an alarm; the argument is its day and time. -->
+    <string name="alarm_api_set">Alarm set for %1$s</string>
+    <!-- An alarm's name, then its time or snooze end. Quoted so that the spaces around the dot are kept. -->
+    <string name="alarm_notice_line">"%1$s  \u00b7  %2$s"</string>
+    <string name="alarm_channel_ringing">Ringing alarms</string>
+    <string name="alarm_channel_service">Alarm starting</string>
+    <string name="alarm_channel_upcoming">Upcoming alarms</string>
+    <string name="alarm_channel_snoozed">Snoozed alarms</string>
+    <string name="alarm_channel_missed">Missed alarms</string>
+    <string name="alarm_channel_backup">Alarms when ringing could not start</string>
+    <string name="alarm_channel_changes">Alarms changed by the calendar</string>
+    <string name="alarm_cancelled">Event cancelled, alarm removed</string>
+    <string name="alarm_still_in_clock">Alarm still set in Clock</string>
+    <string name="alarm_still_in_clock_text">%1$s: Swiftcurrent no longer removes this from Clock. Delete it there if you don\'t want it.</string>
+    <string name="alarm_open_clock">Open Clock</string>
+    <!-- The time on Home: a tap opens the alarm list, a long press the phone's own clock app. -->
+    <string name="home_clock_alarms">Alarms</string>
+    <string name="home_clock_open_app">Open clock app</string>
+    <string name="home_clock_no_app">No clock app found</string>
+    <!-- Alarm list and editor. -->
+    <string name="alarms_title">Alarms</string>
+    <string name="alarm_add">Add alarm</string>
+    <string name="alarm_today">Today</string>
+    <string name="alarm_tomorrow">Tomorrow</string>
+    <string name="alarm_every_day">Every day</string>
+    <string name="alarm_not_scheduled">Not scheduled</string>
+    <string name="alarm_scheduled_for">Scheduled for %1$s</string>
+    <!-- An event alarm's card: the event's title, then how long before its start it rings. -->
+    <string name="alarm_event_offset">%1$d min before</string>
+    <!-- Punctuation that closes an event alarm's title. It rides with the title, so an ellipsis takes it when the
+         title does not fit. -->
+    <string name="alarm_event_comma">,</string>
+    <string name="alarm_snoozing_until">Snoozing until %1$s</string>
+    <!-- The switch on a card; the argument is the alarm's time. -->
+    <string name="alarm_switch">%1$s alarm</string>
+    <string name="alarm_edit">Edit</string>
+    <string name="alarm_schedule">Schedule alarm</string>
+    <string name="alarm_cancel">Cancel</string>
+    <string name="alarm_pause">Pause alarm</string>
+    <!-- A weekly alarm's pause: its first and last date, as "Dec 7 – 9". -->
+    <string name="alarm_paused">Pause alarm %1$s</string>
+    <string name="alarm_name">Alarm name</string>
+    <string name="alarm_sound">Sound</string>
+    <string name="alarm_sound_default">Default</string>
+    <string name="alarm_sound_silent">Silent</string>
+    <string name="alarm_sound_chosen">Chosen sound</string>
+    <string name="alarm_vibrate">Vibrate</string>
+    <string name="alarm_delete">Delete</string>
+    <string name="alarm_deleted">Alarm deleted</string>
+    <string name="alarm_too_many">There are too many alarms already.</string>
+    <string name="alarm_gone">That alarm is gone.</string>
+    <string name="alarm_cannot_ring">That alarm can no longer ring.</string>
+    <!-- The alarm kept changing (it rang or snoozed) while it was being saved; nothing was written. -->
+    <string name="alarm_busy">The alarm just changed. Try again.</string>
+    <!-- The confirmation after an alarm is made or switched on, as Clock words it: one, two or three of the parts below. -->
+    <string name="alarm_set_1">Alarm set for %1$s from now.</string>
+    <string name="alarm_set_2">Alarm set for %1$s and %2$s from now.</string>
+    <string name="alarm_set_3">Alarm set for %1$s, %2$s, and %3$s from now.</string>
+    <string name="alarm_set_soon">Alarm set for less than 1 minute from now.</string>
+    <plurals name="alarm_set_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="alarm_set_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="alarm_set_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="alarm_undo">Undo</string>
+    <!-- A weekly alarm's card while a pause skips its next days: the day (or date) it rings again. -->
+    <string name="alarm_resume_on">Resume on %1$s</string>
+    <string name="alarm_more">More options</string>
+    <string name="alarm_settings">Settings</string>
+    <string name="alarm_is_off">Alarm is off</string>
+    <!-- The alarm list's warning card: what keeps alarms from ringing or showing, each with a button to fix it. -->
+    <string name="health_fix">Settings</string>
+    <string name="health_retry">Try again</string>
+    <string name="health_allow">Allow</string>
+    <plurals name="health_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+    <string name="health_fewer">Show less</string>
+    <string name="health_not_scheduled_title">An alarm could not be set</string>
+    <string name="health_not_scheduled_text">It will not ring until it is set again.</string>
+    <string name="health_exact_title">Alarms cannot be set on time</string>
+    <string name="health_exact_text">Allow alarms and reminders for Swiftcurrent.</string>
+    <string name="health_dnd_silence_title">Do Not Disturb silences alarms</string>
+    <string name="health_dnd_silence_text">Total silence is on, so no alarm will sound.</string>
+    <string name="health_dnd_blocks_title">Do Not Disturb blocks alarms</string>
+    <string name="health_dnd_blocks_text">Let alarms through Do Not Disturb, or they will not sound.</string>
+    <string name="health_volume_title">Alarm volume is off</string>
+    <string name="health_volume_text">Alarms will ring without sound.</string>
+    <string name="health_notifications_title">Notifications are off</string>
+    <string name="health_notifications_text">Without them a ringing alarm may have no Stop button on the lock screen, and snoozed and upcoming alarms are not shown.</string>
+    <string name="health_home_title">Swiftcurrent is not the home app</string>
+    <string name="health_home_text">With notifications or full-screen alerts off, a ringing alarm opens its screen only while Swiftcurrent is the home app.</string>
+    <string name="health_channel_title">Ringing alarm notifications are turned down</string>
+    <string name="health_channel_text">A ringing alarm may not show its screen or its Stop button.</string>
+    <string name="health_full_screen_title">Full-screen alarms are off</string>
+    <string name="health_full_screen_text">A ringing alarm cannot open over the lock screen.</string>
+    <!-- The alarm settings page, laid out as Clock's. -->
+    <string name="alarm_settings_section">Alarms</string>
+    <string name="alarm_settings_back">Back</string>
+    <string name="alarm_silence_after">Silence after</string>
+    <string name="alarm_snooze_length">Snooze length</string>
+    <string name="alarm_volume">Alarm volume</string>
+    <string name="alarm_crescendo">Gradually increase volume</string>
+    <string name="alarm_never">Never</string>
+    <plurals name="alarm_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="alarm_volume_buttons">Volume buttons during alarm</string>
+    <string name="alarm_volume_control">Control volume</string>
+    <string name="alarm_volume_snooze">Snooze</string>
+    <string name="alarm_volume_dismiss">Dismiss</string>
+    <string name="alarm_volume_nothing">Do nothing</string>
+    <string name="alarm_week_start">Start week on</string>
 </resources>

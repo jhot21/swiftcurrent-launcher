@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.provider.AlarmClock
 import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import me.jhot.swiftcurrent.R
@@ -180,8 +181,19 @@ class UserShortcuts(
     }
 
     companion object {
-        /** True when [intent] names no component or package other than [appPackage]. */
+        private val ALARM_ACTIONS = setOf(
+            AlarmClock.ACTION_SET_ALARM,
+            AlarmClock.ACTION_DISMISS_ALARM,
+            AlarmClock.ACTION_SNOOZE_ALARM,
+        )
+
+        /**
+         * True when [intent] names no component or package other than [appPackage], and does not change alarms: sent by
+         * the launcher, it would reach Swiftcurrent's own alarm intents, which its own uid passes without SET_ALARM,
+         * so a stored intent must not be a way around that permission.
+         */
         internal fun targetsOnly(intent: Intent, appPackage: String): Boolean {
+            if (intent.action in ALARM_ACTIONS) return false
             val component: ComponentName? = intent.component
             if (component != null && component.packageName != appPackage) return false
             val pkg = intent.`package`

@@ -15,13 +15,12 @@ import me.jhot.swiftcurrent.agenda.AgendaMapper
 import me.jhot.swiftcurrent.agenda.CalendarAccess
 import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.agenda.CalendarRepository
-import me.jhot.swiftcurrent.alarms.AlarmPlatform
-import me.jhot.swiftcurrent.alarms.AlarmRules
-import me.jhot.swiftcurrent.alarms.EventAlarms
-import me.jhot.swiftcurrent.alarms.RoomEventAlarmStore
 import me.jhot.swiftcurrent.catalog.AppCatalog
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.RoomUsageStore
+import me.jhot.swiftcurrent.clock.events.EventAlarms
+import me.jhot.swiftcurrent.clock.store.ClockDatabase
+import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.context.MeldModes
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.LauncherData
@@ -179,6 +178,28 @@ internal class FakeSetupEnv(
     override fun lockServiceOn() = lock
 }
 
+/** The alarm list's system: a health state set by the test, fix pages as plain intents named by page. */
+internal class FakeAlarmSystem : me.jhot.swiftcurrent.clock.AlarmSystem {
+    @Volatile var state = me.jhot.swiftcurrent.clock.HealthState()
+
+    /** How many times the health was read. */
+    val reads = java.util.concurrent.atomic.AtomicInteger()
+    override suspend fun health() = state.also { reads.incrementAndGet() }
+    override fun fixIntent(page: me.jhot.swiftcurrent.clock.FixPage) = Intent("fix.${page.name}")
+
+    @Volatile var level = 4
+    override val volume = object : me.jhot.swiftcurrent.clock.AlarmVolume {
+        override val min = 1
+        override val max = 7
+        override fun get() = level
+        override fun set(index: Int) { level = index }
+    }
+
+    @Volatile override var notificationsBlocked = false
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+    override fun claimStartAsk() = started.compareAndSet(false, true)
+}
+
 /** Records what the setup page asks the system for; [deliver] plays the permission result back. */
 internal class FakePermissions : PermissionRequester {
     val requests = CopyOnWriteArrayList<String>()
@@ -231,16 +252,61 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     val fakeCalendar = FakeCalendar()
     override val calendar: CalendarRepository = fakeCalendar
 
-    val fakeAlarmPlatform = FakeAlarmPlatform()
+    private val clockDatabase = androidx.room.Room.inMemoryDatabaseBuilder(
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(),
+        ClockDatabase::class.java,
+    ).build()
+    val alarmStore = RoomAlarmStore(clockDatabase)
 
-    /** Real alarm logic over the in-memory database, the fake calendar and a fake platform, so the sheet's calls really run. */
+    /** How many times the launcher asked the alarm process to act on the store. */
+    val alarmReconciles = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The real launcher side over an in-memory alarm store, so the sheet's calls really write. */
     override val eventAlarms = EventAlarms(
-        RoomEventAlarmStore(database.eventAlarms()),
-        fakeCalendar,
-        fakeAlarmPlatform,
+        alarmStore,
+        { alarmReconciles.incrementAndGet() },
         { java.time.Instant.ofEpochMilli(nowMillis) },
-        { zone() },
-    ) { title, start -> AlarmRules.label(title, start, zone(), java.util.Locale.US, false, "Event") }
+        "Event",
+    )
+
+    /** What the alarm intents asked the alarm process to do, by name. */
+    val alarmActions = CopyOnWriteArrayList<Pair<String, me.jhot.swiftcurrent.clock.Token>>()
+    override val alarmApi = me.jhot.swiftcurrent.clock.api.AlarmApi(
+        alarmStore,
+        { alarmReconciles.incrementAndGet() },
+        object : me.jhot.swiftcurrent.clock.api.AlarmActions {
+            override fun stopRinging(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "stopRinging" to token }
+            override fun stopSnoozed(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "stopSnoozed" to token }
+            override fun skipUpcoming(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "skipUpcoming" to token }
+            override fun snooze(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "snooze" to token }
+        },
+        { java.time.Instant.ofEpochMilli(nowMillis) },
+        ::zone,
+    )
+
+    override val alarms = me.jhot.swiftcurrent.clock.ui.AlarmsPresenter(
+        alarmStore,
+        { alarmReconciles.incrementAndGet() },
+        { java.time.Instant.ofEpochMilli(nowMillis) },
+        ::zone,
+    )
+
+    val fakeAlarmSystem = FakeAlarmSystem()
+    override val alarmSystem: me.jhot.swiftcurrent.clock.AlarmSystem = fakeAlarmSystem
+
+    /** What a long press on the time opens; null is a phone with no clock app. */
+    @Volatile var clockAppIntent: Intent? = null
+    override fun clockApp(): Intent? = clockAppIntent
+
+    /** Counted down when the old alarms' import runs. */
+    val imported = java.util.concurrent.CountDownLatch(1)
+
+    /** An alarm the import adds, as the old rows would be. */
+    @Volatile var importAdds: me.jhot.swiftcurrent.clock.Alarm? = null
+    override suspend fun importOldAlarms() {
+        importAdds?.let { alarmStore.save(it) }
+        imported.countDown()
+    }
 
     /** The phone's contacts, one row per way to reach them. */
     @Volatile var contactRows: List<ContactRow> = emptyList()
@@ -362,30 +428,6 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         override fun modes() = meldModeNames
         override fun active(): List<String>? = null
     }
-}
-
-/** Records Clock and wake-up requests; [takesAlarms] false stands for a phone with no clock app. */
-internal class FakeAlarmPlatform : AlarmPlatform {
-    @Volatile var home = true
-
-    @Volatile var foreground = true
-
-    @Volatile var screen = true
-
-    @Volatile var takesAlarms = true
-
-    val sets = CopyOnWriteArrayList<java.time.Instant>()
-    val dismissals = CopyOnWriteArrayList<String>()
-    val scheduled = CopyOnWriteArrayList<java.time.Instant?>()
-
-    override fun canLaunch() = foreground || home
-    override fun screenOn() = screen
-    override fun isHome() = home
-    override fun set(at: java.time.Instant, label: String): Boolean = takesAlarms.also { if (it) sets += at }
-    override fun dismiss(label: String): Boolean = takesAlarms.also { if (it) dismissals += label }
-    override suspend fun settle() {}
-    override fun returnHome() {}
-    override fun schedule(at: java.time.Instant?) { scheduled += at }
 }
 
 /** What the launcher asked the vibrator for, so a test can tell which tick fired and how strong. */

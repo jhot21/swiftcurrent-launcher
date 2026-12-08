@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.CursorWrapper
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -117,6 +118,7 @@ class FakeCalendarProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? {
         if (revoked) throw SecurityException("READ_CALENDAR denied")
         if (nullCursor) return null
+        failQuery?.let { throw it }
         val cols = projection ?: emptyArray()
         val path = uri.path.orEmpty()
         val rows = when {
@@ -124,7 +126,14 @@ class FakeCalendarProvider : ContentProvider() {
             path.contains("events") -> eventRows
             else -> calendarRows
         }
-        return MatrixCursor(cols).also { c -> rows.forEach { row -> c.addRow(cols.map { row[it] }) } }
+        val cursor = MatrixCursor(cols).also { c -> rows.forEach { row -> c.addRow(cols.map { row[it] }) } }
+        if (!failMidCursor) return cursor
+        return object : CursorWrapper(cursor) {
+            override fun moveToNext(): Boolean {
+                if (position >= 0) throw IllegalStateException("cursor window lost")
+                return super.moveToNext()
+            }
+        }
     }
 
     override fun getType(uri: Uri) = null
@@ -137,6 +146,12 @@ class FakeCalendarProvider : ContentProvider() {
 
         /** Answers every query with no cursor, as a provider that gave up does. */
         @Volatile var nullCursor = false
+
+        /** Thrown by every query, as a provider that crashed does. */
+        @Volatile var failQuery: RuntimeException? = null
+
+        /** The cursor throws after its first row, as one whose window was lost does. */
+        @Volatile var failMidCursor = false
 
         @Volatile var instanceRows: List<Map<String, Any?>> = emptyList()
 
@@ -333,6 +348,24 @@ class CalendarRepositoryProviderTest {
         FakeCalendarProvider.nullCursor = true
         assertNull(repo().alarmEvents(now, now.plusSeconds(86_400)))
         FakeCalendarProvider.nullCursor = false
+    }
+
+    @Test
+    fun alarm_read_is_null_on_any_failure_not_a_short_list() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        val t = now.toEpochMilli()
+        FakeCalendarProvider.instanceRows = listOf(searchRow(1, "Standup", t + 600_000, 1), searchRow(2, "Lunch", t + 1_200_000, 1))
+        try {
+            FakeCalendarProvider.failQuery = IllegalStateException("provider died")
+            assertNull(repo().alarmEvents(now, now.plusSeconds(86_400)))
+            FakeCalendarProvider.failQuery = null
+            FakeCalendarProvider.failMidCursor = true
+            assertNull(repo().alarmEvents(now, now.plusSeconds(86_400)))
+        } finally {
+            FakeCalendarProvider.failQuery = null
+            FakeCalendarProvider.failMidCursor = false
+        }
     }
 
     @Test

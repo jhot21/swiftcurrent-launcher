@@ -63,7 +63,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
-import me.jhot.swiftcurrent.alarms.OccurrenceKey
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
@@ -77,16 +77,13 @@ import kotlin.coroutines.coroutineContext
 /** An event's alarm as the agenda shows it: [time] when it rings, or a [dropped] mark when a move put that time in the past. */
 data class AlarmMark(val time: String, val dropped: Boolean = false)
 
-/** A clock alarm still to be dismissed, and the sentence that explains why. The caller builds the whole [text]. */
-data class RemovalLine(val id: Long, val text: String)
-
 /**
  * "Your agenda": days with their events, a colored bar per calendar, the time range with how soon it
  * starts, the location, and a plus button in the header for a new event. Which calendars show is a setting, not
  * a control here. [now] and [zone] are passed in so the sheet shows exactly what the shell computed.
  *
- * [alarms] marks the events that have one, [removals] are clock alarms to dismiss before the days, a tap opens an
- * event and a hold reports it as [onEventHold] so the shell can change its alarm.
+ * [alarms] marks the events that have one, a tap opens an event and a hold reports it as [onEventHold] so the shell
+ * can change its alarm.
  */
 @Composable
 fun AgendaSheet(
@@ -97,9 +94,7 @@ fun AgendaSheet(
     zone: ZoneId = ZoneId.systemDefault(),
     onEvent: (AgendaEvent) -> Unit = {},
     alarms: Map<OccurrenceKey, AlarmMark> = emptyMap(),
-    removals: List<RemovalLine> = emptyList(),
     onEventHold: (AgendaEvent) -> Unit = {},
-    onRemoveNow: (Long) -> Unit = {},
 ) {
     val formatter = rememberAgendaFormatter()
     val locale = LocalLocale.current.platformLocale
@@ -112,7 +107,6 @@ fun AgendaSheet(
         subtitle = if (days.any { it.events.isNotEmpty() }) stringResource(R.string.agenda_hold_hint) else null,
     ) {
         Column(Modifier.testTag("agenda-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            removals.forEach { line -> RemovalRow(line, onRemoveNow) }
             if (days.none { it.events.isNotEmpty() }) {
                 AppText(stringResource(R.string.agenda_empty), AppType.body, Modifier.padding(start = 4.dp), color = Tokens.dimText)
             }
@@ -280,26 +274,6 @@ private fun AlarmGlyph(description: String, dropped: Boolean) {
         drawLine(Tokens.dimText, c, Offset(c.x, c.y - r * 0.55f), w)
         drawLine(Tokens.dimText, c, Offset(c.x + r * 0.45f, c.y), w)
         if (dropped) drawLine(Tokens.dimText, Offset(0f, size.height), Offset(size.width, 0f), w)
-    }
-}
-
-/** A clock alarm to dismiss: its whole sentence, and a Remove button that does it now. */
-@Composable
-private fun RemovalRow(line: RemovalLine, onRemoveNow: (Long) -> Unit) {
-    val remove = stringResource(R.string.alarm_remove)
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp).testTag("agenda-removal-${line.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        AppText(line.text, AppType.label, Modifier.weight(1f), color = Tokens.dimText)
-        Box(
-            Modifier.clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClickLabel = remove, onClick = { onRemoveNow(line.id) })
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-        ) {
-            AppText(remove, AppType.label)
-        }
     }
 }
 

@@ -166,4 +166,31 @@ class ShellStateTest {
         s.screenChanged(Screen.AppList)
         assertEquals(Overlay.None, s.overlay.value)
     }
+
+    @Test
+    fun alarms_askedForOnHome_openAtOnce() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.screenChanged(Screen.Home)
+        s.requestAlarms(session)
+        assertEquals(Overlay.Alarms(), s.overlay.value)
+    }
+
+    // Another app's SHOW_ALARMS while the app list shows: the shell returns Home, and that change must not close it.
+    @Test
+    fun alarms_askedForElsewhere_openOnceHomeShows() {
+        val s = ShellState()
+        val session = LauncherSession()
+        session.navigate(Screen.AppList)
+        s.screenChanged(Screen.AppList)
+        val draft = me.jhot.swiftcurrent.clock.ui.AlarmDraft(time = java.time.LocalTime.of(7, 0))
+        s.requestAlarms(session, draft)
+
+        assertEquals(Screen.Home, session.screen.value)
+        s.screenChanged(Screen.Home)
+        assertEquals(Overlay.Alarms(draft = draft), s.overlay.value)
+        s.dismissOverlay()
+        s.screenChanged(Screen.Home)
+        assertEquals("opened once", Overlay.None, s.overlay.value)
+    }
 }

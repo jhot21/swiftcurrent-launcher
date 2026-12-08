@@ -8,7 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import me.jhot.swiftcurrent.alarms.ClockIntents
+import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.shell.LauncherShell
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
@@ -29,8 +29,6 @@ class HomeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openSettingsForIconTap(intent)
-        // The launcher covering the clock app again after a dismissal: whatever was showing stays.
-        if (intent.getBooleanExtra(ClockIntents.EXTRA_FROM_CLOCK, false)) return
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             homeIntentPending = true
             (application as SwiftcurrentApp).session.clearListReturn()
@@ -53,15 +51,9 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        (application as SwiftcurrentApp).session.launcherVisible = true
-    }
-
     override fun onStop() {
         super.onStop()
         wasStopped = true
-        (application as SwiftcurrentApp).session.launcherVisible = false
     }
 
     override fun onResume() {
@@ -72,7 +64,8 @@ class HomeActivity : ComponentActivity() {
         // Meld sends nothing for a new, renamed or deleted inactive mode, and a grant made in Settings or
         // a Meld installed later arrives silently too; reading on every return heals all of them.
         (application as SwiftcurrentApp).dependencies.refreshContext()
-        (application as SwiftcurrentApp).reconcileAlarms()
+        // Home resuming is a calendar check trigger for event alarms; the alarm process does the work.
+        ClockCommands.reconcile(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

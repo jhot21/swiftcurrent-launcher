@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.clock.ui.AlarmDraft
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.Screen
@@ -32,6 +33,12 @@ sealed interface Overlay {
 
     /** The create-or-change alarm sheet for an agenda event. */
     data class EventAlarm(val event: AgendaEvent) : Overlay
+
+    /**
+     * The alarm list. [editId] opens a stored alarm's editor over it; [draft] the editor for a new alarm another app
+     * asked for, which nothing saves until the owner taps Save.
+     */
+    data class Alarms(val editId: Long? = null, val draft: AlarmDraft? = null) : Overlay
 }
 
 /** What the editor screen is editing; held by the shell while [me.jhot.swiftcurrent.lock.Screen.Editor] shows. */
@@ -119,6 +126,29 @@ class ShellState {
         _overlay.value = Overlay.EventAlarm(event)
     }
 
+    fun openAlarms(editId: Long? = null, draft: AlarmDraft? = null) {
+        _overlay.value = Overlay.Alarms(editId, draft)
+    }
+
+    // An alarm list asked for from outside the shell, waiting for Home to show.
+    private var pendingAlarms: Overlay.Alarms? = null
+
+    /**
+     * The alarm list, asked for by another app (`SHOW_ALARMS`, or `SET_ALARM` for the owner to confirm, as [draft]). It
+     * opens over Home: at once if Home is already showing, else as soon as the shell shows Home, so the change of
+     * screen does not close it again.
+     */
+    fun requestAlarms(session: LauncherSession, draft: AlarmDraft? = null) {
+        session.clearListReturn()
+        session.navigate(Screen.Home)
+        if (lastScreen == Screen.Home) {
+            pendingAlarms = null
+            openAlarms(draft = draft)
+        } else {
+            pendingAlarms = Overlay.Alarms(draft = draft)
+        }
+    }
+
     fun dismissOverlay() {
         _overlay.value = Overlay.None
     }
@@ -144,6 +174,10 @@ class ShellState {
             lastScreen = screen
             dismissOverlay()
         }
+        if (screen == Screen.Home) {
+            pendingAlarms?.let { _overlay.value = it }
+            pendingAlarms = null
+        }
     }
 
     private var lastResetToken: Int? = null
@@ -154,6 +188,7 @@ class ShellState {
         lastResetToken = token
         if (previous != null && previous != token) {
             _overlay.value = Overlay.None
+            pendingAlarms = null
             _message.value = null
             _editorTarget.value = null
             settingsNav = null

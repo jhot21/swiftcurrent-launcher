@@ -66,9 +66,8 @@ class AgendaSheetScreenshotTest {
             standup.key to AlarmMark("10:45 AM"),
             sync.key to AlarmMark("5:30 PM", dropped = true),
         )
-        val removals = listOf(RemovalLine(1, "Standup moved, alarm still set for 8:00"))
         compose.setContent {
-            ScreenshotBackdrop { AgendaSheet(days, {}, {}, at(8, 22, 23), zone, alarms = alarms, removals = removals) }
+            ScreenshotBackdrop { AgendaSheet(days, {}, {}, at(8, 22, 23), zone, alarms = alarms) }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/agendaSheet_alarms.png")
     }
