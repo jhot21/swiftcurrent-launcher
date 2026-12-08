@@ -43,6 +43,7 @@ import me.jhot.swiftcurrent.context.ContextMonitor
 import me.jhot.swiftcurrent.context.DefaultBluetoothDevices
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.MeldModes
+import me.jhot.swiftcurrent.context.NoBlockedPackages
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.DataStoreLauncherStore
 import me.jhot.swiftcurrent.core.LauncherStore
@@ -155,12 +156,12 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     override val setupEnv: SetupEnv = AndroidSetupEnv(app)
     override val haptics: HapticPlayer = VibratorHaptics(app)
 
-    override val meldModes: MeldModes = DefaultMeldModes(app.contentResolver)
+    override val meldModes: MeldModes = DefaultMeldModes(app)
     override val bluetooth: BluetoothDevices = DefaultBluetoothDevices(app)
 
     // Process lifetime like this object; supervised so a failed read cannot cancel later ones.
     private val contextScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val contextMonitor = ContextMonitor(meldModes, bluetooth, Dispatchers.IO, contextScope)
+    private val contextMonitor = ContextMonitor(meldModes, bluetooth, NoBlockedPackages, Dispatchers.IO, contextScope)
     override val contextState: StateFlow<ContextState> = contextMonitor.state
 
     override fun refreshContext() = contextMonitor.refresh()

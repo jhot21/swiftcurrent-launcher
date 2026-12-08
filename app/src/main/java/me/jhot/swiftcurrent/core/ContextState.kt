@@ -11,6 +11,8 @@ data class ContextState(
     val pairedBluetooth: Set<String>? = null,
     val activeModes: Set<String>? = null,
     val knownModes: Set<String>? = null,
+    /** Packages Meld blocks; null until read. A real empty set means nothing is blocked. */
+    val blockedPackages: Set<String>? = null,
 ) {
     /** A failed read must not blank state we already knew, so each unknown field falls back to [previous]. */
     fun keepingLastKnown(previous: ContextState): ContextState = ContextState(
@@ -18,5 +20,6 @@ data class ContextState(
         pairedBluetooth = pairedBluetooth ?: previous.pairedBluetooth,
         activeModes = activeModes ?: previous.activeModes,
         knownModes = knownModes ?: previous.knownModes,
+        blockedPackages = blockedPackages ?: previous.blockedPackages,
     )
 }

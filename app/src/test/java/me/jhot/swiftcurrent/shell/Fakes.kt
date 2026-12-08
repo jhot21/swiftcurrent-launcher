@@ -427,6 +427,8 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     override val meldModes: MeldModes = object : MeldModes {
         override fun modes() = meldModeNames
         override fun active(): List<String>? = null
+        override fun blocked(): List<String>? = null
+        override fun canRead() = false
     }
 }
 

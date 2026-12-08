@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.core.ContextState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -20,12 +21,39 @@ class ContextMonitorTest {
 
         @Volatile var active: List<String>? = null
 
+        @Volatile var blocked: List<String>? = null
+
+        @Volatile var canRead = true
+
+        /** Called at the start of [blocked], so a test can see what was published before the query. */
+        @Volatile var onBlocked: (() -> Unit)? = null
+
         @Volatile var fails = false
         val activeReads = java.util.concurrent.atomic.AtomicInteger()
         override fun modes(): List<String>? = if (fails) throw SecurityException("denied") else modes
         override fun active(): List<String>? {
             activeReads.incrementAndGet()
             return if (fails) throw SecurityException("denied") else active
+        }
+        override fun blocked(): List<String>? {
+            onBlocked?.invoke()
+            return if (fails) throw SecurityException("denied") else blocked
+        }
+        override fun canRead() = canRead
+    }
+
+    private class FakeBlockedStore(@Volatile var stored: Set<String>? = null) : BlockedPackagesStore {
+        @Volatile var failRead = false
+        @Volatile var failWrite = false
+        val writes = java.util.concurrent.CopyOnWriteArrayList<Set<String>>()
+        override suspend fun read(): Set<String>? {
+            if (failRead) throw java.io.IOException("disk")
+            return stored
+        }
+        override suspend fun write(packages: Set<String>) {
+            if (failWrite) throw java.io.IOException("disk")
+            stored = packages
+            writes += packages
         }
     }
 
@@ -42,8 +70,8 @@ class ContextMonitorTest {
     private val meld = FakeMeld()
     private val bluetooth = FakeBluetooth()
 
-    private fun TestScope.monitor() =
-        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this)
+    private fun TestScope.monitor(store: BlockedPackagesStore = FakeBlockedStore()) =
+        ContextMonitor(meld, bluetooth, store, StandardTestDispatcher(testScheduler), this)
 
     private fun TestScope.refreshed(monitor: ContextMonitor): ContextState {
         monitor.refresh()
@@ -161,5 +189,65 @@ class ContextMonitorTest {
         // Once that read has run, the next nudge reads again.
         refreshed(monitor)
         assertEquals(2, meld.activeReads.get())
+    }
+
+    @Test
+    fun blocked_is_published_and_persisted() = runTest {
+        meld.blocked = listOf("pkg.blocked")
+        val store = FakeBlockedStore()
+        val state = refreshed(monitor(store))
+        assertEquals(setOf("pkg.blocked"), state.blockedPackages)
+        assertEquals(listOf(setOf("pkg.blocked")), store.writes)
+    }
+
+    @Test
+    fun a_null_blocked_read_keeps_the_last_set_and_writes_nothing() = runTest {
+        val store = FakeBlockedStore()
+        val monitor = monitor(store)
+        meld.blocked = listOf("pkg.blocked")
+        refreshed(monitor)
+        meld.blocked = null
+        assertEquals(setOf("pkg.blocked"), refreshed(monitor).blockedPackages)
+        assertEquals(1, store.writes.size)
+    }
+
+    @Test
+    fun meld_missing_or_denied_clears_the_set_and_the_store() = runTest {
+        val store = FakeBlockedStore(stored = setOf("pkg.blocked"))
+        val monitor = monitor(store)
+        meld.canRead = false
+        assertEquals(emptySet<String>(), refreshed(monitor).blockedPackages)
+        assertEquals(emptySet<String>(), store.stored)
+    }
+
+    @Test
+    fun an_empty_blocked_read_clears_the_store() = runTest {
+        val store = FakeBlockedStore(stored = setOf("pkg.blocked"))
+        meld.blocked = emptyList()
+        assertEquals(emptySet<String>(), refreshed(monitor(store)).blockedPackages)
+        assertEquals(emptySet<String>(), store.stored)
+    }
+
+    @Test
+    fun the_stored_set_is_published_before_the_provider_is_asked() = runTest {
+        val store = FakeBlockedStore(stored = setOf("pkg.blocked"))
+        val monitor = monitor(store)
+        meld.blocked = null
+        meld.onBlocked = { assertEquals(setOf("pkg.blocked"), monitor.state.value.blockedPackages) }
+        monitor.refresh()
+        advanceUntilIdle()
+        assertEquals(setOf("pkg.blocked"), monitor.state.value.blockedPackages)
+    }
+
+    @Test
+    fun a_failed_restore_still_reaches_ready_and_retries_later() = runTest {
+        val store = FakeBlockedStore(stored = setOf("pkg.blocked"))
+        store.failRead = true
+        val monitor = monitor(store)
+        refreshed(monitor)
+        assertNull(monitor.state.value.blockedPackages)
+        assertTrue(monitor.restored.value) // startup is not bricked
+        store.failRead = false
+        assertEquals(setOf("pkg.blocked"), refreshed(monitor).blockedPackages)
     }
 }

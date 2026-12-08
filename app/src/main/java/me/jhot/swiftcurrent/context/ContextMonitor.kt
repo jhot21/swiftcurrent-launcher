@@ -1,5 +1,7 @@
 package me.jhot.swiftcurrent.context
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +15,8 @@ import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.orElse
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val TAG = "ContextMonitor"
+
 /** What a shell without live context sees: nothing known, so conditional favorites stay hidden. */
 val NoContextState: StateFlow<ContextState> = MutableStateFlow(ContextState())
 
@@ -23,11 +27,21 @@ val NoContextState: StateFlow<ContextState> = MutableStateFlow(ContextState())
 class ContextMonitor(
     private val meld: MeldModes,
     private val bluetooth: BluetoothDevices,
+    private val blockedStore: BlockedPackagesStore,
     private val io: CoroutineDispatcher,
     private val scope: CoroutineScope,
 ) {
     private val current = MutableStateFlow(ContextState())
     val state: StateFlow<ContextState> = current.asStateFlow()
+
+    private val _restored = MutableStateFlow(false)
+
+    /** True once the first attempt to read the persisted blocked set has finished, failed or not. */
+    val restored: StateFlow<Boolean> = _restored.asStateFlow()
+
+    // Opened by any restore attempt so startup can never be held off-screen; set only on success so a
+    // failed read is retried by a later refresh.
+    private var restoreDone = false
 
     // One read at a time, so an older, slower read cannot land after a newer one; and a burst of
     // broadcasts while a read waits collapses into that one read instead of queueing a read each.
@@ -39,14 +53,56 @@ class ContextMonitor(
         scope.launch(io) {
             reading.withLock {
                 queued.set(false)
+                restoreBlocked()
+                // False means Meld is gone or the grant was revoked, which is a real empty answer. An
+                // unknown check falls through to blocked(), whose own contract decides.
+                val readable = unknownOnFailure { meld.canRead() }
+                val blocked = when (readable) {
+                    false -> emptySet()
+                    else -> unknownOnFailure { meld.blocked() }?.toSet()
+                }
+                if (blocked != null) {
+                    current.update { it.copy(blockedPackages = blocked) }
+                    persist(blocked)
+                }
                 val read = ContextState(
                     connectedBluetooth = unknownOnFailure { bluetooth.connected() },
                     pairedBluetooth = unknownOnFailure { bluetooth.paired() }?.mapTo(HashSet()) { it.address },
                     activeModes = unknownOnFailure { meld.active() }?.toSet(),
                     knownModes = unknownOnFailure { meld.modes() }?.toSet(),
+                    blockedPackages = blocked,
                 )
                 current.update { read.keepingLastKnown(it) }
             }
+        }
+    }
+
+    // Publishes the stored set before any provider query, so Home can draw its first frames with the
+    // right apps hidden. A store that throws still opens the startup gate; only success stops the retry.
+    private suspend fun restoreBlocked() {
+        if (restoreDone) return
+        val stored: Set<String>? = try {
+            blockedStore.read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Startup still proceeds, and a later refresh retries because restoreDone stays false.
+            _restored.value = true
+            return
+        }
+        restoreDone = true
+        if (stored != null) current.update { it.copy(blockedPackages = stored) }
+        _restored.value = true
+    }
+
+    // A write failure must not fail the refresh; the set in memory is still the right one.
+    private suspend fun persist(blocked: Set<String>) {
+        try {
+            blockedStore.write(blocked)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "blocked packages could not be persisted", e)
         }
     }
 
