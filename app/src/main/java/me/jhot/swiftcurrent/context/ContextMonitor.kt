@@ -61,10 +61,7 @@ class ContextMonitor(
                     false -> emptySet()
                     else -> unknownOnFailure { meld.blocked() }?.toSet()
                 }
-                if (blocked != null) {
-                    current.update { it.copy(blockedPackages = blocked) }
-                    persist(blocked)
-                }
+                if (blocked != null) current.update { it.copy(blockedPackages = blocked) }
                 val read = ContextState(
                     connectedBluetooth = unknownOnFailure { bluetooth.connected() },
                     pairedBluetooth = unknownOnFailure { bluetooth.paired() }?.mapTo(HashSet()) { it.address },
@@ -73,6 +70,8 @@ class ContextMonitor(
                     blockedPackages = blocked,
                 )
                 current.update { read.keepingLastKnown(it) }
+                // After publishing, so a slow store cannot hold the state Home draws back.
+                if (blocked != null) persist(blocked)
             }
         }
     }

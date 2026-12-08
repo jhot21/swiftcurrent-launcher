@@ -112,11 +112,15 @@ open class SwiftcurrentApp : Application() {
             override fun onReceive(context: Context, intent: Intent) = dependencies.refreshContext()
         }
         // Meld is another app, so its broadcast needs an exported receiver. Any app could send this action,
-        // which is harmless: it only causes a re-read of Meld's provider.
+        // which is harmless: it only causes a re-read of Meld's provider. A blocked set that changed does
+        // not move the active modes, so it has an action of its own.
         ContextCompat.registerReceiver(
             this,
             refresh,
-            IntentFilter(DefaultMeldModes.ACTION_MODES_CHANGED),
+            IntentFilter().apply {
+                addAction(DefaultMeldModes.ACTION_MODES_CHANGED)
+                addAction(DefaultMeldModes.ACTION_BLOCKED_APPS_CHANGED)
+            },
             ContextCompat.RECEIVER_EXPORTED,
         )
         // Exported because these come from the Bluetooth process (its own uid, not system_server), which a

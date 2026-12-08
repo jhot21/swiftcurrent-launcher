@@ -1,7 +1,9 @@
 package me.jhot.swiftcurrent
 
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
+import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.shell.FakeDependencies
 import me.jhot.swiftcurrent.shell.LauncherDependencies
@@ -61,5 +63,16 @@ class HomeActivityResumeTest {
         val fake = (controller.get().application as FakeDependenciesApp).fake
         fake.imported.await(5, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(0, fake.imported.count)
+    }
+
+    // Meld blocking or unblocking an app changes which Home entries are usable, and only its broadcast says so.
+    @Test
+    fun blocked_apps_changed_refreshes_the_context() {
+        val controller = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        val fake = (controller.get().application as FakeDependenciesApp).fake
+        val before = fake.contextRefreshes.get()
+        controller.get().sendBroadcast(Intent(DefaultMeldModes.ACTION_BLOCKED_APPS_CHANGED))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(before + 1, fake.contextRefreshes.get())
     }
 }

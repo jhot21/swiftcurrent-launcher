@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.context
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -44,7 +45,9 @@ class ContextMonitorTest {
 
     private class FakeBlockedStore(@Volatile var stored: Set<String>? = null) : BlockedPackagesStore {
         @Volatile var failRead = false
+
         @Volatile var failWrite = false
+
         val writes = java.util.concurrent.CopyOnWriteArrayList<Set<String>>()
         override suspend fun read(): Set<String>? {
             if (failRead) throw java.io.IOException("disk")
@@ -237,6 +240,34 @@ class ContextMonitorTest {
         monitor.refresh()
         advanceUntilIdle()
         assertEquals(setOf("pkg.blocked"), monitor.state.value.blockedPackages)
+    }
+
+    // The write is the slow part with a real store, so a refresh must not wait on it to publish the rest.
+    @Test
+    fun a_slow_write_does_not_hold_back_the_rest_of_the_refresh() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val store = object : BlockedPackagesStore {
+            override suspend fun read(): Set<String>? = null
+            override suspend fun write(packages: Set<String>) {
+                release.await()
+            }
+        }
+        meld.blocked = listOf("pkg.blocked")
+        meld.active = listOf("Work")
+        bluetooth.connected = setOf(a)
+        val monitor = monitor(store)
+
+        monitor.refresh()
+        advanceUntilIdle()
+
+        // The write is still waiting, yet the whole state is already there.
+        val state = monitor.state.value
+        assertEquals(setOf("pkg.blocked"), state.blockedPackages)
+        assertEquals(setOf("Work"), state.activeModes)
+        assertEquals(setOf(a), state.connectedBluetooth)
+
+        release.complete(Unit)
+        advanceUntilIdle()
     }
 
     @Test

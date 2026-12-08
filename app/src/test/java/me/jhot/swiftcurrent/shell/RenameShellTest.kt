@@ -357,6 +357,7 @@ class RenameShellTest {
     @Test
     fun a_denied_permission_shows_a_notice_and_adds_nothing() {
         val deps = start()
+        val afterStart = deps.contextRefreshes.get()
         openFavoriteSheet("favorite-fav-alpha")
         clickTag("condition-add")
         clickTag("condition-add-meld")
@@ -366,12 +367,13 @@ class RenameShellTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(res(R.string.conditions_meld_denied)).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("condition-0", useUnmergedTree = true).assertCountEquals(0)
         assertEquals(false, exists("meld-mode-church"))
-        assertEquals(0, deps.contextRefreshes.get())
+        assertEquals(afterStart, deps.contextRefreshes.get())
     }
 
     @Test
     fun a_granted_permission_refreshes_the_context_and_opens_the_picker() {
         val deps = start()
+        val afterStart = deps.contextRefreshes.get()
         deps.meldModeNames = listOf("church")
         openFavoriteSheet("favorite-fav-alpha")
         clickTag("condition-add")
@@ -379,12 +381,13 @@ class RenameShellTest {
         compose.waitUntil(5_000) { perms.requests.isNotEmpty() }
         compose.runOnUiThread { perms.deliver(DefaultMeldModes.PERMISSION, true) }
         waitForTag("meld-mode-church")
-        assertEquals(1, deps.contextRefreshes.get())
+        assertEquals(afterStart + 1, deps.contextRefreshes.get())
     }
 
     @Test
     fun an_already_granted_permission_still_refreshes_the_context() {
         val deps = start()
+        val afterStart = deps.contextRefreshes.get()
         deps.grantedPermissions += DefaultMeldModes.PERMISSION
         deps.meldModeNames = listOf("church")
         openFavoriteSheet("favorite-fav-alpha")
@@ -392,7 +395,7 @@ class RenameShellTest {
         clickTag("condition-add-meld")
         waitForTag("meld-mode-church")
         // Meld announces no new or renamed inactive mode, so the known set is read again before judging it.
-        assertEquals(1, deps.contextRefreshes.get())
+        assertEquals(afterStart + 1, deps.contextRefreshes.get())
     }
 
     @Test

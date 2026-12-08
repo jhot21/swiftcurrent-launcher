@@ -12,10 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
@@ -248,6 +250,8 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     /** Runs for the life of the shell: first load, then follows package changes. */
     suspend fun run() = coroutineScope {
+        // The initial context read: it restores the stored blocked set, which [ready] waits on.
+        deps.refreshContext()
         // Changes are followed only while this runs, so one made before it started would be missed.
         launch {
             guarded("following shortcut changes", Unit) { deps.shortcuts.changes.collect { shortcutIndex.invalidate() } }
@@ -280,11 +284,16 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             setData(guarded("loading the store", LauncherData()) { deps.store.load() })
             setApps(guarded("loading apps", emptyList()) { deps.catalog.apps() })
         }
+        // The stored blocked set decides which entries Home may draw. The monitor marks it restored after a
+        // failed read too, so the timeout only guards against a store that never answers.
+        withTimeoutOrNull(1_000) { deps.contextRestored.first { it } }
         _ready.value = true
         deps.packagesChanged()
         guarded("following app changes", Unit) {
             deps.catalog.changes.collect {
                 deps.packagesChanged()
+                // Meld appearing or disappearing changes what counts as blocked.
+                deps.refreshContext()
                 // Fetched contact rows name the apps that open them.
                 contactIndex.invalidate()
                 setApps(guarded("reloading apps", installedApps.value) { withContext(io) { deps.catalog.apps() } })

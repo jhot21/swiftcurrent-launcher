@@ -3,6 +3,7 @@ package me.jhot.swiftcurrent.shell
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.catalog.AppCatalog
@@ -30,6 +31,9 @@ import me.jhot.swiftcurrent.ui.settings.SetupEnv
 import java.time.ZoneId
 
 private val NoSuggestions = SuggestionClient { null }
+
+// Shared, so every read sees the same flow; a shell with nothing to restore is restored at once.
+private val AlwaysRestored: StateFlow<Boolean> = MutableStateFlow(true)
 
 /**
  * Everything the shell needs from the outside world, so the real Android objects live only in
@@ -117,6 +121,12 @@ interface LauncherDependencies {
 
     /** Last-known Bluetooth and Meld state that favorites' conditions are checked against. */
     val contextState: StateFlow<ContextState> get() = NoContextState
+
+    /**
+     * True once the stored blocked set has been read, failed or not. Home waits for it so its first
+     * frames hide the right apps; a shell with no store to read is restored from the start.
+     */
+    val contextRestored: StateFlow<Boolean> get() = AlwaysRestored
 
     /** Meld's modes, for the mode picker. Blocking IPC. */
     val meldModes: MeldModes get() = NoMeldModes

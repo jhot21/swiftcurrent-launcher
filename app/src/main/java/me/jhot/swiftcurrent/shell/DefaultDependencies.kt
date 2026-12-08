@@ -40,10 +40,10 @@ import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
 import me.jhot.swiftcurrent.context.BluetoothDevices
 import me.jhot.swiftcurrent.context.ContextMonitor
+import me.jhot.swiftcurrent.context.DataStoreBlockedPackages
 import me.jhot.swiftcurrent.context.DefaultBluetoothDevices
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.MeldModes
-import me.jhot.swiftcurrent.context.NoBlockedPackages
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.DataStoreLauncherStore
 import me.jhot.swiftcurrent.core.LauncherStore
@@ -161,8 +161,10 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     // Process lifetime like this object; supervised so a failed read cannot cancel later ones.
     private val contextScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val contextMonitor = ContextMonitor(meldModes, bluetooth, NoBlockedPackages, Dispatchers.IO, contextScope)
+    private val contextMonitor = ContextMonitor(meldModes, bluetooth, DataStoreBlockedPackages(app), Dispatchers.IO, contextScope)
     override val contextState: StateFlow<ContextState> = contextMonitor.state
+
+    override val contextRestored: StateFlow<Boolean> = contextMonitor.restored
 
     override fun refreshContext() = contextMonitor.refresh()
 

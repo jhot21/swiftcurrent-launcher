@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.SearchIndex
@@ -18,6 +19,7 @@ import me.jhot.swiftcurrent.search.sources.ContactRow
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +66,36 @@ class ShellDataTest {
 
         // Once on starting, for changes made while nothing followed them, and once for the change itself.
         assertEquals(2, deps.packagesChangedCalls.get())
+    }
+
+    @Test
+    fun ready_waits_for_the_stored_blocked_set() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.contextRestoredFlow.value = false
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        val running = launch { model.run() }
+        assertFalse(model.ready.value)
+        deps.contextRestoredFlow.value = true
+        running.join()
+        assertTrue(model.ready.value)
+    }
+
+    @Test
+    fun a_restore_that_never_arrives_still_reaches_ready() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.contextRestoredFlow.value = false
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        withTimeout(3_000) { model.run() }
+        assertTrue(model.ready.value)
+    }
+
+    @Test
+    fun installed_apps_changing_refreshes_the_context_too() = runBlocking {
+        val deps = FakeDependencies(LauncherData(), emptyList())
+        deps.catalog.changesFlow = flowOf(Unit)
+        ShellData(deps, Dispatchers.Unconfined).run()
+        // Once at start, once for the change. Context must see Meld appearing or disappearing.
+        assertEquals(2, deps.contextRefreshes.get())
     }
 
     @Test

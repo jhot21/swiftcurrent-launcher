@@ -413,6 +413,10 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     /** The live context a test drives directly, as the monitor would after a read. */
     val context = MutableStateFlow(ContextState())
     override val contextState: StateFlow<ContextState> = context
+
+    /** Set false to hold startup at the black frame, as a store still being read does. */
+    val contextRestoredFlow = MutableStateFlow(true)
+    override val contextRestored: StateFlow<Boolean> = contextRestoredFlow
     val grantedPermissions: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     override fun permissionGranted(permission: String) = permission in grantedPermissions
 
