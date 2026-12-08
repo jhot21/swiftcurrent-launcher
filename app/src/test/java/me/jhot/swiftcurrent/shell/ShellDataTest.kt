@@ -73,7 +73,8 @@ class ShellDataTest {
         val deps = FakeDependencies(LauncherData(), emptyList())
         deps.contextRestoredFlow.value = false
         val model = ShellData(deps, Dispatchers.Unconfined)
-        val running = launch { model.run() }
+        // Unconfined, so run() starts inline and the assert below sees it already suspended at the gate.
+        val running = launch(Dispatchers.Unconfined) { model.run() }
         assertFalse(model.ready.value)
         deps.contextRestoredFlow.value = true
         running.join()
