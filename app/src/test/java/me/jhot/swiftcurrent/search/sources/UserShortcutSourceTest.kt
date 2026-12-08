@@ -80,6 +80,26 @@ class UserShortcutSourceTest {
     }
 
     @Test
+    fun a_blocked_app_leaves_its_shortcuts_and_its_web_links_out_even_after_the_memo_is_warm() {
+        var blocked = emptySet<String>()
+        list = listOf(bob, code)
+        val labels = mapOf("pkg.alpha.maps" to "Alpha Maps", browser to "Example Browser")
+        val src = UserShortcutSource({ list }, labels::get, { LaunchOutcome.Launched }, blocked = { blocked }, addressOf = ::webLinkDisplay)
+        assertEquals(listOf("Alpha Maps: Friend Bob"), runBlocking { src.search("bob") }.map { it.label })
+        assertEquals(listOf("Example Browser: Code"), runBlocking { src.search("code") }.map { it.label })
+
+        blocked = setOf("pkg.alpha.maps")
+        assertTrue(runBlocking { src.search("bob") }.isEmpty())
+        assertTrue(runBlocking { src.resolve(setOf("shortcut:user/u1")) }.isEmpty())
+        assertEquals("blocking one app leaves the others", 1, runBlocking { src.search("code") }.size)
+
+        // A web link is a shortcut owned by its browser, so blocking the browser takes it too.
+        blocked = setOf(browser)
+        assertTrue(runBlocking { src.search("code") }.isEmpty())
+        assertTrue(runBlocking { src.resolve(setOf("shortcut:user/w1")) }.isEmpty())
+    }
+
+    @Test
     fun resolve_returns_only_known_ids() {
         list = listOf(bob, carol, ghost, UserShortcut("u9", "pkg.unknown", "Orphan", "intent:#Intent;end"))
         val rows = runBlocking {

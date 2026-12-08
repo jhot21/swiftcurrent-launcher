@@ -211,6 +211,15 @@ class LauncherShellTest {
     }
 
     @Test
+    fun blocking_an_app_removes_its_result_without_typing_again() {
+        val deps = start()
+        searchFor(deps, "alpha")
+        waitForTag("result-app:$ALPHA")
+        deps.context.value = ContextState(blockedPackages = setOf("pkg.alpha"))
+        waitForNoTag("result-app:$ALPHA")
+    }
+
+    @Test
     fun a_blocked_row_leaves_a_mixed_folder_popup() {
         val folder = Entry(
             "fav-folder", Target.Folder, customLabel = "Folder",

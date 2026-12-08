@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.search.sources
 
+import me.jhot.swiftcurrent.context.BlockedApps
 import me.jhot.swiftcurrent.core.UserShortcut
 import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.IconRef
@@ -23,6 +24,8 @@ class UserShortcutSource(
     private val appLabel: (String) -> String?,
     private val launch: (UserShortcut) -> LaunchOutcome,
     private val filter: ShortcutFilter = ShortcutFilter.All,
+    /** The packages Meld hides; a shortcut goes with its own app, and a web link with its browser. */
+    private val blocked: () -> Set<String> = { emptySet() },
     private val labelsVersion: () -> Any = {},
     /**
      * The address a shortcut can also be found by (a web link's), or null. Injected, not looked up here, so
@@ -51,18 +54,23 @@ class UserShortcutSource(
     override suspend fun search(query: String): List<SearchResult> {
         val words = QueryWords.of(query)
         if (words.isEmpty) return emptyList()
+        val blockedNow = blocked()
         return rows().mapNotNull { (s, row) ->
             // A web link is also found by its address, which ranking treats as another name for it.
             row.takeIf {
                 filter.enabled(userShortcutKey(s.id)) &&
+                    !BlockedApps.isBlocked(s, blockedNow) &&
                     (words.matches(it.foldedLabel) || it.foldedAlias?.let(words::matches) == true)
             }
         }
     }
 
     override suspend fun resolve(ids: Set<String>): List<SearchResult> {
+        val blockedNow = blocked()
         val byId = rows().associate { (s, row) -> row.id to (s to row) }
-        return ids.mapNotNull { id -> byId[id]?.takeIf { (s, _) -> filter.enabled(userShortcutKey(s.id)) }?.second }
+        return ids.mapNotNull { id ->
+            byId[id]?.takeIf { (s, _) -> filter.enabled(userShortcutKey(s.id)) && !BlockedApps.isBlocked(s, blockedNow) }?.second
+        }
     }
 
     private fun idOf(s: UserShortcut) = "shortcut:${userShortcutKey(s.id)}"

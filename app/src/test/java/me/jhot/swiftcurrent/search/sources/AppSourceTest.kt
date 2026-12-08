@@ -7,6 +7,7 @@ import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val notes = AppInfo("com.example.notes/.Main", "Notes", "com.example.notes")
@@ -61,6 +62,16 @@ class AppSourceTest {
         val r = runBlocking { source.search("notes") }.single()
         assertEquals(outcome, r.primary.perform())
         assertEquals(listOf("launch:${notes.component}"), log)
+    }
+
+    @Test
+    fun a_blocked_app_is_absent_even_after_the_memo_is_warm() {
+        var blocked = emptySet<String>()
+        val source = AppSource({ listOf(notes, vault) }, { emptySet() }, { LaunchOutcome.Launched }, EnglishSearchStrings, blocked = { blocked })
+        assertEquals("Vault", runBlocking { source.search("vault") }.single().label)
+        blocked = setOf("com.example.vault")
+        assertTrue(runBlocking { source.search("vault") }.isEmpty())
+        assertTrue(runBlocking { source.resolve(setOf("app:${vault.component}")) }.isEmpty())
     }
 
     @Test

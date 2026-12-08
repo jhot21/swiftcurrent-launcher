@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.search.sources
 
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.context.BlockedApps
 import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.IconRef
 import me.jhot.swiftcurrent.search.Kind
@@ -15,12 +16,14 @@ fun interface AppLauncher {
 }
 
 /**
- * Hidden apps leave the app list but stay findable here, marked with a "Hidden" badge. */
+ * Hidden apps leave the app list but stay findable here, marked with a "Hidden" badge. Apps Meld blocks are
+ * left out entirely, read per query so a mode change shows at once rather than on the next list rebuild. */
 class AppSource(
     private val apps: () -> List<AppInfo>,
     private val hidden: () -> Set<String>,
     private val launcher: AppLauncher,
     private val strings: SearchStrings,
+    private val blocked: () -> Set<String> = { emptySet() },
 ) : SearchSource {
     override val name = "Apps"
 
@@ -29,8 +32,9 @@ class AppSource(
         if (words.isEmpty) return emptyList()
         // The list the shell already loaded (and refreshes on package changes): no binder call per keystroke.
         val hiddenNow = hidden()
+        val blockedNow = blocked()
         return folded().mapNotNull { (app, haystack) ->
-            if (!words.matches(haystack)) return@mapNotNull null
+            if (BlockedApps.isBlocked(app, blockedNow) || !words.matches(haystack)) return@mapNotNull null
             row(app, hiddenNow)
         }
     }
@@ -55,7 +59,8 @@ class AppSource(
     override suspend fun resolve(ids: Set<String>): List<SearchResult> {
         val byId = apps().associateBy { idOf(it) }
         val hiddenNow = hidden()
-        return ids.mapNotNull { id -> byId[id]?.let { row(it, hiddenNow) } }
+        val blockedNow = blocked()
+        return ids.mapNotNull { id -> byId[id]?.takeIf { !BlockedApps.isBlocked(it, blockedNow) }?.let { row(it, hiddenNow) } }
     }
 
     private fun idOf(app: AppInfo) = "app:${app.component}"

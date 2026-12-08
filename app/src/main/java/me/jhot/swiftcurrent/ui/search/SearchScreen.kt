@@ -212,8 +212,9 @@ fun SearchScreen(
             keyboard?.show()
         }
     }
-    // A new keystroke restarts this effect, which cancels the previous collection.
-    LaunchedEffect(query, searchScope, hides) {
+    // A new keystroke restarts this effect, which cancels the previous collection. A replaced engine (the blocked
+    // set changed under it) restarts it too, so the query on screen is answered again without a keystroke.
+    LaunchedEffect(query, searchScope, hides, engine) {
         val asked = Asked(query, searchScope)
         try {
             engine.results(query, searchScope).collect { found ->

@@ -48,8 +48,8 @@ private class FakeProvider(
 
 private fun indexOf(provider: ShortcutProvider) = LazyIndex({ readShortcuts(provider) }, { 0L })
 
-private fun source(provider: ShortcutProvider, filter: ShortcutFilter = ShortcutFilter.All, index: LazyIndex<ShortcutSnapshot> = indexOf(provider)) =
-    ShortcutSource(index::get, provider::launch, filter)
+private fun source(provider: ShortcutProvider, filter: ShortcutFilter = ShortcutFilter.All, index: LazyIndex<ShortcutSnapshot> = indexOf(provider), blocked: () -> Set<String> = { emptySet() }) =
+    ShortcutSource(index::get, provider::launch, filter, blocked)
 
 class ShortcutSourceTest {
     private fun ranked(provider: ShortcutProvider, query: String) =
@@ -123,6 +123,16 @@ class ShortcutSourceTest {
         provider.entries = emptyList()
         index.invalidate()
         assertTrue(source.search("bed").isEmpty())
+    }
+
+    @Test
+    fun a_blocked_shortcuts_app_is_absent_even_after_the_memo_is_warm() {
+        var blocked = emptySet<String>()
+        val source = source(FakeProvider(), blocked = { blocked })
+        assertEquals(listOf("Tasker: Bedtime"), runBlocking { source.search("bed") }.map { it.label })
+        blocked = setOf(TASKER)
+        assertTrue(runBlocking { source.search("bed") }.isEmpty())
+        assertTrue(runBlocking { source.resolve(setOf("shortcut:$TASKER/Tasker2")) }.isEmpty())
     }
 
     @Test

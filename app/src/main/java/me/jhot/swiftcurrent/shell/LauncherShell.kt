@@ -194,14 +194,17 @@ internal fun searchSources(
 ): List<SearchSource> {
     // One predicate for both shortcut sources, so a switch hides a shortcut wherever it would show.
     val filter = ShortcutFilter { it !in data().settings.disabledShortcuts }
+    // Read per query, so a Meld mode change reaches the next keystroke without a new app list.
+    val blocked = { deps.contextState.value.blockedPackages.orEmpty() }
     return listOf(
-        AppSource(apps, { data().hiddenApps }, deps.appLauncher, strings),
-        ShortcutSource(shortcuts, deps.shortcuts::launch, filter),
+        AppSource(apps, { data().hiddenApps }, deps.appLauncher, strings, blocked),
+        ShortcutSource(shortcuts, deps.shortcuts::launch, filter, blocked),
         UserShortcutSource(
             shortcuts = { data().userShortcuts },
             appLabel = { pkg -> apps().firstOrNull { it.packageName == pkg }?.label ?: deps.packageLabel(pkg) },
             launch = deps.userShortcuts::launch,
             filter = filter,
+            blocked = blocked,
             // The shell publishes a new list when the installed apps or their names change.
             labelsVersion = apps,
             // A web link is also found by its address.
@@ -786,7 +789,11 @@ private fun SearchHost(
             }
         },
     )
-    val engine = remember(sources, options, recentIds) {
+    // The blocked packages are a key of the engine: a change re-creates it, dropping its cached recents, and the
+    // screen reruns the query on the new one. Without that a blocked app would stay on screen and in recents.
+    val ctx by deps.contextState.collectAsState()
+    val blocked = ctx.blockedPackages.orEmpty()
+    val engine = remember(sources, options, recentIds, blocked) {
         SearchEngine(
             sources, options = { options }, recents = { recentIds }, recentOwners = { recentOwnerIds }, defaultApps = { systemDefaultApps(context) },
             hidden = { model.data.value.settings.hiddenContactActions.mapTo(HashSet()) { ContactHiding.key(it.contact, it.action) } },
