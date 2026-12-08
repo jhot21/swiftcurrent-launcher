@@ -233,6 +233,7 @@
     <string name="search_badge_hidden">Hidden</string>
     <string name="search_badge_archived">Archived</string>
     <string name="applist_archived">Archived: tap to download</string>
+    <string name="blocked_by_meld">Blocked by Meld</string>
     <string name="contact_call">Call</string>
     <string name="contact_message">Message</string>
     <string name="contact_email">Email</string>

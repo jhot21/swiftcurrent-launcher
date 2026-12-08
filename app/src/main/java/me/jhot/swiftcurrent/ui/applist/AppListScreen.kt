@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.channels.Channel
@@ -115,6 +116,8 @@ internal fun AppListScreen(
     onSwipeRight: (AppInfo, Rect) -> Unit = { _, _ -> },
     // Hoisted so a test can read the reveal; the screen is its only owner otherwise.
     scrub: ScrubState = remember { ScrubState() },
+    // The packages Meld is blocking right now: their rows are marked and do nothing on a tap.
+    blocked: Set<String> = emptySet(),
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -187,6 +190,7 @@ internal fun AppListScreen(
 
     val showActions = stringResource(R.string.applist_show_actions)
     val showMenu = stringResource(R.string.search_show_menu)
+    val blockedDescription = stringResource(R.string.blocked_by_meld)
     val swipe by rememberUpdatedState(onSwipeRight)
     val topInset = with(density) { insets.getTop(density).toDp() }
     val bottomInset = with(density) { insets.getBottom(density).toDp() }
@@ -221,14 +225,17 @@ internal fun AppListScreen(
                     }
                     items(section.apps, key = { it.component }) { app ->
                         val bounds = remember { RowBounds() }
+                        val blockedNow = app.packageName in blocked
                         DotRow(
                             app.label,
                             Modifier.fillMaxWidth().height(Tokens.rowHeight).graphicsLayer(onlyHere).testTag("row-${app.component}")
                                 .onGloballyPositioned(bounds::track)
-                                .combinedClickable(onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+                                // A blocked row keeps its press feedback and its actions; only the launch is withheld.
+                                .combinedClickable(onClick = { if (!blockedNow) onLaunch(app) }, onLongClick = { onLongPress(app) })
                                 .swipeRight { swipe(app, bounds.now()) }
                                 // A long press and a swipe are not discoverable, so the same things are offered as accessibility actions.
                                 .semantics {
+                                    if (blockedNow) stateDescription = blockedDescription
                                     customActions = listOf(
                                         CustomAccessibilityAction(showActions) { onLongPress(app); true },
                                         CustomAccessibilityAction(showMenu) { swipe(app, bounds.now()); true },
@@ -238,6 +245,10 @@ internal fun AppListScreen(
                             archived = app.archived,
                             archivedTag = "archived-${app.component}",
                             archivedGap = Tokens.listArchivedGap,
+                            color = if (blockedNow) Tokens.dimText else Tokens.text,
+                            blocked = blockedNow,
+                            blockedTag = "blocked-${app.component}",
+                            blockedGap = Tokens.listBlockedGap,
                         )
                     }
                 }

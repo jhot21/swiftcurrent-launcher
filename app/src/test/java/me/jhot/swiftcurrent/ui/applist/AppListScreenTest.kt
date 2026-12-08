@@ -3,11 +3,15 @@ package me.jhot.swiftcurrent.ui.applist
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +27,7 @@ import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -159,6 +164,32 @@ class AppListScreenTest {
         compose.setContent { AppListScreen(listOf(Section('G', apps)), {}, {}, {}, {}) }
         compose.onNodeWithTag("archived-pkg.gone/.Main", useUnmergedTree = true).assertIsDisplayed()
         compose.onAllNodesWithTag("archived-pkg.here/.Main", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun a_blocked_app_is_marked_dimmed_and_does_not_launch() {
+        val blockedApp = AppInfo("pkg.blocked/.Main", "Blocked", "pkg.blocked")
+        val here = AppInfo("pkg.here/.Main", "Here", "pkg.here")
+        var launched: AppInfo? = null
+        var longPressed: AppInfo? = null
+        compose.setContent {
+            AppListScreen(
+                sections = listOf(Section('B', listOf(blockedApp, here))),
+                onLaunch = { launched = it }, onSearch = {}, onSettings = {}, onScrubTap = {},
+                onLongPress = { longPressed = it },
+                blocked = setOf("pkg.blocked"),
+            )
+        }
+        compose.onNodeWithTag("blocked-pkg.blocked/.Main", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("row-pkg.blocked/.Main").performClick()
+        assertNull(launched)
+        compose.onNodeWithTag("row-pkg.blocked/.Main").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Blocked by Meld"),
+        )
+        compose.onNodeWithTag("row-pkg.blocked/.Main").performTouchInput { longClick() }
+        assertEquals(blockedApp, longPressed)
+        compose.onNodeWithTag("row-pkg.here/.Main").performClick()
+        assertEquals(here, launched)
     }
 
     @Test

@@ -42,6 +42,11 @@ object Tokens {
     /** The app list leaves more room before the mark than Home does. */
     val listArchivedGap = 24.dp
 
+    /** The "blocked by Meld" mark beside an app, and its distance from the label on Home and in the app list. */
+    val blockedIconSize = 14.dp
+    val blockedIconGap = 12.dp
+    val listBlockedGap = 24.dp
+
     // The app list's floating search button.
     val searchButtonSize = 56.dp
     val searchButtonBottom = 24.dp

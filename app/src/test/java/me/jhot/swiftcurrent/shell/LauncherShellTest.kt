@@ -231,6 +231,17 @@ class LauncherShellTest {
         compose.onNodeWithText("Bravo").assertIsDisplayed()
     }
 
+    @Test
+    fun tapping_a_blocked_app_in_the_list_does_not_navigate_home() {
+        val deps = start()
+        deps.context.value = ContextState(blockedPackages = setOf("pkg.alpha"))
+        openList(deps)
+        compose.onNodeWithTag("row-$ALPHA").performClick()
+        compose.waitForIdle()
+        assertEquals(Screen.AppList, deps.session.screen.value)
+        assertTrue(deps.launches.isEmpty())
+    }
+
     // 10:23 UTC on Sunday 8 Nov 2026; the fake zone is UTC so times read the same everywhere.
     private val agendaNow = java.time.Instant.parse("2026-11-08T10:23:00Z")
     private fun agendaEvent(title: String, at: String, minutes: Long = 30, calendar: Long = 1, id: Long = 1) =

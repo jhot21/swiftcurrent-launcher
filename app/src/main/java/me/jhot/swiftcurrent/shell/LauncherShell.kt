@@ -525,6 +525,8 @@ private fun ShellContent(
                     haptics = data.settings.haptics,
                     onTick = { deps.haptics.scrub(data.settings.scrubHaptic) },
                     edgeScrub = edgeScrub,
+                    // A blocked app keeps its row but does not launch: the mark and the disabled tap both come from this set.
+                    blocked = blocked,
                 )
             }
             Screen.Search -> Layer(enter = true) {
