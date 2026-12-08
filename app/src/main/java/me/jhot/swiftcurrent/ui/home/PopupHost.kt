@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.context.BlockedApps
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
@@ -77,6 +78,8 @@ private class PopupItem(val label: String, val entry: Entry?, val shortcut: Shor
 fun PopupHost(
     entry: Entry,
     onDismiss: () -> Unit,
+    blocked: Set<String> = emptySet(),
+    userShortcutPackages: Map<String, String> = emptyMap(),
     ownShortcuts: (app: String) -> List<ShortcutRowModel> = { emptyList() },
     // Null names an entry by its custom label, else by what it is; never by its raw id.
     labelOf: ((Entry) -> String)? = null,
@@ -90,7 +93,8 @@ fun PopupHost(
     BackHandler(onBack = onDismiss)
     val resources = LocalResources.current
     val label: (Entry) -> String = labelOf ?: { e -> e.customLabel ?: resources.getString(neutralLabelRes(e)) }
-    val rows = entry.popup?.rows ?: packageOf(entry)?.let { listOf(PopupRow.OwnShortcuts(it)) } ?: emptyList()
+    val rows = (entry.popup?.rows ?: packageOf(entry)?.let { listOf(PopupRow.OwnShortcuts(it)) } ?: emptyList())
+        .filterNot { BlockedApps.isBlocked(it, blocked, userShortcutPackages) }
     val density = LocalDensity.current
     val topPx = WindowInsets.statusBars.getTop(density) + with(density) { Tokens.popupTopOffset.roundToPx() / 2 }
     val navInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }

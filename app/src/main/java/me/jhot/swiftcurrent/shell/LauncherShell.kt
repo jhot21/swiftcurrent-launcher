@@ -57,6 +57,7 @@ import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
+import me.jhot.swiftcurrent.context.BlockedApps
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.core.ConditionEval
 import me.jhot.swiftcurrent.core.Entry
@@ -443,9 +444,14 @@ private fun ShellContent(
     val date = lifecycleText(dateFlow)
 
     val ctx by deps.contextState.collectAsState()
-    val rows = remember(data.favorites, data.userShortcuts, appsByComponent, systemLabels, ctx) {
+    val blocked = ctx.blockedPackages.orEmpty()
+    val userShortcutPackages = remember(data.userShortcuts) {
+        data.userShortcuts.associate { userShortcutKey(it.id) to it.appPackage }
+    }
+    val rows = remember(data.favorites, data.userShortcuts, appsByComponent, systemLabels, ctx, blocked, userShortcutPackages) {
         HomeRows.build(
-            data.favorites.filter { ConditionEval.shown(it, ctx) }, installed = { it in appsByComponent }, labelFor = labels::of,
+            data.favorites.filter { ConditionEval.shown(it, ctx) && !BlockedApps.isBlocked(it, blocked, userShortcutPackages) },
+            installed = { it in appsByComponent }, labelFor = labels::of,
             archived = { appsByComponent[it]?.archived == true },
         )
     }
@@ -615,6 +621,8 @@ private fun ShellContent(
                 overlay = o,
                 data = data,
                 io = io,
+                blocked = blocked,
+                userShortcutPackages = userShortcutPackages,
                 readShortcuts = { model.shortcuts().entries },
                 labelOf = labels::of,
                 onDismiss = state::dismissTop,

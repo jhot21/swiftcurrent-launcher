@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineDispatcher
+import me.jhot.swiftcurrent.context.BlockedApps
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Target
@@ -21,6 +22,8 @@ internal fun PopupOverlay(
     overlay: Overlay.Popup,
     data: LauncherData,
     io: CoroutineDispatcher,
+    blocked: Set<String>,
+    userShortcutPackages: Map<String, String>,
     readShortcuts: suspend () -> List<ShortcutEntry>,
     labelOf: (Entry) -> String,
     onDismiss: () -> Unit,
@@ -35,8 +38,13 @@ internal fun PopupOverlay(
             PopupHost(
                 entry = frame.entry,
                 anchor = frame.anchor,
+                blocked = blocked,
+                userShortcutPackages = userShortcutPackages,
                 onDismiss = onDismiss,
-                ownShortcuts = { pkg -> shortcutEntries.filter { it.packageName == pkg }.map { ShortcutRowModel(it.key, it.label) } },
+                ownShortcuts = { pkg ->
+                    shortcutEntries.filter { it.packageName == pkg && !BlockedApps.isBlocked(it, blocked) }
+                        .map { ShortcutRowModel(it.key, it.label) }
+                },
                 labelOf = labelOf,
                 onEntry = onEntry,
                 onEntrySwipe = onEntrySwipe,

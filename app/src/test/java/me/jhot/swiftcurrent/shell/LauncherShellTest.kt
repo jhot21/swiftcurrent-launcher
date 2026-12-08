@@ -183,6 +183,54 @@ class LauncherShellTest {
         compose.onAllNodesWithTag("favorite-fav-gone").assertCountEquals(0)
     }
 
+    @Test
+    fun blocked_apps_shortcuts_and_web_links_leave_home() {
+        val link = UserShortcut("u1", "com.example.browser", "Docs", "https://example.com")
+        val data = LauncherData(
+            favorites = listOf(
+                Entry("fav-alpha", Target.App(ALPHA)),
+                Entry("fav-bed", Target.Shortcut("$TASKER/bedtime"), customLabel = "Bedtime"),
+                Entry("fav-link", Target.Shortcut(userShortcutKey("u1")), customLabel = "Docs"),
+            ),
+            userShortcuts = listOf(link),
+        )
+        val deps = FakeDependencies(data, apps)
+        deps.context.value = ContextState(blockedPackages = setOf("pkg.alpha", TASKER, "com.example.browser"))
+        compose.setContent { LauncherShell(deps) }
+        compose.waitUntil(5_000) { exists("clock") }
+        assertFalse(exists("favorite-fav-alpha"))
+        assertFalse(exists("favorite-fav-bed"))
+        assertFalse(exists("favorite-fav-link"))
+        // Stored favorites exist, so the add-favorites hint must not take their place.
+        assertFalse(exists("empty-favorites-hint"))
+
+        deps.context.value = ContextState(blockedPackages = emptySet())
+        waitForTag("favorite-fav-alpha")
+        waitForTag("favorite-fav-bed")
+        waitForTag("favorite-fav-link")
+    }
+
+    @Test
+    fun a_blocked_row_leaves_a_mixed_folder_popup() {
+        val folder = Entry(
+            "fav-folder", Target.Folder, customLabel = "Folder",
+            popup = Popup(
+                listOf(
+                    PopupRow.Item(Entry("fav-alpha", Target.App(ALPHA))),
+                    PopupRow.Item(Entry("fav-bravo", Target.App("pkg.bravo/.Main"))),
+                ),
+            ),
+        )
+        val deps = FakeDependencies(LauncherData(favorites = listOf(folder)), apps)
+        deps.context.value = ContextState(blockedPackages = setOf("pkg.alpha"))
+        compose.setContent { LauncherShell(deps) }
+        compose.waitUntil(5_000) { exists("clock") }
+        compose.onNodeWithTag("favorite-fav-folder").performClick()
+        waitForTag("popup-sheet")
+        compose.onAllNodesWithText("Alpha").assertCountEquals(0)
+        compose.onNodeWithText("Bravo").assertIsDisplayed()
+    }
+
     // 10:23 UTC on Sunday 8 Nov 2026; the fake zone is UTC so times read the same everywhere.
     private val agendaNow = java.time.Instant.parse("2026-11-08T10:23:00Z")
     private fun agendaEvent(title: String, at: String, minutes: Long = 30, calendar: Long = 1, id: Long = 1) =
