@@ -74,8 +74,21 @@ tasks:
     cmds:
       - |
         if adb -s {{.SERIAL}} get-state >/dev/null 2>&1; then exit 0; fi
-        nohup "$ANDROID_HOME/emulator/emulator" -avd {{.AVD}} -no-snapshot -no-audio >/dev/null 2>&1 &
-        until [ "$(adb -s {{.SERIAL}} shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 3; done
+        # A host that needs more (a headless Linux box, say) sets EMULATOR_FLAGS and
+        # EMULATOR_NAVBAR in mise.local.toml.
+        log="${TMPDIR:-/tmp}/{{.AVD}}.log"
+        nohup "$ANDROID_HOME/emulator/emulator" -avd {{.AVD}} -no-snapshot -no-audio ${EMULATOR_FLAGS:-} >"$log" 2>&1 &
+        until [ "$(adb -s {{.SERIAL}} shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+          sleep 3
+          if ! pgrep -f -- "-avd {{.AVD}}" >/dev/null; then
+            echo "The emulator exited; last lines of $log:" >&2
+            tail -n 20 "$log" >&2
+            exit 1
+          fi
+        done
+        if [ -n "${EMULATOR_NAVBAR:-}" ]; then
+          adb -s {{.SERIAL}} shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$EMULATOR_NAVBAR"
+        fi
 
   emulator-check:
     internal: true
