@@ -1,0 +1,26 @@
+package me.jhot.swiftcurrent
+
+import android.content.Intent
+import androidx.room.MultiInstanceInvalidationService
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * The app every Robolectric test runs as (see `robolectric.properties`), with Room's multi-instance
+ * invalidation service bound for real.
+ *
+ * The alarm store enables multi-instance invalidation, so Room binds that service whenever the
+ * database is first used. Robolectric resolves no service by default and hands the connection a null
+ * ComponentName and binder, which Room's Kotlin callback rejects with an NPE. Being posted to the
+ * main looper, it then fails whichever test next idles: a real failure, of that test, for a database
+ * it may never touch.
+ */
+@OptIn(androidx.room.ExperimentalRoomApi::class)
+open class TestApp : SwiftcurrentApp() {
+    override fun onCreate() {
+        // Before super.onCreate(): the launcher's dependencies open the alarm store.
+        val intent = Intent(this, MultiInstanceInvalidationService::class.java)
+        val binder = MultiInstanceInvalidationService().onBind(intent)
+        shadowOf(this).setComponentNameAndServiceForBindServiceForIntent(intent, intent.component, binder)
+        super.onCreate()
+    }
+}

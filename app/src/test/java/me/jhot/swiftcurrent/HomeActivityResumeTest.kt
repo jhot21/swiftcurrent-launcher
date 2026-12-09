@@ -14,7 +14,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Runs the real activity against fakes, so the app's own start-up read is the baseline to count from. */
-internal class FakeDependenciesApp : SwiftcurrentApp() {
+internal class FakeDependenciesApp : TestApp() {
     // Lazy: FakeDependencies asks ApplicationProvider for this very app, which does not exist yet in a constructor.
     val fake by lazy { FakeDependencies(LauncherData(), emptyList()) }
     override fun createDependencies(): LauncherDependencies = fake

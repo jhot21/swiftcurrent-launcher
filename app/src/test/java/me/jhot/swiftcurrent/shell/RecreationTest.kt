@@ -24,13 +24,10 @@ import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -47,16 +44,6 @@ class RecreationTest {
     val timeout = WatchdogTimeout(seconds = 120)
 
     private val app get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<SwiftcurrentApp>()
-
-    // The real wiring opens the alarm store, whose Room binds its invalidation service; Robolectric binds nothing by
-    // itself and hands Room a null name, so the real service is bound here.
-    @OptIn(androidx.room.ExperimentalRoomApi::class)
-    @Before
-    fun bindRoomInvalidation() {
-        val intent = android.content.Intent(app, androidx.room.MultiInstanceInvalidationService::class.java)
-        val binder = Robolectric.buildService(androidx.room.MultiInstanceInvalidationService::class.java, intent).create().get().onBind(intent)
-        shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(intent, intent.component, binder)
-    }
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 

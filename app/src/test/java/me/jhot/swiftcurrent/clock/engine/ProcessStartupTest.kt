@@ -3,7 +3,7 @@ package me.jhot.swiftcurrent.clock.engine
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import me.jhot.swiftcurrent.FakeDependenciesApp
-import me.jhot.swiftcurrent.SwiftcurrentApp
+import me.jhot.swiftcurrent.TestApp
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.shell.FakeDependencies
 import me.jhot.swiftcurrent.shell.LauncherDependencies
@@ -17,7 +17,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The app as Android starts it in the alarm process, which may be before the first unlock. */
-internal class AlarmProcessApp : SwiftcurrentApp() {
+internal class AlarmProcessApp : TestApp() {
     var dependenciesBuilt = 0
 
     override fun currentProcessName() = "me.jhot.swiftcurrent:alarm"
