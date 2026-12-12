@@ -183,6 +183,13 @@ object HomeSpacing {
 data class HiddenContactAction(val contact: String, val action: String, val contactName: String, val label: String)
 
 /**
+ * An agenda event the owner hid. [id] is [me.jhot.swiftcurrent.agenda.AgendaEvent.hideId]; [instanceMs] is the
+ * provider's start of one occurrence, or null to hide the whole series (or a one-off).
+ */
+@Serializable
+data class HiddenEvent(val id: String, val instanceMs: Long? = null)
+
+/**
  * A web search engine the owner added. [searchUrl] and [suggestUrl] have %s where the typed text goes. What
  * makes one usable is decided by [me.jhot.swiftcurrent.search.Engines], since a restored backup can hold anything.
  */

@@ -36,6 +36,11 @@ data class AgendaEvent(
      * of a series, by its series and the instance start the series gave it.
      */
     val key: OccurrenceKey = OccurrenceKey(eventId, null),
+    /**
+     * A durable id for hiding: the iCalendar uid, else the sync id of the series, else the row id. Row ids churn on
+     * resync, the others survive it. Set only by [AgendaMapper.fromRow].
+     */
+    val hideId: String = "r:$eventId",
 )
 
 /** A calendar the owner can switch on or off in settings. */
@@ -101,6 +106,9 @@ object AgendaMapper {
         originalInstanceMs: Long? = null,
         rrule: String? = null,
         rdate: String? = null,
+        uid: String? = null,
+        syncId: String? = null,
+        originalSyncId: String? = null,
     ): AgendaEvent {
         var start = Instant.ofEpochMilli(beginMs)
         var end = Instant.ofEpochMilli(endMs)
@@ -116,7 +124,18 @@ object AgendaMapper {
             location = location?.takeIf { it.isNotBlank() },
             calendarColor = color, calendarId = calendarId, eventId = eventId,
             key = key(eventId, beginMs, originalId, originalInstanceMs, rrule, rdate),
+            hideId = hideId(eventId, uid, syncId, originalSyncId),
         )
+    }
+
+    private fun hideId(eventId: Long, uid: String?, syncId: String?, originalSyncId: String?): String {
+        val u = uid?.takeIf { it.isNotBlank() }
+        val s = (originalSyncId?.takeIf { it.isNotBlank() }) ?: syncId?.takeIf { it.isNotBlank() }
+        return when {
+            u != null -> "u:$u"
+            s != null -> "s:$s"
+            else -> "r:$eventId"
+        }
     }
 
     /**
