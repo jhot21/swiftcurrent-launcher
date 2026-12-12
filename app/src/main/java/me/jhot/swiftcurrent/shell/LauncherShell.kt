@@ -106,6 +106,7 @@ import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shell.overlays.ActionSheetOverlay
 import me.jhot.swiftcurrent.shell.overlays.AlarmsOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventAlarmOverlay
+import me.jhot.swiftcurrent.shell.overlays.EventHideOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
 import me.jhot.swiftcurrent.shell.overlays.PopupOverlay
 import me.jhot.swiftcurrent.shell.overlays.RenameOverlay
@@ -586,7 +587,8 @@ private fun ShellContent(
             }
         }
 
-        val agendaUp = overlay == Overlay.Agenda || overlay is Overlay.EventMenu || overlay is Overlay.EventAlarm
+        val agendaUp = overlay == Overlay.Agenda || overlay is Overlay.EventMenu || overlay is Overlay.EventAlarm ||
+            overlay is Overlay.EventHide
         // Asked as the agenda opens, so an event's menu has all its app items from the start.
         val sendTargets by produceIo(emptySet<String>(), io, agendaUp) {
             if (!agendaUp) {
@@ -643,6 +645,17 @@ private fun ShellContent(
                 onLaunching = state::dismissOverlay,
                 onAlarmSheet = { state.openEventAlarm(o.event) },
                 onShowAgenda = state::openAgenda,
+                onHide = { state.openEventHide(o.event) },
+            )
+            is Overlay.EventHide -> EventHideOverlay(
+                overlay = o,
+                title = agendaFormatter.title(o.event),
+                onHide = { hidden ->
+                    // The edit suspends and the sheet's callbacks do not; the agenda is back as the choice is made.
+                    scope.launch { model.update { SettingsEdits.hideEvent(it, hidden) } }
+                    state.openAgenda()
+                },
+                onCancel = state::openAgenda,
             )
             is Overlay.EventAlarm -> EventAlarmOverlay(
                 overlay = o,

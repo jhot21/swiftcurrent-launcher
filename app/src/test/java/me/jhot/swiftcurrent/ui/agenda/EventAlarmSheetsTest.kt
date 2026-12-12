@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -72,6 +73,30 @@ class EventAlarmSheetsTest {
         assertTrue(extra > create)
         compose.onNodeWithTag("event-menu-extra").performClick()
         assertEquals(1, clicked)
+    }
+
+    @Test
+    fun hide_is_the_very_last_item_after_the_extras() {
+        var hidden = 0
+        compose.setContent {
+            EventMenuSheet(
+                "Standup", false, {}, {}, {}, {},
+                listOf(EventMenuItem("event-menu-share", "Share", EventMenuIcon.SHARE) {}),
+                onHide = { hidden++ },
+            )
+        }
+
+        val share = compose.onNodeWithTag("event-menu-share").fetchSemanticsNode().positionInRoot.y
+        val hide = compose.onNodeWithTag("event-menu-hide").fetchSemanticsNode().positionInRoot.y
+        assertTrue(hide > share)
+        compose.onNodeWithTag("event-menu-hide").performClick()
+        assertEquals(1, hidden)
+    }
+
+    @Test
+    fun without_a_hide_callback_the_menu_has_no_hide_item() {
+        showMenu()
+        compose.onAllNodesWithTag("event-menu-hide").assertCountEquals(0)
     }
 
     private fun showSheet(

@@ -32,6 +32,7 @@ internal fun EventMenuOverlay(
     onLaunching: () -> Unit,
     onAlarmSheet: () -> Unit,
     onShowAgenda: () -> Unit,
+    onHide: () -> Unit,
 ) {
     val event = overlay.event
     val description by produceIo<String?>(null, io, event) { readDescription(event.eventId) }
@@ -71,5 +72,6 @@ internal fun EventMenuOverlay(
         },
         onDismiss = onShowAgenda,
         extras = items,
+        onHide = onHide,
     )
 }

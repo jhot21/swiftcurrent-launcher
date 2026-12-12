@@ -149,6 +149,17 @@ class ShellStateTest {
     }
 
     @Test
+    fun hiding_an_event_opens_its_own_overlay() {
+        val start = java.time.Instant.parse("2026-11-08T11:30:00Z")
+        val event = AgendaEvent("Standup", start, start.plusSeconds(1800), false, null, 0x2E7D32, 1, eventId = 21)
+        val s = ShellState()
+
+        s.openEventMenu(event)
+        s.openEventHide(event)
+        assertEquals(Overlay.EventHide(event), s.overlay.value)
+    }
+
+    @Test
     fun home_press_with_nothing_open_still_opens_search_from_home() {
         val s = ShellState()
         val session = LauncherSession()

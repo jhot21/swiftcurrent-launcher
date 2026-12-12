@@ -81,6 +81,8 @@ fun EventMenuSheet(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
     extras: List<EventMenuItem> = emptyList(),
+    /** Hides the event; offered last, below the extras, so the harmless items come first. */
+    onHide: (() -> Unit)? = null,
 ) {
     SheetScaffold(title = title, onDismiss = onDismiss) {
         if (hasAlarm) {
@@ -100,6 +102,12 @@ fun EventMenuSheet(
         }
         for (item in extras) {
             SheetCard(icon = { ItemGlyph(item.icon) }, title = item.label, onClick = item.onClick, modifier = Modifier.testTag(item.tag))
+        }
+        if (onHide != null) {
+            SheetCard(
+                icon = { ItemGlyph(EventMenuIcon.HIDE) }, title = stringResource(R.string.event_menu_hide),
+                onClick = onHide, modifier = Modifier.testTag("event-menu-hide"),
+            )
         }
     }
 }
@@ -284,7 +292,7 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
 
 /** The line icon for one of the other items, the same size and weight as the alarm's. */
 @Composable
-private fun ItemGlyph(icon: EventMenuIcon) {
+internal fun ItemGlyph(icon: EventMenuIcon) {
     val base = Modifier.size(20.dp)
     when (icon) {
         EventMenuIcon.TASK -> Box(base.checkGlyph(Tokens.text, 1.6.dp))
@@ -307,6 +315,15 @@ private fun ItemGlyph(icon: EventMenuIcon) {
             val tip = Offset(c.x, size.height)
             drawLine(Tokens.text, Offset(c.x - r * 0.7f, c.y + r * 0.7f), tip, w)
             drawLine(Tokens.text, Offset(c.x + r * 0.7f, c.y + r * 0.7f), tip, w)
+        }
+        // An eye with a slash through it.
+        EventMenuIcon.HIDE -> Canvas(base) {
+            val w = 1.6.dp.toPx()
+            drawOval(
+                Tokens.text, Offset(w, size.height * 0.28f), Size(size.width - w * 2, size.height * 0.44f), style = Stroke(w),
+            )
+            drawCircle(Tokens.text, radius = size.width * 0.1f, center = center)
+            drawLine(Tokens.text, Offset(size.width * 0.15f, size.height * 0.85f), Offset(size.width * 0.85f, size.height * 0.15f), w)
         }
         // Three joined dots.
         EventMenuIcon.SHARE -> Canvas(base) {

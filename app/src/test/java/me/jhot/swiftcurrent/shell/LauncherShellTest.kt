@@ -41,6 +41,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.Entry
@@ -411,6 +412,84 @@ class LauncherShellTest {
         compose.onNodeWithText("Create alarm").performClick()
         waitForTag("event-alarm-sheet")
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+    }
+
+    private fun repeating(event: AgendaEvent) = event.copy(key = me.jhot.swiftcurrent.clock.OccurrenceKey(event.eventId, event.start.toEpochMilli()))
+
+    private fun holdAndHide(deps: FakeDependencies) {
+        compose.onNodeWithTag("event-menu-hide").performClick()
+        waitForTag("event-hide-cancel")
+    }
+
+    @Test
+    fun hiding_a_series_from_the_menu_removes_it_from_the_agenda_and_stores_it() {
+        val event = repeating(teamSync)
+        val deps = holdEvent(event)
+        holdAndHide(deps)
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("event-hide-series").performClick()
+
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
+        assertEquals(setOf(me.jhot.swiftcurrent.agenda.AgendaHiding.series(event)), deps.fakeStore.data.settings.hiddenEvents)
+        waitForTag("agenda-sheet")
+        waitForNoTag("event-hide-cancel")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Team sync").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun hiding_this_occurrence_stores_only_that_occurrence() {
+        val event = repeating(teamSync)
+        val deps = holdEvent(event)
+        holdAndHide(deps)
+        compose.onNodeWithTag("event-hide-occurrence").performClick()
+
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
+        assertEquals(setOf(me.jhot.swiftcurrent.agenda.AgendaHiding.occurrence(event)!!), deps.fakeStore.data.settings.hiddenEvents)
+    }
+
+    @Test
+    fun hiding_a_one_off_stores_it_by_its_id_alone() {
+        val deps = holdEvent(teamSync)
+        holdAndHide(deps)
+        assertTrue(!exists("event-hide-series"))
+        compose.onNodeWithTag("event-hide-occurrence").performClick()
+
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
+        assertEquals(setOf(me.jhot.swiftcurrent.agenda.AgendaHiding.series(teamSync)), deps.fakeStore.data.settings.hiddenEvents)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Team sync").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun cancelling_the_hide_stores_nothing_and_returns_to_the_agenda() {
+        val deps = holdEvent(teamSync)
+        holdAndHide(deps)
+        compose.onNodeWithTag("event-hide-cancel").performClick()
+
+        waitForNoTag("event-hide-cancel")
+        waitForTag("agenda-sheet")
+        compose.onNodeWithText("Team sync").assertIsDisplayed()
+        compose.waitForIdle()
+        assertTrue(deps.fakeStore.data.settings.hiddenEvents.isEmpty())
+    }
+
+    @Test
+    fun hiding_an_event_with_an_alarm_leaves_the_alarm() {
+        val deps = holdEvent(teamSync)
+        compose.onNodeWithText("Create alarm").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForTag("agenda-alarm")
+        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
+        waitForTag("event-menu-remove")
+        holdAndHide(deps)
+        compose.onNodeWithTag("event-hide-occurrence").performClick()
+
+        compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+        // The alarm is the owner's own, in the store and in the shell's list of them.
+        val stored = kotlinx.coroutines.runBlocking { deps.alarmStore.alarms.first() }
+        assertEquals(1, stored.count { it.rule.eventLink != null })
     }
 
     @Test

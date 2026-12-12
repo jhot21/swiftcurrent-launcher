@@ -31,6 +31,9 @@ sealed interface Overlay {
     /** The long-press menu for an agenda event: create its alarm, or change or remove the one it has. */
     data class EventMenu(val event: AgendaEvent) : Overlay
 
+    /** The choice and confirmation for hiding an agenda event for good. */
+    data class EventHide(val event: AgendaEvent) : Overlay
+
     /** The create-or-change alarm sheet for an agenda event. */
     data class EventAlarm(val event: AgendaEvent) : Overlay
 
@@ -120,6 +123,10 @@ class ShellState {
 
     fun openEventMenu(event: AgendaEvent) {
         _overlay.value = Overlay.EventMenu(event)
+    }
+
+    fun openEventHide(event: AgendaEvent) {
+        _overlay.value = Overlay.EventHide(event)
     }
 
     fun openEventAlarm(event: AgendaEvent) {
