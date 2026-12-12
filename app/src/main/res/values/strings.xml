@@ -275,7 +275,7 @@
     <string name="event_hide_this">Hide this event</string>
     <string name="event_hide_series">Hide all events in the series</string>
     <string name="event_hide_warning_one">This event will be hidden for good. It can\'t be brought back from here.</string>
-    <string name="event_hide_warning_series">These events will be hidden for good. They can\'t be brought back from here.</string>
+    <string name="event_hide_warning_repeating">Hidden events can\'t be brought back from here.</string>
     <string name="event_menu_open_link">Open link</string>
     <string name="event_menu_open_maps">Open in maps</string>
     <string name="alarm_before_start">Before start</string>

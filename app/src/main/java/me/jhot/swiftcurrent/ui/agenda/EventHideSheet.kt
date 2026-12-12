@@ -33,7 +33,7 @@ fun EventHideSheet(
     LaunchedEffect(Unit) { focus.requestFocus() }
     SheetScaffold(title = title, onDismiss = onCancel) {
         AppText(
-            stringResource(if (repeating) R.string.event_hide_warning_series else R.string.event_hide_warning_one),
+            stringResource(if (repeating) R.string.event_hide_warning_repeating else R.string.event_hide_warning_one),
             AppType.label, color = Tokens.dimText,
         )
         SheetCard(

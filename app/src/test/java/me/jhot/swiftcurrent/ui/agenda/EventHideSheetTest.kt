@@ -1,19 +1,24 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,9 +72,9 @@ class EventHideSheetTest {
     }
 
     @Test
-    fun the_warning_for_a_series_says_so() {
+    fun the_warning_for_a_repeating_event_does_not_name_a_scope() {
         show(repeating = true)
-        compose.onNodeWithText("These events will be hidden for good. They can't be brought back from here.").assertIsDisplayed()
+        compose.onNodeWithText("Hidden events can't be brought back from here.").assertIsDisplayed()
     }
 
     @Test
@@ -79,7 +84,7 @@ class EventHideSheetTest {
         compose.onNodeWithTag("event-hide-cancel").assertIsFocused()
         val cancel = compose.onNodeWithTag("event-hide-cancel").fetchSemanticsNode().positionInRoot.y
         val occurrence = compose.onNodeWithTag("event-hide-occurrence").fetchSemanticsNode().positionInRoot.y
-        assert(cancel < occurrence)
+        assertTrue(cancel < occurrence)
     }
 
     @Test
@@ -96,6 +101,14 @@ class EventHideSheetTest {
         assertEquals(listOf("occurrence"), calls)
         compose.onNodeWithTag("event-hide-series").performClick()
         assertEquals(listOf("occurrence", "series"), calls)
+    }
+
+    @Test
+    fun tapping_the_scrim_calls_only_cancel() {
+        show(repeating = true)
+        compose.onRoot().performTouchInput { click(Offset(10f, 10f)) }
+        compose.waitForIdle()
+        assertEquals(listOf("cancel"), calls)
     }
 
     @Test
