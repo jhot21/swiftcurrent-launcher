@@ -129,6 +129,7 @@ object AgendaMapper {
     }
 
     private fun hideId(eventId: Long, uid: String?, syncId: String?, originalSyncId: String?): String {
+        // An edited instance with no uid and no sync ids falls back to its own row id, so hiding its series does not catch it (accepted limit).
         val u = uid?.takeIf { it.isNotBlank() }
         val s = (originalSyncId?.takeIf { it.isNotBlank() }) ?: syncId?.takeIf { it.isNotBlank() }
         return when {

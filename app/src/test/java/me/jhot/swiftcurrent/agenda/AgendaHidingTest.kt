@@ -68,6 +68,13 @@ class AgendaHidingTest {
     }
 
     @Test
+    fun twoRowsWithoutIdsHideIndependently() {
+        val a = row(7)
+        val b = row(8)
+        assertEquals(listOf(b), AgendaHiding.apply(listOf(a, b), setOf(AgendaHiding.series(a))))
+    }
+
+    @Test
     fun aMovedOccurrenceIsStillDropped() {
         val original = row(1, beginMs = 1_000, rrule = "FREQ=DAILY", uid = "uid-a")
         val hidden = setOf(AgendaHiding.occurrence(original)!!)

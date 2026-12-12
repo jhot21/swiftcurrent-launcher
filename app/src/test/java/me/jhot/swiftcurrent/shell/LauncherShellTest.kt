@@ -40,7 +40,9 @@ import kotlinx.coroutines.flow.first
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.agenda.AgendaHiding
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
@@ -381,10 +383,10 @@ class LauncherShellTest {
     }
 
     @Test
-    fun share_is_always_offered_and_comes_last() {
+    fun share_is_always_offered_and_hide_comes_after_it() {
         val deps = holdEvent(teamSync.copy(location = "123 Main St"), installed = setOf("org.tasks", "me.mudkip.moememos"))
-        listOf("event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share").forEach(::waitForTag)
-        val tops = listOf("event-menu-create", "event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share")
+        listOf("event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share", "event-menu-hide").forEach(::waitForTag)
+        val tops = listOf("event-menu-create", "event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share", "event-menu-hide")
             .map { compose.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
         assertEquals(tops.sorted(), tops)
         assertEquals(android.content.Intent.ACTION_CHOOSER, tapItemAndAwaitStart(deps, "event-menu-share").action)
@@ -414,9 +416,9 @@ class LauncherShellTest {
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
     }
 
-    private fun repeating(event: AgendaEvent) = event.copy(key = me.jhot.swiftcurrent.clock.OccurrenceKey(event.eventId, event.start.toEpochMilli()))
+    private fun repeating(event: AgendaEvent) = event.copy(key = OccurrenceKey(event.eventId, event.start.toEpochMilli()))
 
-    private fun holdAndHide(deps: FakeDependencies) {
+    private fun holdAndHide() {
         compose.onNodeWithTag("event-menu-hide").performClick()
         waitForTag("event-hide-cancel")
     }
@@ -425,12 +427,12 @@ class LauncherShellTest {
     fun hiding_a_series_from_the_menu_removes_it_from_the_agenda_and_stores_it() {
         val event = repeating(teamSync)
         val deps = holdEvent(event)
-        holdAndHide(deps)
+        holdAndHide()
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("event-hide-series").performClick()
 
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
-        assertEquals(setOf(me.jhot.swiftcurrent.agenda.AgendaHiding.series(event)), deps.fakeStore.data.settings.hiddenEvents)
+        assertEquals(setOf(AgendaHiding.series(event)), deps.fakeStore.data.settings.hiddenEvents)
         waitForTag("agenda-sheet")
         waitForNoTag("event-hide-cancel")
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Team sync").fetchSemanticsNodes().isEmpty() }
@@ -440,29 +442,30 @@ class LauncherShellTest {
     fun hiding_this_occurrence_stores_only_that_occurrence() {
         val event = repeating(teamSync)
         val deps = holdEvent(event)
-        holdAndHide(deps)
+        holdAndHide()
         compose.onNodeWithTag("event-hide-occurrence").performClick()
 
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
-        assertEquals(setOf(me.jhot.swiftcurrent.agenda.AgendaHiding.occurrence(event)!!), deps.fakeStore.data.settings.hiddenEvents)
+        assertEquals(setOf(AgendaHiding.occurrence(event)!!), deps.fakeStore.data.settings.hiddenEvents)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Team sync").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
     fun hiding_a_one_off_stores_it_by_its_id_alone() {
         val deps = holdEvent(teamSync)
-        holdAndHide(deps)
+        holdAndHide()
         assertTrue(!exists("event-hide-series"))
         compose.onNodeWithTag("event-hide-occurrence").performClick()
 
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
-        assertEquals(setOf(me.jhot.swiftcurrent.agenda.AgendaHiding.series(teamSync)), deps.fakeStore.data.settings.hiddenEvents)
+        assertEquals(setOf(AgendaHiding.series(teamSync)), deps.fakeStore.data.settings.hiddenEvents)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Team sync").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
     fun cancelling_the_hide_stores_nothing_and_returns_to_the_agenda() {
         val deps = holdEvent(teamSync)
-        holdAndHide(deps)
+        holdAndHide()
         compose.onNodeWithTag("event-hide-cancel").performClick()
 
         waitForNoTag("event-hide-cancel")
@@ -481,7 +484,7 @@ class LauncherShellTest {
         waitForTag("agenda-alarm")
         compose.onNodeWithText("Team sync").performTouchInput { longClick() }
         waitForTag("event-menu-remove")
-        holdAndHide(deps)
+        holdAndHide()
         compose.onNodeWithTag("event-hide-occurrence").performClick()
 
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
@@ -489,7 +492,13 @@ class LauncherShellTest {
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
         // The alarm is the owner's own, in the store and in the shell's list of them.
         val stored = kotlinx.coroutines.runBlocking { deps.alarmStore.alarms.first() }
-        assertEquals(1, stored.count { it.rule.eventLink != null })
+        val linked = stored.filter { it.rule.eventLink != null }
+        assertEquals(1, linked.size)
+        back()
+        waitForNoTag("agenda-sheet")
+        compose.onNodeWithTag("clock").performClick()
+        waitForTag("alarms")
+        waitForTag("alarm-card-${linked.single().id}")
     }
 
     @Test
@@ -637,7 +646,7 @@ class LauncherShellTest {
 
     private fun hiding(vararg events: AgendaEvent) = LauncherData(
         favorites = favorites,
-        settings = AppSettings(hiddenEvents = events.map { me.jhot.swiftcurrent.agenda.AgendaHiding.series(it) }.toSet()),
+        settings = AppSettings(hiddenEvents = events.map { AgendaHiding.series(it) }.toSet()),
     )
 
     @Test
