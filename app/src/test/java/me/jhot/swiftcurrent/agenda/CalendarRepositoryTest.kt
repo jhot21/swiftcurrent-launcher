@@ -320,6 +320,25 @@ class CalendarRepositoryProviderTest {
     }
 
     @Test
+    fun hide_ids_come_from_the_uid_then_the_sync_id_then_the_row() {
+        FakeCalendarProvider.revoked = false
+        FakeCalendarProvider.nullCursor = false
+        val t = now.toEpochMilli()
+        FakeCalendarProvider.instanceRows = listOf(
+            row(1, "A", t + 60_000, 1) + mapOf(
+                CalendarContract.Events.UID_2445 to "uid-a", CalendarContract.Events._SYNC_ID to "sync-a",
+            ),
+            row(2, "B", t + 120_000, 1) + mapOf(CalendarContract.Events._SYNC_ID to "sync-b"),
+            row(3, "C", t + 180_000, 1) + mapOf(CalendarContract.Events.ORIGINAL_SYNC_ID to "sync-series"),
+            row(4, "D", t + 240_000, 1),
+        )
+        val events = (repo().load(now, 14, null) as CalendarAccess.Granted).events
+        assertEquals(listOf("u:uid-a", "s:sync-b", "s:sync-series", "r:4"), events.map { it.hideId })
+        assertEquals(events.map { it.hideId }, repo().alarmEvents(now, now.plusSeconds(86_400))?.map { it.hideId })
+        assertEquals(events.map { it.hideId }, repo().occurrences(now, 14, null).map { it.event.hideId })
+    }
+
+    @Test
     fun alarm_read_drops_cancelled_and_keeps_declined() {
         FakeCalendarProvider.revoked = false
         FakeCalendarProvider.nullCursor = false

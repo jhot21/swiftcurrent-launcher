@@ -219,7 +219,7 @@ class ContentResolverCalendarRepository(
             val z = zone()
             val rows = mutableListOf<AgendaEvent>()
             while (c.moveToNext()) {
-                if (c.getInt(13) != CalendarContract.Events.STATUS_CANCELED) rows += event(c, z)
+                if (c.getInt(16) != CalendarContract.Events.STATUS_CANCELED) rows += event(c, z)
             }
             rows
         }
@@ -282,11 +282,12 @@ class ContentResolverCalendarRepository(
         originalId = if (c.isNull(8)) null else c.getLong(8),
         originalInstanceMs = if (c.isNull(9)) null else c.getLong(9),
         rrule = c.getString(10), rdate = c.getString(11),
+        uid = c.getString(12), syncId = c.getString(13), originalSyncId = c.getString(14),
     )
 
     private fun occurrence(c: Cursor, zone: ZoneId) = AgendaMapper.occurrence(
-        event = event(c, zone), calendarName = c.getString(12), originalId = if (c.isNull(8)) null else c.getLong(8),
-        rrule = c.getString(10), rdate = c.getString(11), status = c.getInt(13), selfStatus = c.getInt(14),
+        event = event(c, zone), calendarName = c.getString(15), originalId = if (c.isNull(8)) null else c.getLong(8),
+        rrule = c.getString(10), rdate = c.getString(11), status = c.getInt(16), selfStatus = c.getInt(17),
     )
 
     override fun calendars(): List<CalendarInfo> = try {
@@ -307,9 +308,11 @@ class ContentResolverCalendarRepository(
             CalendarContract.Instances.CALENDAR_COLOR, CalendarContract.Instances.CALENDAR_ID,
             CalendarContract.Instances.ORIGINAL_ID, CalendarContract.Instances.ORIGINAL_INSTANCE_TIME,
             CalendarContract.Instances.RRULE, CalendarContract.Instances.RDATE,
+            // The provider exposes the event's own ids on Instances (checked on a device), for hiding.
+            CalendarContract.Events.UID_2445, CalendarContract.Events._SYNC_ID, CalendarContract.Events.ORIGINAL_SYNC_ID,
         )
 
-        // Indices 12 and up are read by occurrence() and alarmEvents() only.
+        // Indices 15 and up are read by occurrence() and alarmEvents() only.
         val SEARCH_COLUMNS = INSTANCE_COLUMNS + arrayOf(
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.STATUS,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS,
