@@ -4,6 +4,7 @@ import me.jhot.swiftcurrent.core.CustomEngine
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.HapticStrength
 import me.jhot.swiftcurrent.core.HiddenContactAction
+import me.jhot.swiftcurrent.core.HiddenEvent
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
@@ -71,6 +72,9 @@ object SettingsEdits {
         if (kept.any { it.contact == h.contact && it.action == h.action }) return d
         return d.copy(settings = d.settings.copy(hiddenContactActions = kept + h))
     }
+
+    fun hideEvent(d: LauncherData, h: HiddenEvent): LauncherData =
+        d.copy(settings = d.settings.copy(hiddenEvents = d.settings.hiddenEvents + h))
 
     fun showContactAction(d: LauncherData, contact: String, action: String): LauncherData =
         d.copy(settings = d.settings.copy(hiddenContactActions = d.settings.hiddenContactActions.filterNot { it.contact == contact && it.action == action }))

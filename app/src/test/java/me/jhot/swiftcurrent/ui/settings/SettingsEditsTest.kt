@@ -3,6 +3,7 @@ package me.jhot.swiftcurrent.ui.settings
 import me.jhot.swiftcurrent.core.CustomEngine
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.HiddenContactAction
+import me.jhot.swiftcurrent.core.HiddenEvent
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
@@ -33,6 +34,18 @@ class SettingsEditsTest {
         val once = SettingsEdits.hideContactAction(SettingsEdits.hideContactAction(LauncherData(), h), h.copy(label = "again"))
         assertEquals(listOf(h), once.settings.hiddenContactActions)
         assertEquals(emptyList<HiddenContactAction>(), SettingsEdits.showContactAction(once, h.contact, h.action).settings.hiddenContactActions)
+    }
+
+    @Test
+    fun hiding_an_event_adds_it_once_and_keeps_other_settings() {
+        val base = LauncherData(settings = Settings(sortByUsage = false))
+        val series = HiddenEvent("evt-1")
+        val one = HiddenEvent("evt-1", 1_000L)
+        val once = SettingsEdits.hideEvent(base, series)
+        assertEquals(setOf(series), once.settings.hiddenEvents)
+        assertEquals(once, SettingsEdits.hideEvent(once, series))
+        assertEquals(setOf(series, one), SettingsEdits.hideEvent(once, one).settings.hiddenEvents)
+        assertEquals(base.settings, once.settings.copy(hiddenEvents = emptySet()))
     }
 
     @Test

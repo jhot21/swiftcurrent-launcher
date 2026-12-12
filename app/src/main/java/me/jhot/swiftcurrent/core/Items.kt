@@ -237,6 +237,8 @@ data class Settings(
     val learnFromPicks: Boolean = true,
     /** Ways to reach a contact that search leaves out. Defaulted so older data and backups decode. */
     val hiddenContactActions: List<HiddenContactAction> = emptyList(),
+    /** Agenda events the owner hid, as a write-only set. Defaulted so older data and backups decode. */
+    val hiddenEvents: Set<HiddenEvent> = emptySet(),
     /** Search engines the owner added, in that order. Defaulted so older data and backups decode. */
     val customEngines: List<CustomEngine> = emptyList(),
     /** Bangs of the built-in engines the owner switched off. Defaulted so older data and backups decode. */

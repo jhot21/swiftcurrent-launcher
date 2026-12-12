@@ -117,6 +117,15 @@ class BackupTest {
     }
 
     @Test
+    fun hidden_events_roundtrip_and_old_data_has_none() {
+        val hidden = setOf(HiddenEvent("evt-1"), HiddenEvent("evt-2", 5_000L))
+        val d = LauncherData(settings = Settings(hiddenEvents = hidden))
+        assertEquals(hidden, (Backup.import(Backup.export(d)) as ImportResult.Ok).data.settings.hiddenEvents)
+        val old = """{"version":1,"settings":{"sortByUsage":false}}"""
+        assertEquals(emptySet<HiddenEvent>(), (Backup.import(old) as ImportResult.Ok).data.settings.hiddenEvents)
+    }
+
+    @Test
     fun old_backup_without_new_settings_gets_defaults() {
         val old = """{"version":1,"settings":{"sortByUsage":false}}"""
         val s = (Backup.import(old) as ImportResult.Ok).data.settings
