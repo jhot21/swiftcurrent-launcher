@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -553,6 +554,38 @@ class LauncherShellTest {
         waitForTag("event")
         compose.onNodeWithText("Standup \u00b7 3:00 PM").assertIsDisplayed()
         compose.onAllNodesWithText("Hidden", substring = true).assertCountEquals(0)
+    }
+
+    private fun hiding(vararg events: AgendaEvent) = LauncherData(
+        favorites = favorites,
+        settings = AppSettings(hiddenEvents = events.map { me.jhot.swiftcurrent.agenda.AgendaHiding.series(it) }.toSet()),
+    )
+
+    @Test
+    fun a_hidden_event_is_left_out_of_the_home_line_so_the_next_one_shows() {
+        startWithAgenda(listOf(teamSync, standup), hiding(teamSync))
+        waitForTag("event")
+        compose.onNodeWithText("Standup · 3:00 PM").assertIsDisplayed()
+        compose.onAllNodesWithText("Team sync", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun a_hidden_event_is_left_out_of_the_agenda_sheet() {
+        startWithAgenda(listOf(teamSync, standup), hiding(teamSync))
+        waitForTag("event")
+        compose.onNodeWithTag("event").performClick()
+        waitForTag("agenda-sheet")
+        compose.onAllNodesWithTag("agenda-event").assertCountEquals(1)
+        compose.onNodeWithTag("agenda-event").assertTextContains("Standup", substring = true)
+        compose.onAllNodesWithText("Team sync", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun a_hidden_event_is_still_found_by_event_search() {
+        val deps = start(hiding(dentist().event))
+        deps.fakeCalendar.occurrences = listOf(dentist())
+        searchFor(deps, "bed dent")
+        waitForTag("result-event:7")
     }
 
     @Test

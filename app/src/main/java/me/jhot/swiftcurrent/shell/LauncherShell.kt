@@ -50,6 +50,7 @@ import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
+import me.jhot.swiftcurrent.agenda.AgendaHiding
 import me.jhot.swiftcurrent.agenda.AgendaIntents
 import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.agenda.LocationIntentSpec
@@ -323,7 +324,9 @@ private fun ShellContent(
     WhileStarted(deps, enabledCalendars) { agendaController.refreshOnTicks(enabledCalendars) }
     LaunchedEffect(agendaController) { agendaController.followAlarms() }
     // Plain locals, so a callback keeps the values of the composition it was made in.
-    val agendaEvents = agenda.events
+    // Filtered here, not in the controller, so a hide shows at once instead of at the next tick.
+    val hiddenEvents = data.settings.hiddenEvents
+    val agendaEvents = remember(agenda.events, hiddenEvents) { AgendaHiding.apply(agenda.events, hiddenEvents) }
     val agendaNow = agenda.now
     val agendaZone = agenda.zone
     val alarmRows = agenda.alarmRows
