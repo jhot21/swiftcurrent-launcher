@@ -17,11 +17,12 @@ class EventOccurrencesTest {
         declined: Boolean = false,
         cancelled: Boolean = false,
         title: String = "Event $eventId",
+        recurring: Boolean = series != eventId,
     ) = EventOccurrence(
         event = AgendaEvent(title, h(startH), h(endH), false, null, 0, 1, eventId),
         calendarName = "Personal",
         seriesId = series,
-        recurring = series != eventId,
+        recurring = recurring,
         declined = declined,
         cancelled = cancelled,
     )
@@ -68,6 +69,26 @@ class EventOccurrencesTest {
         // Editing one occurrence gives it its own event id, with the series as its original.
         val rows = listOf(occ(eventId = 10, startH = 48, series = 10), occ(eventId = 11, startH = 30, series = 10))
         assertEquals(listOf(11L), ids(rows))
+    }
+
+    @Test
+    fun a_moved_instance_keeps_the_repeat_mark_of_its_series() {
+        val rows = listOf(occ(10, 48, series = 10, recurring = true), occ(11, 30, series = 10, recurring = false))
+        val chosen = EventOccurrences.select(rows, now).single()
+        assertEquals(11L, chosen.event.eventId)
+        assertEquals(true, chosen.recurring)
+    }
+
+    @Test
+    fun a_moved_instance_keeps_the_mark_when_the_rest_of_its_series_is_declined() {
+        val rows = listOf(occ(10, 48, series = 10, recurring = true, declined = true), occ(11, 30, series = 10, recurring = false))
+        assertEquals(true, EventOccurrences.select(rows, now).single().recurring)
+    }
+
+    @Test
+    fun a_single_event_gets_no_repeat_mark_from_another_series() {
+        val rows = listOf(occ(10, 48, series = 10, recurring = true), occ(12, 30, recurring = false))
+        assertEquals(listOf(false, true), EventOccurrences.select(rows, now).map { it.recurring })
     }
 
     @Test
