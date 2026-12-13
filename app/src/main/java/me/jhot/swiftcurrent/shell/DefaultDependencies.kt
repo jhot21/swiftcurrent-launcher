@@ -147,6 +147,24 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         override fun lockServiceOn() = LockService.active != null
     }
 
+    override val documents: Documents = object : Documents {
+        override suspend fun unreadableBackup(): String? = dataStore.unreadableBackup()
+
+        override suspend fun clearUnreadableBackup() {
+            dataStore.clearUnreadableBackup()
+        }
+
+        override fun readDocument(uri: Uri): String =
+            app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: throw java.io.IOException("cannot open the document")
+
+        override fun writeDocument(uri: Uri, text: String) {
+            // "wt" truncates: overwriting a longer old file must not leave its tail behind.
+            (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("cannot open the document"))
+                .use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        }
+    }
+
     override val suggestions = HttpSuggestionClient(
         log = { ms, outcome -> if (BuildConfig.DEBUG) android.util.Log.d("SearchTiming", "Suggest ms=$ms $outcome") },
     )
@@ -268,22 +286,6 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     } catch (e: Exception) {
         android.util.Log.w("DefaultDependencies", "could not expand the notification shade", e)
         false
-    }
-
-    override suspend fun unreadableBackup(): String? = dataStore.unreadableBackup()
-
-    override suspend fun clearUnreadableBackup() {
-        dataStore.clearUnreadableBackup()
-    }
-
-    override fun readDocument(uri: Uri): String =
-        app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            ?: throw java.io.IOException("cannot open the document")
-
-    override fun writeDocument(uri: Uri, text: String) {
-        // "wt" truncates: overwriting a longer old file must not leave its tail behind.
-        (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("cannot open the document"))
-            .use { it.write(text.toByteArray(Charsets.UTF_8)) }
     }
 
     override fun packageLabel(packageName: String): String? = try {

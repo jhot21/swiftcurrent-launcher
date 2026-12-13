@@ -1,7 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
 import android.content.Intent
-import android.net.Uri
 import kotlinx.coroutines.flow.StateFlow
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.catalog.AppCatalog
@@ -84,17 +83,7 @@ interface LauncherDependencies {
     /** Installed apps changed, or may have while nothing was following: drop what was learned about them. */
     fun packagesChanged() {}
 
-    /** The raw text of stored data that could not be read, for the recovery offer. Blocking. */
-    suspend fun unreadableBackup(): String? = null
-
-    /** Forgets the text [unreadableBackup] returns once it has been restored. */
-    suspend fun clearUnreadableBackup() {}
-
-    /** Reads the document the owner picked for a restore. Blocking: call off the main thread. */
-    fun readDocument(uri: Uri): String
-
-    /** Writes a backup to the document the owner picked. Blocking: call off the main thread. */
-    fun writeDocument(uri: Uri, text: String)
+    val documents: Documents
 
     /** The installed app's name for [packageName], or null when it is gone. Blocking binder call. */
     fun packageLabel(packageName: String): String?

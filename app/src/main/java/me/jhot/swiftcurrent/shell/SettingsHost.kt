@@ -145,7 +145,7 @@ fun SettingsHost(
     // Backup and restore. The controller does the file and store work off the main thread.
     val controller = remember(deps, io) { BackupController(deps.store, deps.usage, io) }
     var unreadableTick by remember { mutableIntStateOf(0) }
-    val unreadable by produceIo<String?>(null, io, unreadableTick, route) { deps.unreadableBackup() }
+    val unreadable by produceIo<String?>(null, io, unreadableTick, route) { deps.documents.unreadableBackup() }
 
     fun notice(res: Int) {
         onMessage(ShellMessage.Notice(resources.getString(res)))
@@ -171,17 +171,17 @@ fun SettingsHost(
     }
 
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        if (uri != null) scope.launch { report(controller.export { deps.writeDocument(uri, it) }, R.string.settings_backup_failed) }
+        if (uri != null) scope.launch { report(controller.export { deps.documents.writeDocument(uri, it) }, R.string.settings_backup_failed) }
     }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) scope.launch { restoreFrom({ deps.readDocument(uri) }) }
+        if (uri != null) scope.launch { restoreFrom({ deps.documents.readDocument(uri) }) }
     }
     val backupFileName = stringResource(R.string.backup_file_name)
 
     // Search history is kept out of backups, so it has its own file. Both the read and the write block, so both run on io.
     val exportHistory = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) scope.launch {
-            val saved = guardedIo { deps.writeDocument(uri, SearchHistoryExport.toJson(deps.usage.exportPicks())) }
+            val saved = guardedIo { deps.documents.writeDocument(uri, SearchHistoryExport.toJson(deps.usage.exportPicks())) }
             notice(if (saved) R.string.settings_search_history_exported else R.string.settings_search_history_export_failed)
         }
     }
@@ -323,7 +323,7 @@ fun SettingsHost(
                     if (text != null) {
                         scope.launch {
                             restoreFrom({ text }) {
-                                withContext(io) { deps.clearUnreadableBackup() }
+                                withContext(io) { deps.documents.clearUnreadableBackup() }
                                 unreadableTick++
                             }
                         }

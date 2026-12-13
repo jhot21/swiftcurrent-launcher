@@ -255,6 +255,13 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         override fun lockServiceOn() = lockOn
     }
 
+    override val documents: Documents = object : Documents {
+        override suspend fun unreadableBackup() = unreadable
+        override suspend fun clearUnreadableBackup() { unreadable = null }
+        override fun readDocument(uri: android.net.Uri) = storedDocuments[uri.toString()] ?: throw java.io.IOException("no such document")
+        override fun writeDocument(uri: android.net.Uri, text: String) { storedDocuments[uri.toString()] = text }
+    }
+
     val fakeSetup = FakeSetupEnv()
     override val setupEnv: SetupEnv = fakeSetup
     val fakeStore = FakeStore(if (setupSeen) data.copy(settings = data.settings.copy(setupSeen = true)) else data)
@@ -436,11 +443,7 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     @Volatile var lockOn = false
 
     @Volatile var unreadable: String? = null
-    override suspend fun unreadableBackup() = unreadable
-    override suspend fun clearUnreadableBackup() { unreadable = null }
-    val documents = java.util.concurrent.ConcurrentHashMap<String, String>()
-    override fun readDocument(uri: android.net.Uri) = documents[uri.toString()] ?: throw java.io.IOException("no such document")
-    override fun writeDocument(uri: android.net.Uri, text: String) { documents[uri.toString()] = text }
+    val storedDocuments = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** The live context a test drives directly, as the monitor would after a read. */
     val context = MutableStateFlow(ContextState())

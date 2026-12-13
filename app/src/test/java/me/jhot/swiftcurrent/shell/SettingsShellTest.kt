@@ -381,7 +381,7 @@ class SettingsShellTest {
         val model = ShellData(deps, kotlinx.coroutines.Dispatchers.IO)
         val controller = me.jhot.swiftcurrent.ui.settings.BackupController(store, deps.usage, kotlinx.coroutines.Dispatchers.IO)
         val outcome = kotlinx.coroutines.runBlocking {
-            runRestore(deps, model, kotlinx.coroutines.Dispatchers.IO, controller, { deps.readDocument(android.net.Uri.parse(uri)) })
+            runRestore(deps, model, kotlinx.coroutines.Dispatchers.IO, controller, { deps.documents.readDocument(android.net.Uri.parse(uri)) })
         }
         return outcome to noticeRes(outcome, R.string.settings_restore_failed)
     }
@@ -391,7 +391,7 @@ class SettingsShellTest {
         val mine = LauncherData(hiddenApps = setOf("keep"))
         val deps = FakeDependencies(mine, apps, setupSeen = false)
         deps.unreadable = "old unreadable text"
-        deps.documents["content://x/bad"] = "this is not a backup"
+        deps.storedDocuments["content://x/bad"] = "this is not a backup"
         val (outcome, msg) = restoreDocument(deps, "content://x/bad")
         assertEquals(me.jhot.swiftcurrent.ui.settings.BackupOutcome.Rejected, outcome)
         assertEquals("That file is not a backup this version can read. Nothing was changed.", res(msg))
@@ -404,7 +404,7 @@ class SettingsShellTest {
         val mine = LauncherData(hiddenApps = setOf("keep"))
         val deps = FakeDependencies(mine, apps, setupSeen = false)
         deps.unreadable = "old unreadable text"
-        deps.documents["content://x/new"] = """{"version":99}"""
+        deps.storedDocuments["content://x/new"] = """{"version":99}"""
         val (outcome, msg) = restoreDocument(deps, "content://x/new")
         assertEquals(me.jhot.swiftcurrent.ui.settings.BackupOutcome.Rejected, outcome)
         assertEquals(res(R.string.settings_restore_rejected), res(msg))
@@ -426,7 +426,7 @@ class SettingsShellTest {
     fun a_good_document_replaces_the_favorites_and_confirms() {
         val deps = FakeDependencies(LauncherData(), apps)
         val saved = LauncherData(favorites = listOf(Entry("fav-a", Target.App("pkg.alpha/.Main"))))
-        deps.documents["content://x/good"] = Backup.export(saved)
+        deps.storedDocuments["content://x/good"] = Backup.export(saved)
         val (outcome, msg) = restoreDocument(deps, "content://x/good")
         assertEquals(me.jhot.swiftcurrent.ui.settings.BackupOutcome.Restored, outcome)
         assertEquals("Backup restored", res(msg))
@@ -448,11 +448,11 @@ class SettingsShellTest {
         waitForTag("applist")
         assertEquals(listOf("row-pkg.a2/.M", "row-pkg.a1/.M"), order())
         // A backup that reverses the counts, restored through the real restore path.
-        deps.documents["content://x/b"] = Backup.export(LauncherData(launchCounts = mapOf("pkg.a1/.M" to 9)))
+        deps.storedDocuments["content://x/b"] = Backup.export(LauncherData(launchCounts = mapOf("pkg.a1/.M" to 9)))
         val model = ShellData(deps, kotlinx.coroutines.Dispatchers.IO)
         val controller = me.jhot.swiftcurrent.ui.settings.BackupController(deps.store, deps.usage, kotlinx.coroutines.Dispatchers.IO)
         kotlinx.coroutines.runBlocking {
-            runRestore(deps, model, kotlinx.coroutines.Dispatchers.IO, controller, { deps.readDocument(android.net.Uri.parse("content://x/b")) })
+            runRestore(deps, model, kotlinx.coroutines.Dispatchers.IO, controller, { deps.documents.readDocument(android.net.Uri.parse("content://x/b")) })
         }
         assertEquals(mapOf("pkg.a1/.M" to 9), deps.usage.counts())
         // The shell reloads its data when the list is shown again; the order must now follow the counts.
