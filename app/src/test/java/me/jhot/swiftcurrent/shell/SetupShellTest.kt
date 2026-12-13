@@ -58,7 +58,7 @@ class SetupShellTest {
         deps.fakeSetup.env()
         state = ShellState()
         model = ShellData(deps, Dispatchers.IO)
-        compose.setContent { LauncherShell(deps, state = state, model = model, permissions = { onResult -> perms.also { it.onResult = onResult } }) }
+        compose.setContent { LauncherShell(deps, state = state, model = model, permissions = perms.factory) }
         compose.waitUntil(5_000) { exists("clock") }
         return deps
     }
@@ -254,7 +254,7 @@ class SetupShellTest {
     private fun recreateWith(deps: FakeDependencies) {
         compose.activityRule.scenario.recreate()
         compose.activityRule.scenario.onActivity { a ->
-            a.setContent { LauncherShell(deps, state = state, model = model, permissions = { onResult -> perms.also { it.onResult = onResult } }) }
+            a.setContent { LauncherShell(deps, state = state, model = model, permissions = perms.factory) }
         }
         waitForTag("setup-page")
     }

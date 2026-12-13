@@ -66,7 +66,7 @@ class RenameShellTest {
 
     private fun start(data: LauncherData = LauncherData(favorites = favorites, folders = listOf(folder))): FakeDependencies {
         val deps = FakeDependencies(data, apps)
-        compose.setContent { LauncherShell(deps, state = shellState, permissions = { onResult -> perms.also { it.onResult = onResult } }) }
+        compose.setContent { LauncherShell(deps, state = shellState, permissions = perms.factory) }
         compose.waitUntil(5_000) { exists("clock") }
         return deps
     }

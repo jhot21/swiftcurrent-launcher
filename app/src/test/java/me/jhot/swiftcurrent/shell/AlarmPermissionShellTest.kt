@@ -55,7 +55,7 @@ class AlarmPermissionShellTest {
                 deps,
                 state = state,
                 model = model,
-                permissions = { onResult -> perms.also { it.onResult = onResult } },
+                permissions = perms.factory,
                 onStartChecked = { startChecks += it },
             )
         }
@@ -69,7 +69,7 @@ class AlarmPermissionShellTest {
         compose.waitUntil(5_000) { perms.requests.isNotEmpty() }
         compose.activityRule.scenario.recreate()
         compose.activityRule.scenario.onActivity { a ->
-            a.setContent { LauncherShell(deps, state = state, model = model, permissions = { onResult -> perms.also { it.onResult = onResult } }) }
+            a.setContent { LauncherShell(deps, state = state, model = model, permissions = perms.factory) }
         }
         compose.waitUntil(5_000) { exists("clock") }
         compose.waitForIdle()

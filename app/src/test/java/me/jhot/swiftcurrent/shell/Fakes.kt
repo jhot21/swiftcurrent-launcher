@@ -1,6 +1,8 @@
 package me.jhot.swiftcurrent.shell
 
 import android.content.Intent
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -208,9 +210,30 @@ internal class FakePermissions : PermissionRequester {
     val rationale = mutableSetOf<String>()
 
     @Volatile var onResult: (String, Boolean) -> Unit = { _, _ -> }
+
+    private class Listener { @Volatile var onResult: (String, Boolean) -> Unit = { _, _ -> } }
+
+    private val listeners = CopyOnWriteArrayList<Listener>()
+
+    /**
+     * Pass as the shell's `permissions`. Every host that asks for a permission gets its own listener, as it gets
+     * its own launcher on a device, so an answer reaches all of them (each ignores permissions it did not ask
+     * for). A single shared callback went to whichever host recomposed last, and the answer a test delivered
+     * was lost to it when the order changed under load.
+     */
+    val factory: PermissionRequesterFactory = { onResult ->
+        val listener = remember { Listener().also { listeners += it } }
+        DisposableEffect(listener) { onDispose { listeners -= listener } }
+        listener.onResult = onResult
+        this
+    }
+
     override fun request(permission: String) { requests += permission }
     override fun shouldShowRationale(permission: String) = permission in rationale
-    fun deliver(permission: String, granted: Boolean) = onResult(permission, granted)
+    fun deliver(permission: String, granted: Boolean) {
+        onResult(permission, granted)
+        listeners.forEach { it.onResult(permission, granted) }
+    }
 }
 
 // Setup is already seen unless a test is about first run, so the page does not cover every other test's Home.
