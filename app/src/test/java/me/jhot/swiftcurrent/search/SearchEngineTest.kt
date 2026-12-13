@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import me.jhot.swiftcurrent.search.sources.webSearchRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,6 +140,7 @@ class SearchEngineTest {
     @Test
     fun sources_run_on_the_compute_dispatcher_when_given_one() = runBlocking {
         val caller = Thread.currentThread()
+        lateinit var worker: Thread
         var ran: Thread? = null
         val source = object : SearchSource {
             override val name = "t"
@@ -147,10 +149,11 @@ class SearchEngineTest {
                 return listOf(result("Maps", source = name))
             }
         }
-        val pool = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "compute-test") }
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "compute-test").also { worker = it } }
         try {
             SearchEngine(listOf(source), compute = pool.asCoroutineDispatcher()).results("map").toList()
-            assertEquals("compute-test", ran?.name)
+            // By identity: coroutine debug mode renames the thread while it works and restores the name later.
+            assertSame(worker, ran)
             assertNotEquals(caller, ran)
         } finally {
             pool.shutdown()
