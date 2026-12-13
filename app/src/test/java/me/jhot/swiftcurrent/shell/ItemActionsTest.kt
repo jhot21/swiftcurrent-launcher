@@ -17,6 +17,7 @@ import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.shortcuts.LaunchMessages
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
+import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +37,7 @@ class ItemActionsTest {
         scope: CoroutineScope = this,
         readShortcuts: suspend () -> List<ShortcutEntry> = { fakes.entries() },
         invalidateShortcuts: () -> Unit = { invalidations++ },
+        shortcuts: ShortcutProvider = fakes,
     ): ItemActions {
         val dispatcher = StandardTestDispatcher(testScheduler)
         return ItemActions(
@@ -43,7 +45,7 @@ class ItemActionsTest {
             io = { dispatcher },
             update = { transform -> transform(data).also { data = it } },
             userShortcuts = userShortcuts,
-            shortcuts = fakes,
+            shortcuts = shortcuts,
             readShortcuts = readShortcuts,
             invalidateShortcuts = invalidateShortcuts,
             onNotice = { notices += it },
@@ -211,5 +213,38 @@ class ItemActionsTest {
         child.cancel()
         advanceUntilIdle()
         assertEquals(emptySet<String>(), data.hiddenApps)
+    }
+
+    /** Locks (cancels [scope]) while the system is unpinning. */
+    private fun lockingDuringUnpin(scope: CoroutineScope) = object : ShortcutProvider by fakes {
+        override fun unpin(key: String): LaunchOutcome = fakes.unpin(key).also { scope.cancel() }
+    }
+
+    @Test
+    fun a_lock_during_a_pinned_delete_still_removes_the_entry() = runTest {
+        val key = "$TASKER/work"
+        data = LauncherData(favorites = listOf(Entry("fav-work", Target.Shortcut(key))))
+        val child = CoroutineScope(coroutineContext + Job())
+
+        actions(scope = child, shortcuts = lockingDuringUnpin(child)).delete(data.favorites.single(), Deletion.PINNED)
+        advanceUntilIdle()
+
+        assertEquals(listOf(key), fakes.unpinned)
+        assertEquals(1, invalidations)
+        assertTrue(data.favorites.isEmpty())
+    }
+
+    @Test
+    fun a_lock_during_a_failed_unpin_writes_nothing_and_gives_no_notice() = runTest {
+        val entry = Entry("fav-work", Target.Shortcut("$TASKER/work"))
+        data = LauncherData(favorites = listOf(entry))
+        fakes.unpinOutcome = LaunchOutcome.Failed("gone")
+        val child = CoroutineScope(coroutineContext + Job())
+
+        actions(scope = child, shortcuts = lockingDuringUnpin(child)).delete(entry, Deletion.PINNED)
+        advanceUntilIdle()
+
+        assertEquals(listOf(entry), data.favorites)
+        assertEquals(emptyList<String>(), notices)
     }
 }

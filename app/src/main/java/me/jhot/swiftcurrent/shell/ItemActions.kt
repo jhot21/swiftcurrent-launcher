@@ -2,6 +2,8 @@ package me.jhot.swiftcurrent.shell
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.core.Condition
@@ -23,7 +25,7 @@ enum class Deletion { NONE, OWN, PINNED }
 
 /**
  * The writes the rename and action sheets make, so the shell only opens them. Writes launch on
- * [scope] with the default start: closing a sheet does not cancel one, a lock does. [userShortcuts]
+ * [scope] with the default start: closing a sheet does not cancel one, a lock does, except for a pinned delete already under way. [userShortcuts]
  * and [shortcuts] are read when a delete runs, and [readShortcuts] is read afresh for [isPinned].
  */
 class ItemActions(
@@ -74,10 +76,16 @@ class ItemActions(
                 scope.launch { userShortcuts.delete(id, update) }
             }
             Deletion.PINNED -> scope.launch {
-                when (val r = withContext(io()) { shortcuts.unpin(key) }.also { invalidateShortcuts() }) {
-                    LaunchOutcome.Launched -> update { it.withoutShortcut(key) }
-                    is LaunchOutcome.Failed -> onNotice(r.message)
+                // Once the system is asked to unpin, the stored entry must go too, even if a lock cancels this in between.
+                val outcome = withContext(NonCancellable) {
+                    val r = withContext(io()) { shortcuts.unpin(key) }
+                    invalidateShortcuts()
+                    if (r == LaunchOutcome.Launched) update { it.withoutShortcut(key) }
+                    r
                 }
+                // A lock discards messages, so a failure found after one is not announced.
+                ensureActive()
+                if (outcome is LaunchOutcome.Failed) onNotice(outcome.message)
             }
         }
     }
