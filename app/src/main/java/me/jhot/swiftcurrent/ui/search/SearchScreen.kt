@@ -613,7 +613,8 @@ private class LatestResults {
 /**
  * What a result row shows, as plain values: equal when nothing visible changed, which is what lets
  * Compose skip the row. [actions] are the labels of the ways to reach a contact, only on the top
- * result; they are run by position through [LatestResults].
+ * result; they are run by position through [LatestResults]. [hideable] says, by the same position,
+ * which of them can be hidden: only an action with a recent id can.
  */
 @Immutable
 private data class RowModel(
@@ -621,6 +622,7 @@ private data class RowModel(
     val label: String,
     val badge: String?,
     val actions: List<String>,
+    val hideable: List<Boolean>,
     /** An event's second line and whether it repeats; only on the top result, like [actions]. */
     val detail: String?,
     /** The calendar named before [detail]; it gives way (ellipsis) when long, so the date never does. */
@@ -639,6 +641,7 @@ private data class RowModel(
             label = if (!opensOnEnter && r.prefix != null) "${r.prefix}: ${r.label}" else r.label,
             badge = r.badge,
             actions = if (opensOnEnter) r.secondary.map { it.label } else emptyList(),
+            hideable = if (opensOnEnter) r.secondary.map { it.recentId != null } else emptyList(),
             detail = if (opensOnEnter) r.detail else null,
             calendar = if (opensOnEnter && r.detail != null) r.prefix else null,
             recurring = opensOnEnter && r.recurring,
@@ -778,7 +781,8 @@ private fun ResultRow(row: RowModel, onPrimary: (String) -> Unit, onAction: (Str
                             .widthIn(max = ACTION_MAX_WIDTH)
                             .testTag("action-${row.id}-$label")
                             .combinedClickable(onLongClick = onHold?.let { hold -> { hold(row.id, index) } }, onClick = { onAction(row.id, index) })
-                            .then(if (onHold != null) Modifier.semantics { customActions = listOf(CustomAccessibilityAction(hideLabel) { onHold(row.id, index); true }) } else Modifier)
+                            // Offered only where hiding works: an event's location has no recent id, so hiding it does nothing.
+                            .then(if (onHold != null && row.hideable[index]) Modifier.semantics { customActions = listOf(CustomAccessibilityAction(hideLabel) { onHold(row.id, index); true }) } else Modifier)
                             .padding(end = 20.dp, top = 8.dp, bottom = 8.dp),
                     )
                 }

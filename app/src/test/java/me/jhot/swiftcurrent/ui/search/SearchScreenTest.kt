@@ -79,6 +79,7 @@ import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -404,6 +405,20 @@ class SearchScreenTest {
         compose.onNodeWithTag("action-contact:1-Video call on Meet", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf("meet:v"), launched.toList())
+    }
+
+    private fun offersHide(tag: String): Boolean {
+        val hide = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.search_hide_action)
+        val actions = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
+        return actions.orEmpty().any { it.label == hide }
+    }
+
+    @Test
+    fun only_an_action_that_can_be_hidden_offers_it_to_a_screen_reader() {
+        show(engineOf(meet), onHideAction = { _, _ -> })
+        type("alex")
+        assertTrue(offersHide("action-contact:1-Video call on Meet"))
+        assertFalse(offersHide("action-contact:1-Plain"))
     }
 
     @Test
