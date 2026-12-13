@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import androidx.compose.runtime.snapshots.Snapshot
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
@@ -13,6 +14,16 @@ import org.junit.Test
 class ShellStateTest {
     private val a = Entry("a", Target.App("pkg.a/.Main"))
     private val b = Entry("b", Target.Folder)
+
+    @Test
+    fun the_list_visit_can_be_observed_by_composition() {
+        val s = ShellState()
+        val read = mutableListOf<Any>()
+        Snapshot.observe(readObserver = { read += it }) { s.listVisit }
+        assertEquals(1, read.size)
+        s.nextListVisit()
+        assertEquals(1, s.listVisit)
+    }
 
     @Test
     fun starts_with_no_overlay_and_no_message() {

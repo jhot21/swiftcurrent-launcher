@@ -5,6 +5,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +58,7 @@ internal fun SetupHost(
     }
 
     val requester = remember { arrayOfNulls<PermissionRequester>(1) }
-    requester[0] = permissions { permission, granted ->
+    val current = permissions { permission, granted ->
         val kind = PERMISSIONS.entries.firstOrNull { it.value == permission }?.key
         if (kind != null) {
             // Denied and the system will not explain itself again: it also will not show the dialog again.
@@ -65,6 +66,7 @@ internal fun SetupHost(
         }
         scope.launch { read() }
     }
+    SideEffect { requester[0] = current }
 
     WhileStarted(deps) { read() }
 
@@ -80,7 +82,7 @@ internal fun SetupHost(
                 StepKind.Accessibility -> start(accessibilitySettingsIntent())
                 StepKind.Contacts, StepKind.Calendar ->
                     if (kind in blocked) start(appDetailsIntent(packageName))
-                    else requester[0]?.request(PERMISSIONS.getValue(kind))
+                    else current.request(PERMISSIONS.getValue(kind))
             }
         },
         onFinish = onFinish,

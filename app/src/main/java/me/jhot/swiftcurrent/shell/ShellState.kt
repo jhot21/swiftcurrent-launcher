@@ -1,5 +1,8 @@
 package me.jhot.swiftcurrent.shell
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,7 +92,7 @@ class ShellState {
         settingsNav ?: SettingsNav(settingsStart, exitAtStart = settingsFromSearch).also { settingsNav = it }
 
     /** Bumped on each visit from Home so the app list starts at the top; a recreation does not bump it. */
-    var listVisit = 0
+    var listVisit by mutableIntStateOf(0)
         private set
 
     fun nextListVisit() {

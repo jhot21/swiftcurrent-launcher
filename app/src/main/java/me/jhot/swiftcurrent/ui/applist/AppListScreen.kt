@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -195,7 +196,8 @@ internal fun AppListScreen(
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationX = slide.value * size.width }) {
         val stripWidth = maxWidth * ScrubberDefaults.STRIP_FRACTION
         val listBottomPadding = bottomInset + Tokens.searchButtonBottom + Tokens.searchButtonSize
-        viewportPx.intValue = with(density) { (maxHeight - topInset - listBottomPadding).roundToPx() }.coerceAtLeast(0)
+        val viewport = with(density) { (maxHeight - topInset - listBottomPadding).roundToPx() }.coerceAtLeast(0)
+        SideEffect { viewportPx.intValue = viewport }
 
         Box(Modifier.matchParentSize().background(Tokens.surface)) {
             LazyColumn(
