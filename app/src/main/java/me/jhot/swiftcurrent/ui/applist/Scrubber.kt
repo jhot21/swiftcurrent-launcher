@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -42,6 +41,7 @@ import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.cogGlyph
+import me.jhot.swiftcurrent.ui.design.followToLift
 import me.jhot.swiftcurrent.ui.design.starGlyph
 import me.jhot.swiftcurrent.ui.edge.EDGE_FRACTION
 import kotlin.math.PI
@@ -264,18 +264,10 @@ internal fun Scrubber(
                     // finally: if the gesture is cancelled (sections changed mid-scrub), the bubble must not stick.
                     try {
                         driver.down(down.position.y)
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            // A system cancel arrives as a synthetic release that is already consumed;
-                            // a real lift reaches here untouched. Treat it as a cancel, not a lift.
-                            if (change.isConsumed) break
-                            change.consume()
-                            if (change.changedToUpIgnoreConsumed()) {
-                                lifted = true
-                                driver.up(change.position.y)
-                                break
-                            }
-                            driver.move(change.position.y)
+                        val lift = followToLift(down.id) { driver.move(it.position.y) }
+                        if (lift != null) {
+                            lifted = true
+                            driver.up(lift.position.y)
                         }
                     } finally {
                         if (!lifted) driver.cancel()

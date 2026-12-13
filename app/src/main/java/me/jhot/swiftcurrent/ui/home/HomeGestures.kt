@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
+import me.jhot.swiftcurrent.ui.design.followToLift
+import me.jhot.swiftcurrent.ui.design.nextChange
 import me.jhot.swiftcurrent.ui.edge.EDGE_FRACTION
 import me.jhot.swiftcurrent.ui.edge.ScrubberExclusion
 import kotlin.math.abs
@@ -325,20 +327,13 @@ fun Modifier.homeGestures(
                 var lifted = false
                 // finally: a system cancel or a reset (this detector torn down) must not leave the scrub pressed.
                 try {
-                    while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                            .firstOrNull { it.id == down.id } ?: break
-                        // A system cancel arrives as a synthetic release that is already consumed;
-                        // a real lift reaches this root untouched. Treat it as a cancel, not a lift.
-                        if (change.isConsumed) break
-                        change.consume()
-                        if (change.changedToUpIgnoreConsumed()) {
-                            lifted = true
-                            receiver?.up(change.position.y, moved)
-                            break
-                        }
+                    val lift = followToLift(down.id, PointerEventPass.Initial) { change ->
                         if (!moved && (change.position - start).getDistance() > slop) moved = true
                         receiver?.move(change.position.y, moved)
+                    }
+                    if (lift != null) {
+                        lifted = true
+                        receiver?.up(lift.position.y, moved)
                     }
                 } finally {
                     if (!lifted) receiver?.cancel()
@@ -352,8 +347,7 @@ fun Modifier.homeGestures(
             // for children everywhere else.
             val ended = withTimeoutOrNull(config.longPressTimeoutMillis) {
                 while (true) {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                        .firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Outcome.Ignored
+                    val change = nextChange(down.id, PointerEventPass.Initial) ?: return@withTimeoutOrNull Outcome.Ignored
                     last = change.position
                     if (change.changedToUpIgnoreConsumed()) return@withTimeoutOrNull Outcome.Tap
                     val d = last - start
@@ -382,8 +376,7 @@ fun Modifier.homeGestures(
             if (ended == null) {
                 registry?.hit(start)?.let { longPress(it) }
                 while (true) {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                        .firstOrNull { it.id == down.id } ?: break
+                    val change = nextChange(down.id, PointerEventPass.Initial) ?: break
                     change.consume()
                     if (change.changedToUpIgnoreConsumed()) break
                 }
@@ -398,8 +391,7 @@ fun Modifier.homeGestures(
                 // lift at all; neither may act on the last position.
                 var lifted = false
                 while (true) {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                        .firstOrNull { it.id == down.id } ?: break
+                    val change = nextChange(down.id, PointerEventPass.Initial) ?: break
                     last = change.position
                     val consumedBefore = change.isConsumed
                     change.consume()
