@@ -62,8 +62,8 @@ class AgendaController(private val deps: LauncherDependencies, private val io: C
         val read = try {
             withContext(io) {
                 val now = Instant.ofEpochMilli(deps.clock.nowMs())
-                val calendar = if (deps.calendarGranted()) deps.calendar.load(now, AGENDA_DAYS, enabledCalendars) else CalendarAccess.Denied
-                Read(deps.contactsGranted(), calendar, now, deps.clock.zone())
+                val calendar = if (deps.permissions.calendarGranted()) deps.calendar.load(now, AGENDA_DAYS, enabledCalendars) else CalendarAccess.Denied
+                Read(deps.permissions.contactsGranted(), calendar, now, deps.clock.zone())
             }
         } catch (e: CancellationException) {
             throw e

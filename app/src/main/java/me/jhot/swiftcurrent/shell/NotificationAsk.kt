@@ -115,7 +115,7 @@ internal fun rememberNotificationAsk(
     ) { NotificationAsk.InFlight() }
     val requester = permissions { permission, granted -> if (permission == NotificationAsk.PERMISSION) made[0]?.answered(granted) }
     return remember(system, requester) {
-        system?.let { NotificationAsk({ deps.permissionGranted(NotificationAsk.PERMISSION) }, requester, it, inFlight) { intent -> open(intent) } }
+        system?.let { NotificationAsk({ deps.permissions.permissionGranted(NotificationAsk.PERMISSION) }, requester, it, inFlight) { intent -> open(intent) } }
             .also { made[0] = it }
     }
 }

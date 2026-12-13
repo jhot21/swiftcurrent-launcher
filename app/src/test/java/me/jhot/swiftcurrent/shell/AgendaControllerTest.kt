@@ -44,9 +44,11 @@ class AgendaControllerTest {
 
     /** The fake with a hook run on every calendar permission read. */
     private fun hooked(hook: () -> Unit) = object : LauncherDependencies by fake {
-        override fun calendarGranted(): Boolean {
-            hook()
-            return fake.calendarGranted()
+        override val permissions = object : Permissions by fake.permissions {
+            override fun calendarGranted(): Boolean {
+                hook()
+                return fake.permissions.calendarGranted()
+            }
         }
     }
 

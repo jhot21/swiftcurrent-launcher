@@ -247,6 +247,14 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         override fun dateText() = flowOf("Sun, Nov 8")
     }
 
+    override val permissions: Permissions = object : Permissions {
+        override fun permissionGranted(permission: String) = permission in grantedPermissions
+        override fun permissionNeededToStart(intent: Intent): String? = startNeeds?.takeIf { it !in grantedPermissions }
+        override fun contactsGranted() = this@FakeDependencies.contactsGranted
+        override fun calendarGranted() = this@FakeDependencies.calendarGranted.also { calendarChecks.incrementAndGet() }
+        override fun lockServiceOn() = lockOn
+    }
+
     val fakeSetup = FakeSetupEnv()
     override val setupEnv: SetupEnv = fakeSetup
     val fakeStore = FakeStore(if (setupSeen) data.copy(settings = data.settings.copy(setupSeen = true)) else data)
@@ -385,7 +393,6 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     @Volatile var nowMillis = 1_000L
 
     val calendarChecks = java.util.concurrent.atomic.AtomicInteger()
-    override fun calendarGranted() = calendarGranted.also { calendarChecks.incrementAndGet() }
 
     /** Set before composing to drive more than the one tick. */
     var minutes: kotlinx.coroutines.flow.Flow<Long>? = null
@@ -419,7 +426,6 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     override fun expandNotifications(): Boolean { shadePulls.incrementAndGet(); return shadeWorks }
     val recordedHaptics = RecordingHaptics()
     override val haptics: HapticPlayer = recordedHaptics
-    override fun contactsGranted() = contactsGranted
 
     @Volatile var mainThreadLabels = 0
     override fun packageLabel(packageName: String): String? {
@@ -428,7 +434,6 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     }
 
     @Volatile var lockOn = false
-    override fun lockServiceOn() = lockOn
 
     @Volatile var unreadable: String? = null
     override suspend fun unreadableBackup() = unreadable
@@ -441,11 +446,9 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     val context = MutableStateFlow(ContextState())
     override val contextState: StateFlow<ContextState> = context
     val grantedPermissions: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    override fun permissionGranted(permission: String) = permission in grantedPermissions
 
     /** The permission every started activity demands in this test, until it is granted. */
     @Volatile var startNeeds: String? = null
-    override fun permissionNeededToStart(intent: Intent): String? = startNeeds?.takeIf { it !in grantedPermissions }
     val contextRefreshes = java.util.concurrent.atomic.AtomicInteger()
     override fun refreshContext() { contextRefreshes.incrementAndGet() }
 

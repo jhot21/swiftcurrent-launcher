@@ -45,12 +45,12 @@ fun AppShortcutsHost(
     val scope = rememberCoroutineScope()
     val start = rememberSettingsLauncher(deps, io, onMessage)
     var openApp by rememberSaveable { mutableStateOf<String?>(null) }
-    var contactsGranted by remember { mutableStateOf(deps.contactsGranted()) }
+    var contactsGranted by remember { mutableStateOf(deps.permissions.contactsGranted()) }
     // Shortcuts need the default home app; until the first answer the badge is not shown.
     var shortcutsGranted by remember { mutableStateOf(true) }
     // The grant happens in system settings; read it again when the launcher is shown again.
     WhileStarted(deps) {
-        contactsGranted = orElse(contactsGranted) { withContext(io) { deps.contactsGranted() } }
+        contactsGranted = orElse(contactsGranted) { withContext(io) { deps.permissions.contactsGranted() } }
         shortcutsGranted = orElse(true) { withContext(io) { deps.shortcuts.access() == ShortcutAccess.Granted } }
     }
 

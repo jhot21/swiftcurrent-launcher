@@ -210,9 +210,9 @@ internal fun searchSources(
             addressOf = ::webLinkDisplay,
             appNameFor = ::userShortcutAppLabel,
         ),
-        ContactSource(deps.contacts, contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }, picked, ::readableNumber),
+        ContactSource(deps.contacts, contacts, deps.permissions::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }, picked, ::readableNumber),
         EventSource(
-            events, deps::calendarGranted, { data().settings.searchCalendars },
+            events, deps.permissions::calendarGranted, { data().settings.searchCalendars },
             { Instant.ofEpochMilli(deps.clock.nowMs()) }, deps.clock::zone, agenda, calendarEventActions(deps),
         ),
     )
@@ -237,7 +237,7 @@ private fun calendarEventActions(deps: LauncherDependencies) = object : EventAct
  */
 internal fun launchContactAction(deps: LauncherDependencies, spec: ContactIntentSpec, askPermission: (String) -> Boolean): LaunchOutcome {
     val intent = spec.toIntent()
-    deps.permissionNeededToStart(intent)?.let { askPermission(it) }
+    deps.permissions.permissionNeededToStart(intent)?.let { askPermission(it) }
     return deps.startActivity(intent)
 }
 
@@ -1043,7 +1043,7 @@ internal fun rememberConditionPermission(
     }
     return remember(requester) {
         { permission, answer ->
-            if (deps.permissionGranted(permission)) {
+            if (deps.permissions.permissionGranted(permission)) {
                 // Meld announces no new, renamed or deleted inactive mode, so the known set may be stale.
                 deps.refreshContext()
                 answer(true)

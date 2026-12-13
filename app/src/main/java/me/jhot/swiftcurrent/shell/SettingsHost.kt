@@ -128,14 +128,14 @@ fun SettingsHost(
 
     // Permissions and services are changed in system settings, so they are read again whenever the
     // launcher is shown; without a lifecycle owner (tests) they are read once.
-    var calendarGranted by remember { mutableStateOf(deps.calendarGranted()) }
+    var calendarGranted by remember { mutableStateOf(deps.permissions.calendarGranted()) }
     var shortcutsWork by remember { mutableStateOf<Boolean?>(null) }
-    var lockOn by remember { mutableStateOf(deps.lockServiceOn()) }
+    var lockOn by remember { mutableStateOf(deps.permissions.lockServiceOn()) }
     WhileStarted(deps) {
         // Read off the main thread, written here: Compose state is not assigned from the io dispatcher.
         // A failed read keeps what was shown rather than closing Settings.
         val read = orElse(null) {
-            withContext(io) { Triple(deps.calendarGranted(), deps.lockServiceOn(), deps.shortcuts.access() == ShortcutAccess.Granted) }
+            withContext(io) { Triple(deps.permissions.calendarGranted(), deps.permissions.lockServiceOn(), deps.shortcuts.access() == ShortcutAccess.Granted) }
         } ?: return@WhileStarted
         calendarGranted = read.first
         lockOn = read.second

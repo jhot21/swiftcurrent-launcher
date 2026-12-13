@@ -66,7 +66,7 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     private fun readEvents(): EventSnapshot {
         val at = Instant.ofEpochMilli(deps.clock.nowMs())
-        val granted = deps.calendarGranted()
+        val granted = deps.permissions.calendarGranted()
         // Every calendar: the owner's switches are applied per query, so changing one needs no read.
         return EventSnapshot(at, if (granted) deps.calendar.occurrences(at, EVENT_WINDOW_DAYS, null) else emptyList(), granted)
     }
@@ -75,7 +75,7 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
     val contactIndex = LazyIndex({ withContext(io) { logged("reading contacts") { readContacts() } } }, deps.clock::nowMs)
 
     private fun readContacts(): ContactSnapshot {
-        val granted = deps.contactsGranted()
+        val granted = deps.permissions.contactsGranted()
         // Folded here, so the first keystroke does not pay for it.
         val names = if (granted) deps.contacts.names().onEach { it.folded } else emptyList()
         return ContactSnapshot(names, granted)
@@ -113,8 +113,8 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
     }
 
     private suspend fun readAccess() = withContext(io) {
-        contactAccess.value = deps.contactsGranted()
-        calendarAccess.value = deps.calendarGranted()
+        contactAccess.value = deps.permissions.contactsGranted()
+        calendarAccess.value = deps.permissions.calendarGranted()
     }
 
     /** Reads the indexes nothing has asked for yet, so their status says something; an out-of-date one is left. */
@@ -172,12 +172,12 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             }
         }
         launch {
-            contactAccess.value = withContext(io) { deps.contactsGranted() }
+            contactAccess.value = withContext(io) { deps.permissions.contactsGranted() }
             contactIndex.peek()?.let { if (it.granted != contactAccess.value) contactIndex.invalidate() }
             contactIndex.prefetch()
         }
         launch {
-            calendarAccess.value = withContext(io) { deps.calendarGranted() }
+            calendarAccess.value = withContext(io) { deps.permissions.calendarGranted() }
             invalidateOutdatedEvents()
             eventIndex.prefetch()
         }
@@ -253,8 +253,8 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             guarded("following shortcut changes", Unit) { deps.shortcuts.changes.collect { shortcutIndex.invalidate() } }
         }
         shortcutIndex.invalidate()
-        calendarAccess.value = withContext(io) { deps.calendarGranted() }
-        contactAccess.value = withContext(io) { deps.contactsGranted() }
+        calendarAccess.value = withContext(io) { deps.permissions.calendarGranted() }
+        contactAccess.value = withContext(io) { deps.permissions.contactsGranted() }
         val providers = launch {
             launch {
                 guarded("following contact changes", Unit) {

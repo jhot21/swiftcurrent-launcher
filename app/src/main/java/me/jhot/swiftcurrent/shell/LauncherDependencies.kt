@@ -69,6 +69,7 @@ interface LauncherDependencies {
     val setupEnv: SetupEnv
 
     val clock: Clock
+    val permissions: Permissions
     fun startActivity(intent: Intent): LaunchOutcome
 
     /** Whether an app the launcher can hand something to is on the phone. Blocking. */
@@ -79,14 +80,9 @@ interface LauncherDependencies {
 
     /** Pulls the notification shade down; true when the call went through. Best effort: the system offers no public call. */
     fun expandNotifications(): Boolean = false
-    fun contactsGranted(): Boolean
 
     /** Installed apps changed, or may have while nothing was following: drop what was learned about them. */
     fun packagesChanged() {}
-    fun calendarGranted(): Boolean
-
-    /** True while the lock accessibility service is connected, i.e. quick lock can work. */
-    fun lockServiceOn(): Boolean
 
     /** The raw text of stored data that could not be read, for the recovery offer. Blocking. */
     suspend fun unreadableBackup(): String? = null
@@ -113,14 +109,6 @@ interface LauncherDependencies {
 
     /** Paired and connected devices, for the device picker. Blocking, may wait on a bind. */
     val bluetooth: BluetoothDevices get() = NoBluetoothDevices
-
-    fun permissionGranted(permission: String): Boolean = false
-
-    /**
-     * The permission the activity that would open [intent] demands and this app lacks, or null when it needs none
-     * or it is held. Blocking (package manager).
-     */
-    fun permissionNeededToStart(intent: Intent): String? = null
 
     /** Completes web searches. No answer by default so fakes need not provide one. */
     val suggestions: SuggestionClient get() = NoSuggestions

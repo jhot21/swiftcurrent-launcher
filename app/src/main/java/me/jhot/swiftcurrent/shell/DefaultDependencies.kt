@@ -125,6 +125,28 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         }
     }
 
+    override val permissions: Permissions = object : Permissions {
+        override fun permissionNeededToStart(intent: Intent): String? =
+            try {
+                app.packageManager.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+                    ?.activityInfo?.permission
+                    ?.takeIf { it.isNotEmpty() && !permissionGranted(it) }
+            } catch (e: RuntimeException) {
+                null
+            }
+
+        override fun permissionGranted(permission: String) =
+            app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+        override fun contactsGranted() =
+            app.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+        override fun calendarGranted() =
+            app.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+        override fun lockServiceOn() = LockService.active != null
+    }
+
     override val suggestions = HttpSuggestionClient(
         log = { ms, outcome -> if (BuildConfig.DEBUG) android.util.Log.d("SearchTiming", "Suggest ms=$ms $outcome") },
     )
@@ -205,19 +227,7 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     override fun refreshContext() = contextMonitor.refresh()
 
-    override fun permissionNeededToStart(intent: Intent): String? =
-        try {
-            app.packageManager.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
-                ?.activityInfo?.permission
-                ?.takeIf { it.isNotEmpty() && !permissionGranted(it) }
-        } catch (e: RuntimeException) {
-            null
-        }
-
     override fun browsers() = browsersOf(app.packageManager, app.packageName)
-
-    override fun permissionGranted(permission: String) =
-        app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     override val appLauncher = AppLauncher { component ->
         val name = android.content.ComponentName.unflattenFromString(component)
@@ -259,14 +269,6 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
         android.util.Log.w("DefaultDependencies", "could not expand the notification shade", e)
         false
     }
-
-    override fun contactsGranted() =
-        app.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-
-    override fun calendarGranted() =
-        app.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-
-    override fun lockServiceOn() = LockService.active != null
 
     override suspend fun unreadableBackup(): String? = dataStore.unreadableBackup()
 
