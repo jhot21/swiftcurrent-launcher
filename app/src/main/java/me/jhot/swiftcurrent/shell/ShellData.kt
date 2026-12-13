@@ -59,20 +59,20 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
     val namedApps: StateFlow<List<AppInfo>> = _namedApps.asStateFlow()
 
     /** The system's shortcuts, read when first wanted and again only after a change. */
-    val shortcutIndex = LazyIndex({ withContext(io) { logged("reading shortcuts") { readShortcuts(deps.shortcuts) } } }, deps::nowMs)
+    val shortcutIndex = LazyIndex({ withContext(io) { logged("reading shortcuts") { readShortcuts(deps.shortcuts) } } }, deps.clock::nowMs)
 
     /** A year of calendar events, read when first wanted and again only after a change or on a new day. */
-    val eventIndex = LazyIndex({ withContext(io) { logged("reading events") { readEvents() } } }, deps::nowMs)
+    val eventIndex = LazyIndex({ withContext(io) { logged("reading events") { readEvents() } } }, deps.clock::nowMs)
 
     private fun readEvents(): EventSnapshot {
-        val at = Instant.ofEpochMilli(deps.nowMs())
+        val at = Instant.ofEpochMilli(deps.clock.nowMs())
         val granted = deps.calendarGranted()
         // Every calendar: the owner's switches are applied per query, so changing one needs no read.
         return EventSnapshot(at, if (granted) deps.calendar.occurrences(at, EVENT_WINDOW_DAYS, null) else emptyList(), granted)
     }
 
     /** Every contact's name, read when first wanted and again only after a change. */
-    val contactIndex = LazyIndex({ withContext(io) { logged("reading contacts") { readContacts() } } }, deps::nowMs)
+    val contactIndex = LazyIndex({ withContext(io) { logged("reading contacts") { readContacts() } } }, deps.clock::nowMs)
 
     private fun readContacts(): ContactSnapshot {
         val granted = deps.contactsGranted()
@@ -88,8 +88,8 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     private fun invalidateOutdatedEvents() {
         val last = eventIndex.peek() ?: return
-        val zone = deps.zone()
-        val newDay = last.readAt.atZone(zone).toLocalDate() < Instant.ofEpochMilli(deps.nowMs()).atZone(zone).toLocalDate()
+        val zone = deps.clock.zone()
+        val newDay = last.readAt.atZone(zone).toLocalDate() < Instant.ofEpochMilli(deps.clock.nowMs()).atZone(zone).toLocalDate()
         if (newDay || last.granted != calendarAccess.value) eventIndex.invalidate()
     }
 

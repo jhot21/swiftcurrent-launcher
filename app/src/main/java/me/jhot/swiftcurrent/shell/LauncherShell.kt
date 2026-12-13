@@ -213,7 +213,7 @@ internal fun searchSources(
         ContactSource(deps.contacts, contacts, deps::contactsGranted, strings, io, ContactActionFactory { launchContactAction(deps, it, askPermission) }, picked, ::readableNumber),
         EventSource(
             events, deps::calendarGranted, { data().settings.searchCalendars },
-            { Instant.ofEpochMilli(deps.nowMs()) }, deps::zone, agenda, calendarEventActions(deps),
+            { Instant.ofEpochMilli(deps.clock.nowMs()) }, deps.clock::zone, agenda, calendarEventActions(deps),
         ),
     )
 }
@@ -225,7 +225,7 @@ private fun logSourceTiming(name: String, ms: Long, count: Int?, query: String) 
 
 /** Opening an event is the calendar app's job, and so is any location that is a link or a place. */
 private fun calendarEventActions(deps: LauncherDependencies) = object : EventActions {
-    override fun open(event: AgendaEvent): LaunchOutcome = deps.startActivity(AgendaIntents.view(event, deps.zone()))
+    override fun open(event: AgendaEvent): LaunchOutcome = deps.startActivity(AgendaIntents.view(event, deps.clock.zone()))
 
     override fun launch(spec: LocationIntentSpec): LaunchOutcome = deps.startActivity(Intent(spec.action, Uri.parse(spec.uri)))
 }
@@ -427,7 +427,7 @@ private fun ShellContent(
             detector = DoubleTapDetector(ViewConfiguration.getDoubleTapTimeout().toLong()),
             lock = deps.lock,
             session = session,
-            nowMs = deps::nowMs,
+            nowMs = deps.clock::nowMs,
             onLockResult = {
                 when (it) {
                     LockResult.ServiceDisabled -> state.showMessage(ShellMessage.LockNeedsService)
@@ -442,8 +442,8 @@ private fun ShellContent(
     val edgeScrub = remember { EdgeScrub() }
     val edgeSwipe = remember { EdgeSwipe(edgeScrub, session) }
 
-    val clockFlow = remember(deps) { deps.clockText() }
-    val dateFlow = remember(deps) { deps.dateText() }
+    val clockFlow = remember(deps) { deps.clock.clockText() }
+    val dateFlow = remember(deps) { deps.clock.dateText() }
     val clock = lifecycleText(clockFlow)
     val date = lifecycleText(dateFlow)
 
@@ -671,8 +671,8 @@ private fun ShellContent(
                     presenter = alarms,
                     scope = scope,
                     io = io,
-                    now = { Instant.ofEpochMilli(deps.nowMs()) },
-                    zone = deps.zone(),
+                    now = { Instant.ofEpochMilli(deps.clock.nowMs()) },
+                    zone = deps.clock.zone(),
                     onMessage = { state.showMessage(ShellMessage.Notice(it)) },
                     onDismiss = state::dismissOverlay,
                     onEditorClosed = { state.openAlarms() },
@@ -769,7 +769,7 @@ private fun SearchHost(
         RankingOptions(
             settings.appsFirst,
             settings.contactsFirst,
-            if (settings.learnFromPicks) deps.usage.picks().at(deps.nowMs()) else null,
+            if (settings.learnFromPicks) deps.usage.picks().at(deps.clock.nowMs()) else null,
         )
     }
     val sources = remember(deps, io, resources, askPermission, agenda, options) {

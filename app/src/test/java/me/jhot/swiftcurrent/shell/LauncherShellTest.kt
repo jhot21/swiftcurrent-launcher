@@ -245,7 +245,7 @@ class LauncherShellTest {
         assertEquals(Intent.ACTION_INSERT, insert.action)
         // 9:00 on the sheet's day in the zone the shell was given (pinned in the fake), never the machine's.
         assertEquals(
-            java.time.LocalDate.of(2026, 11, 8).atTime(9, 0).atZone(deps.zone()).toInstant().toEpochMilli(),
+            java.time.LocalDate.of(2026, 11, 8).atTime(9, 0).atZone(deps.clock.zone()).toInstant().toEpochMilli(),
             insert.getLongExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, -1),
         )
     }
@@ -624,7 +624,7 @@ class LauncherShellTest {
         assertEquals(Intent.ACTION_INSERT, insert.action)
         // 9:00 on the sheet's day in the zone the shell was given (pinned in the fake), never the machine's.
         assertEquals(
-            java.time.LocalDate.of(2026, 11, 8).atTime(9, 0).atZone(deps.zone()).toInstant().toEpochMilli(),
+            java.time.LocalDate.of(2026, 11, 8).atTime(9, 0).atZone(deps.clock.zone()).toInstant().toEpochMilli(),
             insert.getLongExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, -1),
         )
         // A calendar app that cannot start shows a message instead of failing silently.

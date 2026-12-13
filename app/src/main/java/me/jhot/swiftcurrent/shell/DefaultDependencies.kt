@@ -85,6 +85,46 @@ internal object ClockText {
 class DefaultDependencies(context: Context, override val session: LauncherSession) : LauncherDependencies {
     private val app = context.applicationContext
 
+    override val clock: Clock = object : Clock {
+        override fun nowMs() = System.currentTimeMillis()
+
+        // One timer behind the clock, the date and the agenda, running only while one of them is collected.
+        private val ticks: Flow<Long> by lazy {
+            minuteTicks(::nowMs, timeChanges())
+                .shareIn(contextScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+        }
+
+        override fun minuteTicks(): Flow<Long> = ticks
+
+        // The zone and locale are read per tick, so a change applies on the next one.
+        private fun zoned(ms: Long): ZonedDateTime = Instant.ofEpochMilli(ms).atZone(zone())
+
+        override fun clockText(): Flow<String> = ticks.map {
+            ClockText.clock(zoned(it), Locale.getDefault(), DateFormat.is24HourFormat(app))
+        }.distinctUntilChanged()
+
+        override fun dateText(): Flow<String> = ticks.map { ClockText.date(zoned(it), Locale.getDefault()) }.distinctUntilChanged()
+
+        // Setting the clock or moving zones does not wait for the next tick.
+        private fun timeChanges(): Flow<Unit> = callbackFlow {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    trySend(Unit)
+                }
+            }
+            ContextCompat.registerReceiver(
+                app,
+                receiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_TIME_CHANGED)
+                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            awaitClose { app.unregisterReceiver(receiver) }
+        }
+    }
+
     override val suggestions = HttpSuggestionClient(
         log = { ms, outcome -> if (BuildConfig.DEBUG) android.util.Log.d("SearchTiming", "Suggest ms=$ms $outcome") },
     )
@@ -119,21 +159,21 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     override val eventAlarms = EventAlarms(
         alarmStore,
         { ClockCommands.reconcile(app) },
-        { Instant.ofEpochMilli(nowMs()) },
+        { Instant.ofEpochMilli(clock.nowMs()) },
         app.getString(R.string.alarm_untitled),
     )
     override val alarmApi = AlarmApi(
         alarmStore,
         { ClockCommands.reconcile(app) },
         AndroidAlarmActions(app),
-        { Instant.ofEpochMilli(nowMs()) },
-        ::zone,
+        { Instant.ofEpochMilli(clock.nowMs()) },
+        clock::zone,
     )
     override val alarms = AlarmsPresenter(
         alarmStore,
         { ClockCommands.reconcile(app) },
-        { Instant.ofEpochMilli(nowMs()) },
-        ::zone,
+        { Instant.ofEpochMilli(clock.nowMs()) },
+        clock::zone,
         skipUpcoming = { ClockCommands.send(app, ClockCommands.ACTION_SKIP_UPCOMING, it) },
     )
 
@@ -186,44 +226,6 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
         )
-    }
-
-    override fun nowMs() = System.currentTimeMillis()
-
-    // One timer behind the clock, the date and the agenda, running only while one of them is collected.
-    private val ticks: Flow<Long> by lazy {
-        minuteTicks(::nowMs, timeChanges())
-            .shareIn(contextScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
-    }
-
-    override fun minuteTicks(): Flow<Long> = ticks
-
-    // The zone and locale are read per tick, so a change applies on the next one.
-    private fun zoned(ms: Long): ZonedDateTime = Instant.ofEpochMilli(ms).atZone(zone())
-
-    override fun clockText(): Flow<String> = ticks.map {
-        ClockText.clock(zoned(it), Locale.getDefault(), DateFormat.is24HourFormat(app))
-    }.distinctUntilChanged()
-
-    override fun dateText(): Flow<String> = ticks.map { ClockText.date(zoned(it), Locale.getDefault()) }.distinctUntilChanged()
-
-    // Setting the clock or moving zones does not wait for the next tick.
-    private fun timeChanges(): Flow<Unit> = callbackFlow {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                trySend(Unit)
-            }
-        }
-        ContextCompat.registerReceiver(
-            app,
-            receiver,
-            IntentFilter().apply {
-                addAction(Intent.ACTION_TIME_CHANGED)
-                addAction(Intent.ACTION_TIMEZONE_CHANGED)
-            },
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        awaitClose { app.unregisterReceiver(receiver) }
     }
 
     override fun isInstalled(pkg: String): Boolean = try {

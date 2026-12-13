@@ -70,8 +70,8 @@ abstract class ApiActivity(
             if (inFlight == 0) finish()
             return
         }
-        val now = Instant.ofEpochMilli(deps.nowMs())
-        val parsed = AlarmIntents.parse(intent, now, deps.zone())
+        val now = Instant.ofEpochMilli(deps.clock.nowMs())
+        val parsed = AlarmIntents.parse(intent, now, deps.clock.zone())
         // The open alias is only for showing the list; an explicit intent to it must not change alarms. Its own class
         // says so: an alias or intent component cannot, as a singleTop instance opened through one alias would
         // receive intents sent through the other.
@@ -87,7 +87,7 @@ abstract class ApiActivity(
             runOnUiThread {
                 when (result) {
                     ApiResult.Shown -> openAlarms(app, null)
-                    is ApiResult.Confirm -> openAlarms(app, AlarmsPresenter.draftOf(result.alarm, now, deps.zone()))
+                    is ApiResult.Confirm -> openAlarms(app, AlarmsPresenter.draftOf(result.alarm, now, deps.clock.zone()))
                     else -> toast(applicationContext, result)
                 }
                 if (--inFlight == 0) finish()

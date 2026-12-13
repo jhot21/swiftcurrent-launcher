@@ -242,7 +242,7 @@ fun SettingsHost(
                 LaunchedEffect(model) { model.loadMissingIndexes() }
                 val indexes by model.searchStatus.collectAsState(emptyList())
                 // Ticks keep "Updated 3 min ago" moving while the page is open.
-                val now by remember(deps) { deps.minuteTicks() }.collectAsState(deps.nowMs())
+                val now by remember(deps) { deps.clock.minuteTicks() }.collectAsState(deps.clock.nowMs())
                 SearchSettings(
                     shortcutsWork = shortcutsWork,
                     onShortcuts = { nav.open(SettingsRoute.Shortcuts) },

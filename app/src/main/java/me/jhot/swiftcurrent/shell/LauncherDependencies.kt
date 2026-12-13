@@ -2,7 +2,6 @@ package me.jhot.swiftcurrent.shell
 
 import android.content.Intent
 import android.net.Uri
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import me.jhot.swiftcurrent.agenda.CalendarRepository
 import me.jhot.swiftcurrent.catalog.AppCatalog
@@ -27,7 +26,6 @@ import me.jhot.swiftcurrent.shortcuts.CreatorDiscovery
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
-import java.time.ZoneId
 
 private val NoSuggestions = SuggestionClient { null }
 
@@ -70,12 +68,7 @@ interface LauncherDependencies {
     /** What the setup page reads about the device; blocking, so read off the main thread. */
     val setupEnv: SetupEnv
 
-    fun nowMs(): Long
-
-    /** The time now, then at the top of every minute and whenever the owner sets the clock or the zone. */
-    fun minuteTicks(): Flow<Long>
-    fun clockText(): Flow<String>
-    fun dateText(): Flow<String>
+    val clock: Clock
     fun startActivity(intent: Intent): LaunchOutcome
 
     /** Whether an app the launcher can hand something to is on the phone. Blocking. */
@@ -91,9 +84,6 @@ interface LauncherDependencies {
     /** Installed apps changed, or may have while nothing was following: drop what was learned about them. */
     fun packagesChanged() {}
     fun calendarGranted(): Boolean
-
-    /** The zone the agenda groups days in; read per refresh so a travel zone change applies. */
-    fun zone(): ZoneId = ZoneId.systemDefault()
 
     /** True while the lock accessibility service is connected, i.e. quick lock can work. */
     fun lockServiceOn(): Boolean

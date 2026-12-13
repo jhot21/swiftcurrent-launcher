@@ -43,7 +43,7 @@ data class AgendaState(
 
 /** What the agenda knows: permissions, upcoming events, the time they were read at, and the stored event alarms. */
 class AgendaController(private val deps: LauncherDependencies, private val io: CoroutineDispatcher) {
-    private val _state = MutableStateFlow(AgendaState(now = Instant.ofEpochMilli(deps.nowMs()), zone = deps.zone()))
+    private val _state = MutableStateFlow(AgendaState(now = Instant.ofEpochMilli(deps.clock.nowMs()), zone = deps.clock.zone()))
     val state: StateFlow<AgendaState> = _state.asStateFlow()
 
     /**
@@ -51,7 +51,7 @@ class AgendaController(private val deps: LauncherDependencies, private val io: C
      * and then on each minute tick.
      */
     suspend fun refreshOnTicks(enabledCalendars: Set<Long>?) {
-        deps.minuteTicks().collect { refresh(enabledCalendars) }
+        deps.clock.minuteTicks().collect { refresh(enabledCalendars) }
     }
 
     suspend fun followAlarms() {
@@ -61,9 +61,9 @@ class AgendaController(private val deps: LauncherDependencies, private val io: C
     private suspend fun refresh(enabledCalendars: Set<Long>?) {
         val read = try {
             withContext(io) {
-                val now = Instant.ofEpochMilli(deps.nowMs())
+                val now = Instant.ofEpochMilli(deps.clock.nowMs())
                 val calendar = if (deps.calendarGranted()) deps.calendar.load(now, AGENDA_DAYS, enabledCalendars) else CalendarAccess.Denied
-                Read(deps.contactsGranted(), calendar, now, deps.zone())
+                Read(deps.contactsGranted(), calendar, now, deps.clock.zone())
             }
         } catch (e: CancellationException) {
             throw e

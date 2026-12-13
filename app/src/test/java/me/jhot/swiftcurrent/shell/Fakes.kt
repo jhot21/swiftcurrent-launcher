@@ -238,6 +238,15 @@ internal class FakePermissions : PermissionRequester {
 
 // Setup is already seen unless a test is about first run, so the page does not cover every other test's Home.
 internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSeen: Boolean = true) : LauncherDependencies {
+    // Declared first: the alarm objects below take clock::zone while the class is being built.
+    override val clock: Clock = object : Clock {
+        override fun nowMs() = nowMillis
+        override fun zone(): java.time.ZoneId = java.time.ZoneId.of("UTC")
+        override fun minuteTicks() = minutes ?: flowOf(nowMillis)
+        override fun clockText() = flowOf("8:40")
+        override fun dateText() = flowOf("Sun, Nov 8")
+    }
+
     val fakeSetup = FakeSetupEnv()
     override val setupEnv: SetupEnv = fakeSetup
     val fakeStore = FakeStore(if (setupSeen) data.copy(settings = data.settings.copy(setupSeen = true)) else data)
@@ -256,7 +265,7 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
             override suspend fun read() = legacyCounts
             override suspend fun drop() { legacyCounts = null }
         },
-        { nowMs() },
+        { clock.nowMs() },
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
     override val catalog = FakeCatalog(apps)
@@ -304,14 +313,14 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
             override fun snooze(token: me.jhot.swiftcurrent.clock.Token) { alarmActions += "snooze" to token }
         },
         { java.time.Instant.ofEpochMilli(nowMillis) },
-        ::zone,
+        clock::zone,
     )
 
     override val alarms = me.jhot.swiftcurrent.clock.ui.AlarmsPresenter(
         alarmStore,
         { alarmReconciles.incrementAndGet() },
         { java.time.Instant.ofEpochMilli(nowMillis) },
-        ::zone,
+        clock::zone,
     )
 
     val fakeAlarmSystem = FakeAlarmSystem()
@@ -375,16 +384,11 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
 
     @Volatile var nowMillis = 1_000L
 
-    override fun nowMs() = nowMillis
-    override fun zone(): java.time.ZoneId = java.time.ZoneId.of("UTC")
     val calendarChecks = java.util.concurrent.atomic.AtomicInteger()
     override fun calendarGranted() = calendarGranted.also { calendarChecks.incrementAndGet() }
 
     /** Set before composing to drive more than the one tick. */
     var minutes: kotlinx.coroutines.flow.Flow<Long>? = null
-    override fun minuteTicks() = minutes ?: flowOf(nowMillis)
-    override fun clockText() = flowOf("8:40")
-    override fun dateText() = flowOf("Sun, Nov 8")
 
     /** Every address suggestions were asked at, and what each of those asks is answered. */
     val suggestionUrls = CopyOnWriteArrayList<String>()
