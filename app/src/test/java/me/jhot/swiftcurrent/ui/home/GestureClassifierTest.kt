@@ -14,7 +14,7 @@ class GestureClassifierTest {
     private val back = 60f
 
     private fun classify(startX: Float, startY: Float, dx: Float, dy: Float) =
-        GestureClassifier.classify(startX, startY, dx, dy, w, h, inset, back)
+        GestureClassifier.classify(GestureFrame(startX, startY, w, h, inset, back), dx, dy)
 
     @Test
     fun swipe_up_in_the_middle_opens_search() {
@@ -53,10 +53,10 @@ class GestureClassifierTest {
         assertEquals(HomeGesture.None, classify(400f, 800f, -400f, 0f))
     }
 
-    private fun edge(x: Float, y: Float) = GestureClassifier.isEdgeStart(x, y, w, h, inset)
+    private fun edge(x: Float, y: Float) = GestureClassifier.isEdgeStart(GestureFrame(x, y, w, h, inset, back))
 
     private fun armed(startX: Float, startY: Float, dx: Float, dy: Float, threshold: Float = 48f) =
-        GestureClassifier.armed(startX, startY, dx, dy, w, h, inset, back, threshold)
+        GestureClassifier.armed(GestureFrame(startX, startY, w, h, inset, back, threshold), dx, dy)
 
     @Test
     fun a_touch_exactly_at_85_percent_of_the_width_is_in_the_strip() {
@@ -137,7 +137,7 @@ class GestureClassifierTest {
     }
 
     private fun band(startY: Float, dx: Float, dy: Float, wasVertical: Boolean = false) =
-        GestureClassifier.bandDistance(startY, dx, dy, h, inset, wasVertical)
+        GestureClassifier.bandDistance(GestureFrame(0f, startY, w, h, inset, back), dx, dy, wasVertical)
 
     @Test
     fun the_block_follows_only_a_mostly_vertical_drag() {

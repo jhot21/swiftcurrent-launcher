@@ -42,27 +42,34 @@ import kotlin.math.sign
 
 enum class HomeGesture { OpenSearch, OpenAppListScrub, OpenPopup, OpenShade, None }
 
+/** What is fixed for one gesture from touch-down: where it started, and the sizes the rules measure against. */
+data class GestureFrame(
+    val startX: Float, val startY: Float,
+    val widthPx: Float, val heightPx: Float,
+    val bottomInsetPx: Float, val leftBackMarginPx: Float,
+    val thresholdPx: Float = GestureClassifier.DEFAULT_THRESHOLD_PX,
+)
+
 /** Pure so the rules can be tested without a device; the pointer code only measures and calls it. */
 object GestureClassifier {
-    /** Fallback for [thresholdPx]; the modifier passes the real touch slop instead. */
+    /** Fallback for [GestureFrame.thresholdPx]; the modifier passes the real touch slop instead. */
     const val DEFAULT_THRESHOLD_PX = 48f
 
-    fun classify(
-        startX: Float, startY: Float, dx: Float, dy: Float,
-        widthPx: Float, heightPx: Float, bottomInsetPx: Float, leftBackMarginPx: Float,
-        thresholdPx: Float = DEFAULT_THRESHOLD_PX,
-    ): HomeGesture = when {
-        dy <= -thresholdPx && abs(dy) > abs(dx) -> when {
-            // Under the system gesture strip a swipe up is the home gesture, not ours.
-            startY >= heightPx - bottomInsetPx -> HomeGesture.None
-            startX >= widthPx * (1f - EDGE_FRACTION) -> HomeGesture.OpenAppListScrub
-            else -> HomeGesture.OpenSearch
+    fun classify(frame: GestureFrame, dx: Float, dy: Float): HomeGesture {
+        val (startX, startY, widthPx, heightPx, bottomInsetPx, leftBackMarginPx, thresholdPx) = frame
+        return when {
+            dy <= -thresholdPx && abs(dy) > abs(dx) -> when {
+                // Under the system gesture strip a swipe up is the home gesture, not ours.
+                startY >= heightPx - bottomInsetPx -> HomeGesture.None
+                startX >= widthPx * (1f - EDGE_FRACTION) -> HomeGesture.OpenAppListScrub
+                else -> HomeGesture.OpenSearch
+            }
+            // Closer to the left edge than the margin is the system back gesture.
+            dx >= thresholdPx && abs(dx) > abs(dy) && startX >= leftBackMarginPx -> HomeGesture.OpenPopup
+            // A launcher owns the pull-down: the system only opens the shade from the status bar.
+            dy >= thresholdPx && abs(dy) > abs(dx) -> HomeGesture.OpenShade
+            else -> HomeGesture.None
         }
-        // Closer to the left edge than the margin is the system back gesture.
-        dx >= thresholdPx && abs(dx) > abs(dy) && startX >= leftBackMarginPx -> HomeGesture.OpenPopup
-        // A launcher owns the pull-down: the system only opens the shade from the status bar.
-        dy >= thresholdPx && abs(dy) > abs(dx) -> HomeGesture.OpenShade
-        else -> HomeGesture.None
     }
 
     /**
@@ -70,8 +77,10 @@ object GestureClassifier {
      * before any movement, so the letters can appear the moment the finger lands. The same strip
      * and bottom-inset rule as [classify] uses for [HomeGesture.OpenAppListScrub].
      */
-    fun isEdgeStart(startX: Float, startY: Float, widthPx: Float, heightPx: Float, bottomInsetPx: Float): Boolean =
-        startY < heightPx - bottomInsetPx && startX >= widthPx * (1f - EDGE_FRACTION)
+    fun isEdgeStart(frame: GestureFrame): Boolean {
+        val (startX, startY, widthPx, heightPx, bottomInsetPx) = frame
+        return startY < heightPx - bottomInsetPx && startX >= widthPx * (1f - EDGE_FRACTION)
+    }
 
     /**
      * The vertical distance (signed, in px) the Home block may follow: the drag's `dy` while it is vertical, otherwise
@@ -80,7 +89,8 @@ object GestureClassifier {
      * ([STAY_VERTICAL_RATIO]), so a wobbling finger near the diagonal does not snap the block back and forth.
      * The block is at rest whenever the drag is not vertical, so the row bounds recorded for the pop-up swipe stay valid.
      */
-    fun bandDistance(startY: Float, dx: Float, dy: Float, heightPx: Float, bottomInsetPx: Float, wasVertical: Boolean = false): Float {
+    fun bandDistance(frame: GestureFrame, dx: Float, dy: Float, wasVertical: Boolean = false): Float {
+        val (_, startY, _, heightPx, bottomInsetPx) = frame
         val vertical = abs(dy) > abs(dx) || (wasVertical && abs(dx) <= STAY_VERTICAL_RATIO * abs(dy))
         return when {
             !vertical -> 0f
@@ -99,11 +109,7 @@ object GestureClassifier {
      * Whether the drag so far would open search (up) or pull the shade (down) if the finger lifted now. It is
      * checked on every move to tick the moment the drag becomes one of them; nothing opens until the lift.
      */
-    fun armed(
-        startX: Float, startY: Float, dx: Float, dy: Float,
-        widthPx: Float, heightPx: Float, bottomInsetPx: Float, leftBackMarginPx: Float,
-        thresholdPx: Float = DEFAULT_THRESHOLD_PX,
-    ): Boolean = when (classify(startX, startY, dx, dy, widthPx, heightPx, bottomInsetPx, leftBackMarginPx, thresholdPx)) {
+    fun armed(frame: GestureFrame, dx: Float, dy: Float): Boolean = when (classify(frame, dx, dy)) {
         HomeGesture.OpenSearch, HomeGesture.OpenShade -> true
         else -> false
     }
@@ -279,6 +285,11 @@ fun Modifier.homeGestures(
                 gestureInsets.getLeft(density, LayoutDirection.Ltr).toFloat(),
             )
             val threshold = with(density) { SWIPE_THRESHOLD_DP.dp.toPx() }
+            val frame = GestureFrame(
+                startX = start.x, startY = start.y,
+                widthPx = size.width.toFloat(), heightPx = size.height.toFloat(),
+                bottomInsetPx = bottomInset, leftBackMarginPx = backMargin, thresholdPx = threshold,
+            )
             var last = start
 
             // The Home block follows a vertical drag with resistance, and each time the drag becomes one that would open
@@ -288,18 +299,14 @@ fun Modifier.homeGestures(
             var ticked = false
             var lastShown = 0f
             fun track(d: Offset) {
-                val band = GestureClassifier.bandDistance(start.y, d.x, d.y, size.height.toFloat(), bottomInset, wasVertical)
+                val band = GestureClassifier.bandDistance(frame, d.x, d.y, wasVertical)
                 wasVertical = band != 0f
                 val shown = if (band == 0f) 0f else sign(band) * rubberBand(max(0f, abs(band) - slop), travelNow)
                 if (shown != lastShown) {
                     lastShown = shown
                     dragNow?.follow(scope, shown)
                 }
-                val armed = GestureClassifier.armed(
-                    startX = start.x, startY = start.y, dx = d.x, dy = d.y,
-                    widthPx = size.width.toFloat(), heightPx = size.height.toFloat(),
-                    bottomInsetPx = bottomInset, leftBackMarginPx = backMargin, thresholdPx = threshold,
-                )
+                val armed = GestureClassifier.armed(frame, d.x, d.y)
                 if (armed && !ticked) {
                     ticked = true
                     armedNow()
@@ -308,7 +315,7 @@ fun Modifier.homeGestures(
                 }
             }
 
-            if (GestureClassifier.isEdgeStart(start.x, start.y, size.width.toFloat(), size.height.toFloat(), bottomInset)) {
+            if (GestureClassifier.isEdgeStart(frame)) {
                 down.consume()
                 // Captured now: the list that opens turns this host off, and the finger must still reach the same receiver.
                 val receiver = edgeNow
@@ -404,11 +411,7 @@ fun Modifier.homeGestures(
                 }
                 if (!lifted) return@awaitEachGesture
 
-                val gesture = GestureClassifier.classify(
-                    startX = start.x, startY = start.y, dx = last.x - start.x, dy = last.y - start.y,
-                    widthPx = size.width.toFloat(), heightPx = size.height.toFloat(),
-                    bottomInsetPx = bottomInset, leftBackMarginPx = backMargin, thresholdPx = threshold,
-                )
+                val gesture = GestureClassifier.classify(frame, last.x - start.x, last.y - start.y)
                 when (gesture) {
                     HomeGesture.OpenSearch -> search()
                     // A strip touch never gets here: it was handed to the edge scrubber on touch-down.
