@@ -106,9 +106,9 @@ class ShellStateTest {
     fun overlays_and_messages_are_independent() {
         val s = ShellState()
         s.openPopup(a)
-        s.showMessage(ShellMessage.LaunchFailed("x"))
+        s.showMessage(ShellMessage.Error("x"))
         s.dismissOverlay()
-        assertEquals(ShellMessage.LaunchFailed("x"), s.message.value)
+        assertEquals(ShellMessage.Error("x"), s.message.value)
         s.openPopup(a)
         s.dismissMessage()
         assertEquals(Overlay.Popup(a), s.overlay.value)

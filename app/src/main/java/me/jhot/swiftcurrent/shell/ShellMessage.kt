@@ -30,7 +30,8 @@ sealed interface ShellMessage {
     /** Calendar access is missing, so the agenda is hidden; the bar offers this app's settings to grant it. */
     data object CalendarNeedsAccess : ShellMessage
 
-    data class LaunchFailed(val text: String) : ShellMessage
+    /** Something did not work; [text] says what. No action. */
+    data class Error(val text: String) : ShellMessage
 
     /** A plain notice (a confirmation or an error from a settings action) with no action. */
     data class Notice(val text: String) : ShellMessage
@@ -55,13 +56,13 @@ fun ShellMessageBar(
         ShellMessage.LockNeedsService -> stringResource(R.string.lock_service_disabled)
         ShellMessage.LockFailed -> stringResource(R.string.lock_failed)
         ShellMessage.CalendarNeedsAccess -> stringResource(R.string.calendar_access_needed)
-        is ShellMessage.LaunchFailed -> message.text
+        is ShellMessage.Error -> message.text
         is ShellMessage.Notice -> message.text
     }
     val actionLabel = when (message) {
         ShellMessage.LockNeedsService -> stringResource(R.string.lock_service_open_settings)
         ShellMessage.CalendarNeedsAccess -> stringResource(R.string.calendar_access_grant)
-        ShellMessage.LockFailed, is ShellMessage.LaunchFailed, is ShellMessage.Notice -> null
+        ShellMessage.LockFailed, is ShellMessage.Error, is ShellMessage.Notice -> null
     }
     Row(
         modifier

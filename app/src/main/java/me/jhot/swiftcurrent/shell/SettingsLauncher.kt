@@ -42,7 +42,7 @@ internal fun rememberSettingsLauncher(
                         throw e
                     }
                 }
-                if (out is LaunchOutcome.Failed) message(ShellMessage.LaunchFailed(out.message))
+                if (out is LaunchOutcome.Failed) message(ShellMessage.Error(out.message))
             }
         }
     }

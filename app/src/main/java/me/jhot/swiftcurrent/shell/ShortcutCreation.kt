@@ -94,13 +94,13 @@ internal fun rememberShortcutCreator(
                 if (out is AddOutcome.Added) {
                     model.data.value.userShortcuts.firstOrNull { it.id == out.id }?.let { onAddedNow(it) }
                 } else {
-                    onMessageNow(ShellMessage.LaunchFailed(messages.of(out).orEmpty()))
+                    onMessageNow(ShellMessage.Error(messages.of(out).orEmpty()))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w("ShortcutCreation", "adding the shortcut failed", e)
-                onMessageNow(ShellMessage.LaunchFailed(failed))
+                onMessageNow(ShellMessage.Error(failed))
             }
         }
     }
@@ -108,17 +108,17 @@ internal fun rememberShortcutCreator(
     return { creator ->
         val component = ComponentName.unflattenFromString(creator.component)
         if (component == null) {
-            onMessageNow(ShellMessage.LaunchFailed(unavailable))
+            onMessageNow(ShellMessage.Error(unavailable))
         } else {
             pending = creator.component
             try {
                 launcher.launch(Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(component))
             } catch (e: ActivityNotFoundException) {
                 pending = null
-                onMessageNow(ShellMessage.LaunchFailed(unavailable))
+                onMessageNow(ShellMessage.Error(unavailable))
             } catch (e: SecurityException) {
                 pending = null
-                onMessageNow(ShellMessage.LaunchFailed(unavailable))
+                onMessageNow(ShellMessage.Error(unavailable))
             }
         }
     }
@@ -189,13 +189,13 @@ internal fun WebLinkHost(
                     if (out is AddOutcome.Added) {
                         model.data.value.userShortcuts.firstOrNull { it.id == out.id }?.let { onAddedNow(it) }
                     } else {
-                        onMessageNow(ShellMessage.LaunchFailed(messages.of(out).orEmpty()))
+                        onMessageNow(ShellMessage.Error(messages.of(out).orEmpty()))
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     android.util.Log.w("ShortcutCreation", "adding the web link failed", e)
-                    onMessageNow(ShellMessage.LaunchFailed(failed))
+                    onMessageNow(ShellMessage.Error(failed))
                 }
             }
         },

@@ -12,6 +12,7 @@ import me.jhot.swiftcurrent.core.LegacyCounts
 import me.jhot.swiftcurrent.core.db.PickSource
 import me.jhot.swiftcurrent.core.db.SelectionRow
 import me.jhot.swiftcurrent.core.db.UsageDao
+import me.jhot.swiftcurrent.search.AppResultId
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LearningWeights
 import me.jhot.swiftcurrent.search.Pick
@@ -77,14 +78,14 @@ class RoomUsageStore(
     private val writer = Mutex()
 
     override fun record(component: String, learn: Boolean) {
-        val pick = if (learn) Pick("app:$component", null, now()) else null
+        val pick = if (learn) Pick(AppResultId.of(component), null, now()) else null
         write(Unwritten(component, pick), pick?.let { row(it, Kind.App, PickSource.LAUNCHER) })
     }
 
     override fun recordPick(resultId: String, kind: Kind, query: String, actionId: String?) {
         // An empty stored query would count as related to every query, so it is kept as "no query" instead.
         val pick = Pick(resultId, Ranking.normalize(query).trim().ifEmpty { null }, now())
-        val component = if (kind == Kind.App) resultId.removePrefix("app:") else null
+        val component = if (kind == Kind.App) AppResultId.componentOf(resultId) else null
         val owner = resultId.takeIf { actionId != null && actionId != resultId }
         write(Unwritten(component, pick, actionId ?: resultId, owner), row(pick, kind, PickSource.SEARCH, actionId))
     }

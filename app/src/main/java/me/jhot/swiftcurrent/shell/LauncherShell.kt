@@ -79,6 +79,7 @@ import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.lock.ScrubTapHandler
 import me.jhot.swiftcurrent.lock.SetupOrigin
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
+import me.jhot.swiftcurrent.search.AppResultId
 import me.jhot.swiftcurrent.search.ContactHiding
 import me.jhot.swiftcurrent.search.Engines
 import me.jhot.swiftcurrent.search.IndexStatus
@@ -283,7 +284,7 @@ private fun ShellContent(
 
     val loadFailed by model.loadFailed.collectAsState()
     val loadFailedText = stringResource(R.string.load_failed)
-    LaunchedEffect(loadFailed) { if (loadFailed) state.showMessage(ShellMessage.LaunchFailed(loadFailedText)) }
+    LaunchedEffect(loadFailed) { if (loadFailed) state.showMessage(ShellMessage.Error(loadFailedText)) }
 
     // Overlays render above every screen, so none may survive a change of screen.
     state.screenChanged(screen)
@@ -348,7 +349,7 @@ private fun ShellContent(
     val currentState by rememberUpdatedState(state)
     // Unkeyed: nothing may open a second gate while a launch is in flight.
     val gate = remember {
-        LaunchGate(scope, { currentIo }, { currentFailedText }, { currentState.showMessage(ShellMessage.LaunchFailed(it)) })
+        LaunchGate(scope, { currentIo }, { currentFailedText }, { currentState.showMessage(ShellMessage.Error(it)) })
     }
     val launcher = remember(deps, model) {
         Launcher(deps, gate, { model.data.value.userShortcuts }, { model.data.value.settings.learnFromPicks }, { currentFailedText })
@@ -830,7 +831,7 @@ private fun SearchHost(
         dispatcher = io,
         onOpenSettings = onOpenSettings,
         onSettings = onSettings,
-        onResultMenu = { r, bounds -> if (r.id.startsWith("app:")) onAppMenu(r.id.removePrefix("app:"), bounds) },
+        onResultMenu = { r, bounds -> AppResultId.componentOf(r.id)?.let { onAppMenu(it, bounds) } },
         onHideAction = { owner, action ->
             // The label and name are kept as they read now: a hidden way is in no result to read them from later.
             val hide = HiddenContactAction(owner.id, action.recentId ?: return@SearchScreen, owner.label, action.label)
@@ -846,7 +847,7 @@ private fun SearchHost(
                 settings.learnFromPicks ->
                     deps.usage.recordPick(r.ownerId ?: r.id, r.kind, q, action.recentId ?: r.id.takeIf { r.ownerId != null })
                 // Still counted for the app list's order, without being kept as a pick.
-                r.kind == Kind.App -> deps.usage.record(r.id.removePrefix("app:"), learn = false)
+                r.kind == Kind.App -> AppResultId.componentOf(r.id)?.let { deps.usage.record(it, learn = false) }
             }
         },
     )
