@@ -41,18 +41,23 @@ class LauncherSession {
     var setupOrigin: SetupOrigin = SetupOrigin.FirstRun
         private set
 
+    private fun show(to: Screen) {
+        _screen.value = to
+        listener?.screenChanged(to)
+    }
+
     fun openSetup(origin: SetupOrigin) {
         setupOrigin = origin
-        _screen.value = Screen.Setup
+        show(Screen.Setup)
     }
 
     fun navigate(to: Screen) {
-        _screen.value = to
+        show(to)
     }
 
     /** Home on Home opens search; Home from anywhere else returns to Home. */
     fun onHomePressed() {
-        _screen.value = if (_screen.value == Screen.Home) Screen.Search else Screen.Home
+        show(if (screen.value == Screen.Home) Screen.Search else Screen.Home)
     }
 
     /** Set when an app is launched from the list, so a quick Back out of it can reopen the list. */
@@ -71,12 +76,12 @@ class LauncherSession {
     fun onReturnedWithoutHome(nowMs: Long) {
         val at = listLaunchAt ?: return
         listLaunchAt = null
-        if (nowMs - at < LIST_RETURN_WINDOW_MS) _screen.value = Screen.AppList
+        if (nowMs - at < LIST_RETURN_WINDOW_MS) show(Screen.AppList)
     }
 
     fun onScreenOff() {
         listLaunchAt = null
-        _screen.value = Screen.Home
+        show(Screen.Home)
         _resetToken.update { it + 1 }
         listener?.resetTokenChanged(_resetToken.value)
     }

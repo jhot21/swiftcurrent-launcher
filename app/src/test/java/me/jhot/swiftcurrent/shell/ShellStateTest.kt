@@ -260,4 +260,38 @@ class ShellStateTest {
         s.attach(LauncherSession())
         assertEquals(Overlay.ActionSheet(a), s.overlay.value)
     }
+
+    @Test
+    fun an_overlay_closes_in_the_same_call_that_changes_the_screen() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.attach(session)
+        s.openActionSheet(a)
+        session.navigate(Screen.AppList)
+        assertEquals(Overlay.None, s.overlay.value)
+    }
+
+    @Test
+    fun alarms_asked_for_from_the_app_list_open_and_stay_open() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.attach(session)
+        session.navigate(Screen.AppList)
+        val draft = me.jhot.swiftcurrent.clock.ui.AlarmDraft(time = java.time.LocalTime.of(7, 0))
+        s.requestAlarms(session, draft)
+        assertEquals(Overlay.Alarms(draft = draft), s.overlay.value)
+        s.dismissOverlay()
+        session.navigate(Screen.Home)
+        assertEquals(Overlay.None, s.overlay.value)
+    }
+
+    @Test
+    fun alarms_asked_for_before_any_shell_open_when_it_attaches() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.requestAlarms(session)
+        assertEquals(Overlay.None, s.overlay.value)
+        s.attach(session)
+        assertEquals(Overlay.Alarms(), s.overlay.value)
+    }
 }

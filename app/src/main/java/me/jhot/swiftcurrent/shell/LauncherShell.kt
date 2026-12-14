@@ -292,9 +292,6 @@ private fun ShellContent(
     val loadFailedText = stringResource(R.string.load_failed)
     LaunchedEffect(loadFailed) { if (loadFailed) state.showMessage(ShellMessage.Error(loadFailedText)) }
 
-    // Overlays render above every screen, so none may survive a change of screen.
-    state.screenChanged(screen)
-
     // First run: once per process, on Home, when setup was never seen and a step is still open.
     LaunchedEffect(model) {
         if (model.setupPrompted) return@LaunchedEffect
