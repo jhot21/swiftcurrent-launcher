@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.shell
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,13 +74,11 @@ class ShellState {
     val editorTarget: StateFlow<EditorTarget?> = _editorTarget.asStateFlow()
 
     // Kept here, not in composition, so an activity recreation does not drop the owner's place in Settings.
-    private var settingsNav: SettingsNav? = null
-    private var settingsStart = SettingsRoute.Root
+    private var settingsNav by mutableStateOf(SettingsNav(SettingsRoute.Root, exitAtStart = false))
     private var settingsFromSearch = false
 
     /** Where Settings opens next: its front page from the app list, a deeper page when something sends the owner there. */
     fun openSettings(start: SettingsRoute, fromSearch: Boolean = false) {
-        settingsStart = start
         settingsFromSearch = fromSearch
         settingsNav = SettingsNav(start, exitAtStart = fromSearch)
     }
@@ -88,8 +87,7 @@ class ShellState {
     fun settingsExit(): Screen = if (settingsFromSearch) Screen.Home else Screen.AppList
 
     /** The page stack of the Settings visit in progress. */
-    fun settingsNav(): SettingsNav =
-        settingsNav ?: SettingsNav(settingsStart, exitAtStart = settingsFromSearch).also { settingsNav = it }
+    fun settingsNav(): SettingsNav = settingsNav
 
     /** Bumped on each visit from Home so the app list starts at the top; a recreation does not bump it. */
     var listVisit by mutableIntStateOf(0)
@@ -201,8 +199,7 @@ class ShellState {
             pendingAlarms = null
             _message.value = null
             _editorTarget.value = null
-            settingsNav = null
-            settingsStart = SettingsRoute.Root
+            settingsNav = SettingsNav(SettingsRoute.Root, exitAtStart = settingsFromSearch)
             listVisit = 0
         }
     }

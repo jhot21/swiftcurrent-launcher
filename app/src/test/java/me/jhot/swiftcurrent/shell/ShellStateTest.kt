@@ -6,8 +6,11 @@ import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.Screen
+import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -214,5 +217,26 @@ class ShellStateTest {
         s.dismissOverlay()
         s.screenChanged(Screen.Home)
         assertEquals("opened once", Overlay.None, s.overlay.value)
+    }
+
+    @Test
+    fun settings_nav_is_one_object_until_settings_is_opened_again() {
+        val s = ShellState()
+        val first = s.settingsNav()
+        assertSame(first, s.settingsNav())
+        s.openSettings(SettingsRoute.HiddenApps)
+        assertNotSame(first, s.settingsNav())
+        assertEquals(SettingsRoute.HiddenApps, s.settingsNav().current.value)
+    }
+
+    @Test
+    fun a_lock_gives_settings_a_fresh_nav_at_the_front_page() {
+        val s = ShellState()
+        s.resetTokenChanged(0)
+        s.openSettings(SettingsRoute.HiddenApps)
+        val before = s.settingsNav()
+        s.resetTokenChanged(1)
+        assertNotSame(before, s.settingsNav())
+        assertEquals(SettingsRoute.Root, s.settingsNav().current.value)
     }
 }
