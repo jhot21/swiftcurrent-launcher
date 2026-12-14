@@ -17,7 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -145,6 +148,14 @@ class SearchScreenTest {
     /** The action each pick ran, as "label|recentId". */
     private val pickedActions = CopyOnWriteArrayList<String>()
 
+    /** Every haptic the screen asked for. */
+    private val haptics = CopyOnWriteArrayList<HapticFeedbackType>()
+    private val hapticRecorder = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            haptics += hapticFeedbackType
+        }
+    }
+
     private fun show(
         engine: SearchEngine = engineOf(*tasker),
         access: ShortcutAccess = ShortcutAccess.Granted,
@@ -159,7 +170,7 @@ class SearchScreenTest {
         failed: List<SearchIndex> = emptyList(),
         onRetry: (SearchIndex) -> Unit = {},
     ) = compose.setContent {
-        androidx.compose.runtime.CompositionLocalProvider(LocalRowRenders provides { rowBodies++ }) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRowRenders provides { rowBodies++ }, LocalHapticFeedback provides hapticRecorder) {
             SearchScreen(
                 engine, access, onClose = { closed++ },
                 contactsDenied = contactsDenied, refresh = refresh, dispatcher = dispatcher,
@@ -405,6 +416,18 @@ class SearchScreenTest {
         compose.onNodeWithTag("action-contact:1-Video call on Meet", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf("meet:v"), launched.toList())
+    }
+
+    @Test
+    fun a_long_press_buzzes_only_on_an_action_that_can_be_hidden() {
+        show(engineOf(meet), onHideAction = { _, _ -> })
+        type("alex")
+        compose.onNodeWithTag("action-contact:1-Plain", useUnmergedTree = true).performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(emptyList<HapticFeedbackType>(), haptics.toList())
+        compose.onNodeWithTag("action-contact:1-Video call on Meet", useUnmergedTree = true).performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(listOf(HapticFeedbackType.LongPress), haptics.toList())
     }
 
     private fun offersHide(tag: String): Boolean {

@@ -780,7 +780,12 @@ private fun ResultRow(row: RowModel, onPrimary: (String) -> Unit, onAction: (Str
                         modifier = Modifier
                             .widthIn(max = ACTION_MAX_WIDTH)
                             .testTag("action-${row.id}-$label")
-                            .combinedClickable(onLongClick = onHold?.let { hold -> { hold(row.id, index) } }, onClick = { onAction(row.id, index) })
+                            .combinedClickable(
+                                onLongClick = onHold?.let { hold -> { hold(row.id, index) } },
+                                // The hold handler stays on every action so a long press cannot fall through to a tap, but only a hideable one acts on it.
+                                hapticFeedbackEnabled = row.hideable.getOrElse(index) { false },
+                                onClick = { onAction(row.id, index) },
+                            )
                             // Offered only where hiding works: an event's location has no recent id, so hiding it does nothing.
                             .then(if (onHold != null && row.hideable[index]) Modifier.semantics { customActions = listOf(CustomAccessibilityAction(hideLabel) { onHold(row.id, index); true }) } else Modifier)
                             .padding(end = 20.dp, top = 8.dp, bottom = 8.dp),
