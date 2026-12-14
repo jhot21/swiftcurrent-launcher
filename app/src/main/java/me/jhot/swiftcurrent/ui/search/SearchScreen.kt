@@ -91,6 +91,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.search.Action
 import me.jhot.swiftcurrent.search.Extracted
 import me.jhot.swiftcurrent.search.Kind
@@ -101,6 +102,7 @@ import me.jhot.swiftcurrent.search.SearchEngine
 import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
+import me.jhot.swiftcurrent.ui.agenda.ItemGlyph
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.RowBounds
@@ -524,11 +526,11 @@ fun SearchScreen(
                     modifier = Modifier.testTag("hide-dialog"),
                 )
                 SheetCard(
-                    icon = {}, title = stringResource(R.string.search_hide_yes),
+                    icon = { ItemGlyph(EventMenuIcon.HIDE) }, title = stringResource(R.string.search_hide_yes),
                     modifier = Modifier.testTag("hide-yes"),
                     onClick = { pendingHide = null; scope.launch { holdNow?.invoke(owner, action); hides++ } },
                 )
-                SheetCard(icon = {}, title = stringResource(R.string.search_hide_no), modifier = Modifier.testTag("hide-no"), onClick = { pendingHide = null })
+                SheetCard(icon = null, title = stringResource(R.string.search_hide_no), modifier = Modifier.testTag("hide-no"), onClick = { pendingHide = null })
             }
         }
     }
