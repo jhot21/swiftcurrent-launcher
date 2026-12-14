@@ -59,6 +59,7 @@ import me.jhot.swiftcurrent.agenda.send.EventSendActions
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
 import me.jhot.swiftcurrent.context.DefaultMeldModes
+import me.jhot.swiftcurrent.core.ComponentKey
 import me.jhot.swiftcurrent.core.ConditionEval
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Favorites
@@ -702,7 +703,7 @@ private fun ShellContent(
                 onDismiss = state::dismissOverlay,
                 onEditFavorites = { openEditor(EditorTarget.Favorites) },
                 onRename = { state.openRename(it) },
-                onAppInfo = { launcher.intent(appDetails(it.substringBefore('/'))) },
+                onAppInfo = { launcher.intent(appDetails(ComponentKey(it).packageName)) },
             )
         }
 

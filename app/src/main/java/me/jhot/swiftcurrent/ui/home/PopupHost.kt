@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.core.ComponentKey
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
@@ -53,7 +54,7 @@ import kotlin.math.roundToInt
 data class ShortcutRowModel(val id: String, val label: String)
 
 /** The package part of a component name such as `pkg.a/.Main`. */
-private fun packageOf(entry: Entry): String? = (entry.target as? Target.App)?.component?.substringBefore('/')
+private fun packageOf(entry: Entry): String? = (entry.target as? Target.App)?.component?.let { ComponentKey(it).packageName }
 
 /** One tappable line of the sheet: an entry (an app, a folder) or one of the app's own shortcuts. */
 private class PopupItem(val label: String, val entry: Entry?, val shortcut: ShortcutRowModel?)

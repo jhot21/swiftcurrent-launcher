@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import me.jhot.swiftcurrent.core.ComponentKey
 
 enum class CreatorKind {
     /** An activity another app declares for `android.intent.action.CREATE_SHORTCUT`. */
@@ -39,7 +40,7 @@ data class Creator(
         get() = when (kind) {
             CreatorKind.WebLink -> component.removePrefix(WEB_LINK_PREFIX)
             CreatorKind.ChatLink -> component.removePrefix(CHAT_LINK_PREFIX)
-            CreatorKind.External -> component.substringBefore('/')
+            CreatorKind.External -> ComponentKey(component).packageName
         }
 
     companion object {
