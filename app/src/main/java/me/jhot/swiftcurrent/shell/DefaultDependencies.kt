@@ -88,10 +88,14 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     override val clock: Clock = object : Clock {
         override fun nowMs() = System.currentTimeMillis()
 
+        // Unconfined, so the time-change receiver is released on the thread that drops the last collector. On a
+        // pool thread it was released a moment later, possibly after a test's Robolectric environment was gone.
+        private val tickScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
         // One timer behind the clock, the date and the agenda, running only while one of them is collected.
         private val ticks: Flow<Long> by lazy {
             minuteTicks(::nowMs, timeChanges())
-                .shareIn(contextScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+                .shareIn(tickScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
         }
 
         override fun minuteTicks(): Flow<Long> = ticks
