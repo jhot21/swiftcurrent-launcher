@@ -45,7 +45,7 @@ docker create --name "$name" --platform linux/amd64 -i \
   -v swiftcurrent-gate-app-build:/work/app/build \
   -v swiftcurrent-gate-project-gradle:/work/.gradle \
   "$image" \
-  bash -c 'tar -x -C /work && ./gradlew --no-daemon "$@"' bash "${gradle_args[@]}" >/dev/null
+  bash -c 'tar -x -C /work && scripts/gradle-retry.sh "$@"' bash "${gradle_args[@]}" >/dev/null
 
 rc=0
 # COPYFILE_DISABLE stops macOS tar from adding ._* files, which tests would count as sources.

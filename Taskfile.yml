@@ -58,6 +58,7 @@ tasks:
     desc: Run the release-version script tests
     cmds:
       - bash scripts/release-version.test.sh
+      - bash scripts/gradle-retry.test.sh
 
   ktlint:
     desc: Check Kotlin style with ktlint (rules live in .editorconfig)
