@@ -112,7 +112,7 @@ each engine can also be given a browser of its own.
 
 ## Build
 
-You need JDK 17 and an Android SDK with platform 35.
+You need JDK 17 and an Android SDK with platform 37.1.
 
 ```sh
 ./gradlew assembleDebug

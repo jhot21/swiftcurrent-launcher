@@ -2,7 +2,7 @@
 
 ## Building
 
-You need JDK 17 and an Android SDK with platform 35. If you use [mise](https://mise.jdx.dev),
+You need JDK 17 and an Android SDK with platform 37.1. If you use [mise](https://mise.jdx.dev),
 `mise.toml` pins JDK 17 and ktlint.
 
 ```sh

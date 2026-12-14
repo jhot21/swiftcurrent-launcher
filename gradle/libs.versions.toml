@@ -1,4 +1,4 @@
-# Versions stay on what the fork's Kotlin 2.3 / AGP 8.13 toolchain can read; newer
+# Versions stay on what the fork's Kotlin 2.3 / AGP 9.5 toolchain can read; newer
 # kotlinx releases are built with a newer Kotlin than this compiler accepts.
 [versions]
 agp = "9.5.3"
