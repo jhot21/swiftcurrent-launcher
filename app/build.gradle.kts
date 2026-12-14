@@ -1,9 +1,10 @@
+import com.android.build.api.variant.HasHostTestsBuilder
+import com.android.build.api.variant.HostTestBuilder
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.roborazzi)
@@ -85,8 +86,8 @@ android {
 
     // Shared by unit tests and device tests (the emulator guard), and never shipped in the app.
     sourceSets {
-        getByName("test").java.srcDir("src/testShared/java")
-        getByName("androidTest").java.srcDir("src/testShared/java")
+        getByName("test").kotlin.directories.add("src/testShared/java")
+        getByName("androidTest").kotlin.directories.add("src/testShared/java")
     }
 
     compileOptions {
@@ -109,7 +110,7 @@ android {
     sourceSets {
         // MigrationTestHelper reads the exported schemas as assets. Robolectric only sees the debug
         // variant's merged assets, so they ride along in debug builds (a few KB); release is untouched.
-        getByName("debug").assets.srcDir("$projectDir/schemas")
+        getByName("debug").assets.directories.add("$projectDir/schemas")
     }
 
     testOptions {
@@ -133,8 +134,12 @@ room {
 // Compose ui-test needs its manifest activity, which only the debug variant carries; the release
 // and benchmark unit tests would just repeat the debug ones.
 androidComponents {
-    beforeVariants(selector().withBuildType("release")) { it.enableUnitTest = false }
-    beforeVariants(selector().withBuildType("benchmark")) { it.enableUnitTest = false }
+    beforeVariants(selector().withBuildType("release")) { builder ->
+        (builder as HasHostTestsBuilder).hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
+    beforeVariants(selector().withBuildType("benchmark")) { builder ->
+        (builder as HasHostTestsBuilder).hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
 }
 
 kotlin {

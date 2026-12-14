@@ -1,7 +1,7 @@
 # Versions stay on what the fork's Kotlin 2.3 / AGP 8.13 toolchain can read; newer
 # kotlinx releases are built with a newer Kotlin than this compiler accepts.
 [versions]
-agp = "8.13.2"
+agp = "9.5.3"
 kotlin = "2.3.21"
 composeBom = "2026.06.01"
 coreKtx = "1.13.1"
@@ -12,14 +12,14 @@ serialization = "1.7.3"
 coroutines = "1.9.0"
 junit = "4.13.2"
 robolectric = "4.14.1"
-roborazzi = "1.79.0"
+roborazzi = "1.82.0"
 androidxTestCore = "1.6.1"
 androidxTestExt = "1.2.1"
 androidxTestRunner = "1.6.2"
 benchmarkMacro = "1.4.1"
 uiautomator = "2.3.0"
 room = "2.8.5"
-ksp = "2.3.13"
+ksp = "2.3.15"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -51,7 +51,6 @@ androidx-room-testing = { module = "androidx.room:room-testing", version.ref = "
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 android-test = { id = "com.android.test", version.ref = "agp" }

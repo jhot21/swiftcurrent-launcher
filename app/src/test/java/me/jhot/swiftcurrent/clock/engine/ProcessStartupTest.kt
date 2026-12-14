@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.clock.engine
 
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import me.jhot.swiftcurrent.FakeDependenciesApp
 import me.jhot.swiftcurrent.TestApp
@@ -62,8 +63,16 @@ class ProcessStartupTest {
         assertTrue(launcherReceivers(app).isNotEmpty())
     }
 
-    /** Receivers the app registered itself; Robolectric also registers the manifest's, a library's among them. */
-    private fun launcherReceivers(app: Application) = shadowOf(app).registeredReceivers
-        .map { it.broadcastReceiver.javaClass.name }
-        .filter { it.startsWith("me.jhot.swiftcurrent.") && !it.startsWith("me.jhot.swiftcurrent.clock.engine.") }
+    /**
+     * Receivers the app registered itself. Robolectric also registers the manifest's, a library's among them (and,
+     * since AGP 9, the app's own), so those are left out by name.
+     */
+    private fun launcherReceivers(app: Application): List<String> {
+        val declared = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_RECEIVERS)
+            .receivers.orEmpty().map { it.name }.toSet()
+        return shadowOf(app).registeredReceivers
+            .map { it.broadcastReceiver.javaClass.name }
+            .filter { it !in declared }
+            .filter { it.startsWith("me.jhot.swiftcurrent.") && !it.startsWith("me.jhot.swiftcurrent.clock.engine.") }
+    }
 }

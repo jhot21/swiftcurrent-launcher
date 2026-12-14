@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.shell
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineStart
@@ -27,7 +28,13 @@ import org.robolectric.annotation.Config
 class ClockReceiverTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
-    private fun timeReceivers() = shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(Intent.ACTION_TIME_CHANGED) }
+    // The manifest's own receivers (the alarm process's SystemReceiver hears this action too) are not the clock's.
+    private val declared = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_RECEIVERS)
+        .receivers.orEmpty().map { it.name }.toSet()
+
+    private fun timeReceivers() = shadowOf(app).registeredReceivers.count {
+        it.intentFilter.hasAction(Intent.ACTION_TIME_CHANGED) && it.broadcastReceiver.javaClass.name !in declared
+    }
 
     @Test
     fun the_time_change_receiver_is_released_as_the_last_collector_leaves() = runBlocking {
