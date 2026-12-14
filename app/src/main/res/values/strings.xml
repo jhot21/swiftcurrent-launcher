@@ -472,8 +472,6 @@
     <string name="alarm_channel_backup">Alarms when ringing could not start</string>
     <string name="alarm_channel_changes">Alarms changed by the calendar</string>
     <string name="alarm_cancelled">Event cancelled, alarm removed</string>
-    <string name="alarm_still_in_clock">Alarm still set in Clock</string>
-    <string name="alarm_still_in_clock_text">%1$s: Swiftcurrent no longer removes this from Clock. Delete it there if you don\'t want it.</string>
     <string name="alarm_open_clock">Open Clock</string>
     <!-- The time on Home: a tap opens the alarm list, a long press the phone's own clock app. -->
     <string name="home_clock_alarms">Alarms</string>

@@ -277,9 +277,7 @@ private fun ShellContent(
     LaunchedEffect(notificationAsk) {
         val alarms = deps.alarms ?: return@LaunchedEffect
         val ask = notificationAsk ?: return@LaunchedEffect
-        // The old alarms are imported first (it is safe to run twice, and waits for a run in progress): after an
-        // update the store may still be empty here, and no ask would come for alarms the import then adds.
-        onStartChecked(ask.atStart { withContext(io) { deps.importOldAlarms(); alarms.anyEnabled() } })
+        onStartChecked(ask.atStart { withContext(io) { alarms.anyEnabled() } })
     }
 
     val loadFailed by model.loadFailed.collectAsState()

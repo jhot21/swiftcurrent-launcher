@@ -58,8 +58,6 @@ interface LauncherDependencies {
     /** The phone's own clock app's launcher entry, never this app; null if there is none. Blocking (package manager). */
     fun clockApp(): Intent? = null
 
-    /** Moves alarms an older version kept for the Clock handoff into the alarm store; nothing by default. */
-    suspend fun importOldAlarms() {}
     val appLauncher: AppLauncher
     val lock: LockController
     val session: LauncherSession

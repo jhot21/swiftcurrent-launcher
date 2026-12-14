@@ -345,16 +345,6 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     @Volatile var clockAppIntent: Intent? = null
     override fun clockApp(): Intent? = clockAppIntent
 
-    /** Counted down when the old alarms' import runs. */
-    val imported = java.util.concurrent.CountDownLatch(1)
-
-    /** An alarm the import adds, as the old rows would be. */
-    @Volatile var importAdds: me.jhot.swiftcurrent.clock.Alarm? = null
-    override suspend fun importOldAlarms() {
-        importAdds?.let { alarmStore.save(it) }
-        imported.countDown()
-    }
-
     /** The phone's contacts, one row per way to reach them. */
     @Volatile var contactRows: List<ContactRow> = emptyList()
 

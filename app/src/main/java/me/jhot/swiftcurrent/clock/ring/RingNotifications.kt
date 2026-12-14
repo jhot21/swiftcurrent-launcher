@@ -182,34 +182,6 @@ class RingNotifications(context: Context, private val zone: () -> ZoneId = ZoneI
             .build(),
     )
 
-    /**
-     * An alarm an older version left in the clock app and meant to dismiss, which nothing here dismisses any more. Its
-     * button opens the clock app, so the owner can delete it there. Posted by the launcher process.
-     */
-    fun stillInClock(legacyId: Long, label: String): Boolean {
-        if (!manager.areNotificationsEnabled()) return false
-        val clock = clockApp()
-        return post(
-            legacyId,
-            STILL_IN_CLOCK_ID,
-            Notification.Builder(app, CHANNEL_CHANGES)
-                .setSmallIcon(R.drawable.ic_alarm)
-                .setContentTitle(app.getString(R.string.alarm_still_in_clock))
-                .setContentText(label)
-                .setStyle(Notification.BigTextStyle().bigText(app.getString(R.string.alarm_still_in_clock_text, label)))
-                .setAutoCancel(true)
-                .apply {
-                    if (clock != null) {
-                        val open = PendingIntent.getActivity(app, legacyId.toInt(), clock, PendingIntent.FLAG_IMMUTABLE)
-                        setContentIntent(open)
-                        addAction(action(R.string.alarm_open_clock, open))
-                    }
-                }
-                .build(),
-            tag = legacyTag(legacyId),
-        )
-    }
-
     /** The clock app itself, never this app: its alarm list needs a permission Swiftcurrent does not hold. */
     private fun clockApp(): Intent? = try {
         ClockApp.intent(app.packageManager, app.packageName)

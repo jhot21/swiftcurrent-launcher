@@ -115,18 +115,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Moves the event alarms an older version kept for the Clock handoff into the alarm store. In the launcher
-             process, whose database holds them, so it hears BOOT_COMPLETED only after the first unlock. Exported to
-             hear the system: both actions are protected broadcasts, and the import is safe to run again. -->
-        <receiver
-            android:name=".clock.events.ImportReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
         <!-- The alarm clock runs in :alarm, direct-boot aware so it rings before the first unlock. Only :alarm sets
              wake-ups or changes alarm state; the launcher asks it through CommandReceiver. -->
         <receiver

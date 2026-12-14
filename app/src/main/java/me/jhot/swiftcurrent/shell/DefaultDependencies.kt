@@ -33,8 +33,6 @@ import me.jhot.swiftcurrent.clock.api.AlarmApi
 import me.jhot.swiftcurrent.clock.api.AndroidAlarmActions
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.clock.events.EventAlarms
-import me.jhot.swiftcurrent.clock.events.Import
-import me.jhot.swiftcurrent.clock.ring.RingNotifications
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.clock.ui.AlarmsPresenter
@@ -225,16 +223,6 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     override fun clockApp(): Intent? = ClockApp.intent(app.packageManager, app.packageName)
 
-    private val oldAlarms = Import(
-        database.eventAlarms(),
-        alarmStore,
-        { app.getSystemService(android.os.UserManager::class.java).isUserUnlocked },
-        app.getString(R.string.alarm_untitled),
-        { id, label -> RingNotifications(app).stillInClock(id, label) },
-        { ClockCommands.reconcile(app) },
-    )
-
-    override suspend fun importOldAlarms() = oldAlarms.run()
     override val lock: LockController = AccessibilityLockController()
     override val setupEnv: SetupEnv = AndroidSetupEnv(app)
     override val haptics: HapticPlayer = VibratorHaptics(app)

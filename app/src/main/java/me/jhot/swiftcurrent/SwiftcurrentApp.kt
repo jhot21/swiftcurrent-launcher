@@ -48,23 +48,6 @@ open class SwiftcurrentApp : Application() {
     private val alarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * Moves the event alarms an older version kept for the Clock handoff into the alarm store; [done] runs when that
-     * has finished, however it went. Safe to run any number of times.
-     */
-    fun importOldAlarms(done: () -> Unit = {}) {
-        alarmScope.launch {
-            try {
-                dependencies.importOldAlarms()
-            } catch (e: Exception) {
-                // An import that failed is tried again at the next start; it must not take the launcher down.
-                Log.e("AlarmImport", "import failed", e)
-            } finally {
-                done()
-            }
-        }
-    }
-
-    /**
      * Handles what another app asked of the alarms, off the main thread and beyond the activity that received it;
      * [done] gets the result, or null if it failed.
      */
@@ -129,8 +112,6 @@ open class SwiftcurrentApp : Application() {
         )
         // A stopped process missed every broadcast, so read once at start.
         dependencies.refreshContext()
-        // After an update the launcher starts (as home app) before anything else touches the old alarms.
-        importOldAlarms()
         ClockCommands.reconcile(this)
     }
 }

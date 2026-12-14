@@ -53,13 +53,4 @@ class HomeActivityResumeTest {
 
         assertEquals(afterFirstResume + 1, reconciles())
     }
-
-    // The import of the Clock-handoff alarms runs when the launcher process starts, as after an update.
-    @Test
-    fun the_process_start_imports_old_alarms() {
-        val controller = Robolectric.buildActivity(HomeActivity::class.java).setup()
-        val fake = (controller.get().application as FakeDependenciesApp).fake
-        fake.imported.await(5, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(0, fake.imported.count)
-    }
 }

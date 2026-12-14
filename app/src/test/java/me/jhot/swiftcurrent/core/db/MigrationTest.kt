@@ -56,4 +56,26 @@ class MigrationTest {
         }
         db.query("SELECT * FROM event_alarm").use { c -> assertEquals(0, c.count) }
     }
+
+    @Test
+    fun migrating_3_to_4_keeps_usage_rows_and_drops_event_alarm_even_when_it_holds_rows() {
+        helper.createDatabase("migration-4", 3).apply {
+            execSQL("INSERT INTO launch_count (component, count) VALUES ('a/.A', 3)")
+            execSQL(
+                "INSERT INTO event_alarm (seriesId, instanceMs, calendarId, title, eventStart, ruleMinutes, ruleAt, at, label, state, reason) " +
+                    "VALUES (1, NULL, 1, 't', 100, 10, NULL, 90, 'l', 'waiting', NULL)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate("migration-4", 4, true)
+
+        db.query("SELECT component, count FROM launch_count").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(3, c.getInt(1))
+        }
+        db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'event_alarm'").use { c ->
+            assertEquals(0, c.count)
+        }
+    }
 }
