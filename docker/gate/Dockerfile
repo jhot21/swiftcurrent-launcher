@@ -16,6 +16,6 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" && cd /tmp \
  && echo "$CMDLINE_TOOLS_SHA256  cl.zip" | sha256sum -c - \
  && unzip -q cl.zip && mv cmdline-tools "$ANDROID_HOME/cmdline-tools/latest" && rm cl.zip
 RUN yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null \
- && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+ && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
 
 WORKDIR /work

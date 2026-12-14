@@ -22,7 +22,9 @@ val hasSigningConfig = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "me.jhot.swiftcurrent"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     lint {
         // Translations are contributed, so they arrive behind the strings they translate, and
