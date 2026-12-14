@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -167,9 +168,14 @@ fun LauncherShell(
     onStartChecked: (asked: Boolean) -> Unit = {},
 ) {
     LaunchedEffect(model) { model.run() }
+    // The session tells the state about a screen-off at the moment it happens; attaching also catches up on
+    // anything that happened while no shell was showing.
+    DisposableEffect(state, deps.session) {
+        state.attach(deps.session)
+        onDispose { state.detach(deps.session) }
+    }
     val ready by model.ready.collectAsState()
     val token by deps.session.resetToken.collectAsState()
-    state.resetTokenChanged(token)
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.black))
     } else {

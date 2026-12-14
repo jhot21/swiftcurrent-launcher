@@ -13,6 +13,7 @@ import me.jhot.swiftcurrent.clock.ui.AlarmDraft
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.Screen
+import me.jhot.swiftcurrent.lock.SessionListener
 import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 
@@ -59,7 +60,7 @@ sealed interface EditorTarget {
  * showing lives in the session, not here. At most one overlay is open: opening another replaces
  * it, except that a pop-up opened over a pop-up stacks on it (see [Overlay.Popup.below]).
  */
-class ShellState {
+class ShellState : SessionListener {
     private val _overlay = MutableStateFlow<Overlay>(Overlay.None)
     val overlay: StateFlow<Overlay> = _overlay.asStateFlow()
 
@@ -176,8 +177,18 @@ class ShellState {
 
     private var lastScreen: Screen? = null
 
+    fun attach(session: LauncherSession) {
+        session.setListener(this)
+        screenChanged(session.screen.value)
+        resetTokenChanged(session.resetToken.value)
+    }
+
+    fun detach(session: LauncherSession) {
+        session.clearListener(this)
+    }
+
     /** Overlays render above every screen, so one must never outlive a change of screen. */
-    fun screenChanged(screen: Screen) {
+    override fun screenChanged(screen: Screen) {
         if (screen != lastScreen) {
             lastScreen = screen
             dismissOverlay()
@@ -191,7 +202,7 @@ class ShellState {
     private var lastResetToken: Int? = null
 
     /** A screen lock discards everything transient: overlays, the message and a pending editor. Seen once per token. */
-    fun resetTokenChanged(token: Int) {
+    override fun resetTokenChanged(token: Int) {
         val previous = lastResetToken
         lastResetToken = token
         if (previous != null && previous != token) {

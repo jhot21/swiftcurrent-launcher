@@ -25,6 +25,17 @@ class LauncherSession {
     private val _resetToken = MutableStateFlow(0)
     val resetToken: StateFlow<Int> = _resetToken.asStateFlow()
 
+    @Volatile
+    private var listener: SessionListener? = null
+
+    fun setListener(listener: SessionListener) {
+        this.listener = listener
+    }
+
+    fun clearListener(listener: SessionListener) {
+        if (this.listener === listener) this.listener = null
+    }
+
     /** Kept here, not in composition, so it survives an activity recreation (dark mode, font size, language). */
     @Volatile
     var setupOrigin: SetupOrigin = SetupOrigin.FirstRun
@@ -67,5 +78,6 @@ class LauncherSession {
         listLaunchAt = null
         _screen.value = Screen.Home
         _resetToken.update { it + 1 }
+        listener?.resetTokenChanged(_resetToken.value)
     }
 }

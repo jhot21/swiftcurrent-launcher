@@ -239,4 +239,25 @@ class ShellStateTest {
         assertNotSame(before, s.settingsNav())
         assertEquals(SettingsRoute.Root, s.settingsNav().current.value)
     }
+
+    @Test
+    fun attach_syncs_a_lock_that_happened_while_nothing_was_attached() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.attach(session)
+        s.openActionSheet(a)
+        s.detach(session)
+        session.onScreenOff()
+        s.attach(session)
+        assertEquals(Overlay.None, s.overlay.value)
+    }
+
+    @Test
+    fun the_first_token_seen_clears_nothing() {
+        val s = ShellState()
+        s.screenChanged(Screen.Home)
+        s.openActionSheet(a)
+        s.attach(LauncherSession())
+        assertEquals(Overlay.ActionSheet(a), s.overlay.value)
+    }
 }
