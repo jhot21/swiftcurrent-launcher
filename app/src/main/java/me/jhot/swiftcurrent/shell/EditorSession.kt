@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
+import me.jhot.swiftcurrent.core.ComponentKey
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Favorites
@@ -106,7 +107,7 @@ class EditorSession(
                 },
             )
         } else {
-            val pkg = (popupEntry.target as? Target.App)?.component?.substringBefore('/')
+            val pkg = (popupEntry.target as? Target.App)?.component?.let { ComponentKey(it).packageName }
             val self = resolved(popupEntry)
             val popupIsFavorite = data.favorites.any { it.id == popupEntry.id }
             // No stored pop-up yet: the default holds the app's own shortcuts.
