@@ -119,6 +119,24 @@ tasks:
     cmds:
       - ./gradlew connectedDebugAndroidTest -Pandroid.injected.device.serial={{.SERIAL}} {{.CLI_ARGS}}
 
+  profile:
+    desc: Generate app/src/main/baseline-prof.txt on the emulator
+    deps: [emulator-check]
+    # Emulator-only, like bench: the suppression is passed here and nowhere else. -PprofileGen builds the
+    # benchmark variant without R8 so the profile names the classes the release build will have before R8.
+    cmds:
+      - >-
+        ./gradlew :benchmark:connectedBenchmarkAndroidTest
+        -Pandroid.injected.device.serial={{.SERIAL}}
+        -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+        -Pandroid.testInstrumentationRunnerArguments.class=me.jhot.swiftcurrent.benchmark.BaselineProfileGenerator
+        -PprofileGen=true
+      - |
+        f=$(find benchmark/build/outputs/connected_android_test_additional_output -name '*baseline-prof.txt' | head -1)
+        if [ -z "$f" ]; then echo "no *baseline-prof.txt under benchmark/build/outputs/connected_android_test_additional_output" >&2; exit 1; fi
+        cp "$f" app/src/main/baseline-prof.txt
+        wc -l app/src/main/baseline-prof.txt
+
   bench:
     desc: Macrobenchmarks on the emulator (trend only, never a comparison with a phone)
     deps: [emulator-check]
