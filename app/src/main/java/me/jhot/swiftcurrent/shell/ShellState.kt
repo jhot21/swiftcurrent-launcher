@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.shell
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,7 @@ import me.jhot.swiftcurrent.clock.ui.AlarmDraft
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.Screen
+import me.jhot.swiftcurrent.lock.SessionListener
 import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 
@@ -58,7 +60,7 @@ sealed interface EditorTarget {
  * showing lives in the session, not here. At most one overlay is open: opening another replaces
  * it, except that a pop-up opened over a pop-up stacks on it (see [Overlay.Popup.below]).
  */
-class ShellState {
+class ShellState : SessionListener {
     private val _overlay = MutableStateFlow<Overlay>(Overlay.None)
     val overlay: StateFlow<Overlay> = _overlay.asStateFlow()
 
@@ -73,13 +75,11 @@ class ShellState {
     val editorTarget: StateFlow<EditorTarget?> = _editorTarget.asStateFlow()
 
     // Kept here, not in composition, so an activity recreation does not drop the owner's place in Settings.
-    private var settingsNav: SettingsNav? = null
-    private var settingsStart = SettingsRoute.Root
+    private var settingsNav by mutableStateOf(SettingsNav(SettingsRoute.Root, exitAtStart = false))
     private var settingsFromSearch = false
 
     /** Where Settings opens next: its front page from the app list, a deeper page when something sends the owner there. */
     fun openSettings(start: SettingsRoute, fromSearch: Boolean = false) {
-        settingsStart = start
         settingsFromSearch = fromSearch
         settingsNav = SettingsNav(start, exitAtStart = fromSearch)
     }
@@ -88,8 +88,7 @@ class ShellState {
     fun settingsExit(): Screen = if (settingsFromSearch) Screen.Home else Screen.AppList
 
     /** The page stack of the Settings visit in progress. */
-    fun settingsNav(): SettingsNav =
-        settingsNav ?: SettingsNav(settingsStart, exitAtStart = settingsFromSearch).also { settingsNav = it }
+    fun settingsNav(): SettingsNav = settingsNav
 
     /** Bumped on each visit from Home so the app list starts at the top; a recreation does not bump it. */
     var listVisit by mutableIntStateOf(0)
@@ -178,8 +177,18 @@ class ShellState {
 
     private var lastScreen: Screen? = null
 
+    fun attach(session: LauncherSession) {
+        session.setListener(this)
+        screenChanged(session.screen.value)
+        resetTokenChanged(session.resetToken.value)
+    }
+
+    fun detach(session: LauncherSession) {
+        session.clearListener(this)
+    }
+
     /** Overlays render above every screen, so one must never outlive a change of screen. */
-    fun screenChanged(screen: Screen) {
+    override fun screenChanged(screen: Screen) {
         if (screen != lastScreen) {
             lastScreen = screen
             dismissOverlay()
@@ -193,7 +202,7 @@ class ShellState {
     private var lastResetToken: Int? = null
 
     /** A screen lock discards everything transient: overlays, the message and a pending editor. Seen once per token. */
-    fun resetTokenChanged(token: Int) {
+    override fun resetTokenChanged(token: Int) {
         val previous = lastResetToken
         lastResetToken = token
         if (previous != null && previous != token) {
@@ -201,8 +210,7 @@ class ShellState {
             pendingAlarms = null
             _message.value = null
             _editorTarget.value = null
-            settingsNav = null
-            settingsStart = SettingsRoute.Root
+            settingsNav = SettingsNav(SettingsRoute.Root, exitAtStart = settingsFromSearch)
             listVisit = 0
         }
     }
