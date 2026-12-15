@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaDay
@@ -183,6 +185,54 @@ class AgendaSheetTest {
         show(onEvent = { opened += it })
         compose.onNodeWithText("Team sync").performClick()
         assertEquals(listOf(sync), opened)
+    }
+
+    // Two weeks of busy days: 14 days of 4 events, far more than the sheet can show at once.
+    private val busy = (0 until 14).map { d ->
+        AgendaDay(
+            LocalDate.of(2026, 11, 8).plusDays(d.toLong()), null,
+            (0 until 4).map { n -> AgendaEvent("Event $d-$n", at(8 + d, 9 + n), at(8 + d, 10 + n), false, null, 0x2E7D32, 1, eventId = (d * 10 + n).toLong()) },
+        )
+    }
+
+    @Test
+    fun only_the_rows_that_fit_are_composed() {
+        show(busy)
+        compose.waitForIdle()
+        val composed = compose.onAllNodesWithTag("agenda-event").fetchSemanticsNodes().size
+        assertTrue("composed $composed of 56 rows", composed in 1..20)
+    }
+
+    @Test
+    fun a_row_far_down_is_reached_by_scrolling_and_opens() {
+        val opened = mutableListOf<AgendaEvent>()
+        show(busy, onEvent = { opened += it })
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).performScrollToNode(hasText("Event 13-3"))
+        compose.onNodeWithText("Event 13-3").assertIsDisplayed()
+        compose.onNodeWithText("Event 13-3").performClick()
+        assertEquals(listOf("Event 13-3"), opened.map { it.title })
+    }
+
+    @Test
+    fun a_day_that_repeats_an_event_still_lists_it_on_both_days() {
+        val trip = AgendaEvent("Trip", at(8, 0), at(10, 0), true, null, 0x2E7D32, 1, eventId = 77)
+        val two = listOf(
+            AgendaDay(LocalDate.of(2026, 11, 8), "today", listOf(trip)),
+            AgendaDay(LocalDate.of(2026, 11, 9), "tomorrow", listOf(trip)),
+        )
+        show(two)
+        compose.onAllNodesWithText("Trip").assertCountEquals(2)
+    }
+
+    @Test
+    fun two_events_with_the_same_key_on_a_day_both_show_instead_of_crashing() {
+        // The provider should never repeat an id, but a lazy list throws on a repeated key, so the sheet must cope.
+        val a = AgendaEvent("First", at(9, 9), at(9, 10), false, null, 0x2E7D32, 1)
+        val b = AgendaEvent("Second", at(9, 11), at(9, 12), false, null, 0x2E7D32, 1)
+        assertEquals(a.key, b.key)
+        show(listOf(AgendaDay(LocalDate.of(2026, 11, 9), null, listOf(a, b))))
+        compose.onNodeWithText("First").assertIsDisplayed()
+        compose.onNodeWithText("Second").assertIsDisplayed()
     }
 
     @Test

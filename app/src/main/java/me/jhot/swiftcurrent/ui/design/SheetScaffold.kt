@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +51,49 @@ fun SheetScaffold(
     /** A dim line under the title. It sits in the space already there, so nothing below moves. */
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
+) {
+    SheetFrame(title, onDismiss, action, subtitle) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+/**
+ * A [SheetScaffold] whose body is a lazy list, for a sheet with so many rows that composing them all when it opens
+ * drops frames. Only the rows in view are composed. The body is capped like the scrolling one and the handle and
+ * title stay in place.
+ */
+@Composable
+fun LazySheetScaffold(
+    title: String,
+    onDismiss: () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+    subtitle: String? = null,
+    listState: LazyListState = rememberLazyListState(),
+    listModifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    SheetFrame(title, onDismiss, action, subtitle) {
+        LazyColumn(
+            listModifier.weight(1f, fill = false),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+/** The scrim, the sheet's surface, the drag handle and the title; [body] fills what is below them. */
+@Composable
+private fun SheetFrame(
+    title: String,
+    onDismiss: () -> Unit,
+    action: (@Composable () -> Unit)?,
+    subtitle: String?,
+    body: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     val drag = rememberSheetDrag(onDismiss)
@@ -89,11 +136,7 @@ fun SheetScaffold(
                     }
                 }
             }
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
+            body()
         }
     }
 }

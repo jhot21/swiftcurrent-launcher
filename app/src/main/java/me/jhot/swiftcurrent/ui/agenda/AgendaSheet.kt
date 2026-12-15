@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberBasicTooltipState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,7 +65,7 @@ import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
-import me.jhot.swiftcurrent.ui.design.SheetScaffold
+import me.jhot.swiftcurrent.ui.design.LazySheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 import java.time.Instant
 import java.time.LocalDate
@@ -99,16 +100,21 @@ fun AgendaSheet(
     val dateFormat = remember(locale) {
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale)
     }
-    SheetScaffold(
+    // Two weeks of events can be dozens of rows, so only the ones in view are composed when the sheet opens.
+    LazySheetScaffold(
         title = stringResource(R.string.agenda_title), onDismiss = onDismiss,
         action = { NewEventButton { onNewEvent(LocalDate.ofInstant(now, zone)) } },
         subtitle = if (days.any { it.events.isNotEmpty() }) stringResource(R.string.agenda_hold_hint) else null,
+        listModifier = Modifier.testTag("agenda-sheet"),
     ) {
-        Column(Modifier.testTag("agenda-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (days.none { it.events.isNotEmpty() }) {
+        if (days.none { it.events.isNotEmpty() }) {
+            item(key = "empty") {
                 AppText(stringResource(R.string.agenda_empty), AppType.body, Modifier.padding(start = 4.dp), color = Tokens.dimText)
             }
-            days.forEach { day ->
+        }
+        days.forEach { day ->
+            // Keys are strings so they survive a saved state; an event spanning days is listed on each, hence the date.
+            item(key = "day-${day.date}") {
                 Row(
                     Modifier.padding(start = 4.dp, top = 12.dp).testTag("agenda-day-${day.date}"),
                     verticalAlignment = Alignment.Bottom,
@@ -117,14 +123,26 @@ fun AgendaSheet(
                     AppText(dateFormat.format(day.date), AppType.body)
                     if (day.label != null) AppText(day.label, AppType.label, color = Tokens.dimText)
                 }
-                day.events.forEach { e ->
-                    EventRow(
-                        e, formatter.title(e), formatter.detail(e, now, zone), alarms[e.key],
-                        onClick = { onEvent(e) }, onHold = { onEventHold(e) },
-                    )
-                }
+            }
+            val keys = rowKeys(day)
+            items(day.events.size, key = { keys[it] }) { i ->
+                val e = day.events[i]
+                EventRow(
+                    e, formatter.title(e), formatter.detail(e, now, zone), alarms[e.key],
+                    onClick = { onEvent(e) }, onHold = { onEventHold(e) },
+                )
             }
         }
+    }
+}
+
+/** A key for each of [day]'s events: the date and the occurrence, with a count added to any that repeat, which a lazy list rejects. */
+private fun rowKeys(day: AgendaDay): List<String> {
+    val seen = HashMap<String, Int>()
+    return day.events.map { e ->
+        val base = "${day.date}/${e.key.seriesId}/${e.key.instanceMs}"
+        val n = seen.merge(base, 1, Int::plus)!!
+        if (n == 1) base else "$base#$n"
     }
 }
 
