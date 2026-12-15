@@ -17,15 +17,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberBasicTooltipState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -142,12 +140,16 @@ private fun EventRow(
 ) {
     val presses = remember { MutableInteractionSource() }
     val fill = rememberHoldFill(presses)
+    val barColor = Color(event.calendarColor or OPAQUE)
     Row(
         Modifier.fillMaxWidth().testTag("agenda-event")
             .drawBehind {
                 if (fill.value > 0f) {
                     drawRoundRect(Tokens.card, size = size.copy(width = size.width * fill.value), cornerRadius = CornerRadius(8.dp.toPx()))
                 }
+                // The calendar's bar is drawn rather than laid out as a full-height child: that needed an intrinsic
+                // height pass, which measures every row's text again.
+                drawRoundRect(barColor, topLeft = Offset(4.dp.toPx(), 0f), size = Size(6.dp.toPx(), size.height), cornerRadius = CornerRadius(3.dp.toPx()))
             }
             .combinedClickable(
                 interactionSource = presses,
@@ -158,16 +160,12 @@ private fun EventRow(
                 onLongClickLabel = stringResource(R.string.alarm_hold),
                 onClick = onClick,
                 onLongClick = onHold,
-            )
-            .height(IntrinsicSize.Min),
+            ),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.padding(start = 4.dp).width(6.dp).fillMaxHeight()
-                .background(Color(event.calendarColor or OPAQUE), RoundedCornerShape(3.dp)),
-        )
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        // Past the bar: 4dp in, 6dp wide, then the 20dp gap.
+        Column(Modifier.weight(1f).padding(start = 30.dp, top = 4.dp, bottom = 4.dp)) {
             AppText(title, AppType.body)
             if (detail != null) AppText(detail, AppType.label, color = Tokens.dimText)
             if (event.location != null) {
