@@ -5,7 +5,7 @@ env:
   ANDROID_SERIAL: emulator-5554
 
 vars:
-  AVD: Medium_Phone_16G
+  AVD: Medium_Phone_35
   SERIAL: emulator-5554
   APK: app/build/outputs/apk/debug/app-debug.apk
 

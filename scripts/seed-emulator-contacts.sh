@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Inserts synthetic contacts, a name and one phone number each, for the search benchmark.
 # Emulator only: it refuses any other serial. Safe to rerun; it does nothing once they are there.
+# If a run is interrupted, delete the account's contacts before rerunning: the resume point is the
+# row count, so a gap left by one interrupted worker would be filled twice.
 set -euo pipefail
 
 serial="${1:-emulator-5554}"
 count="${2:-1500}"
+workers="${3:-4}"
 case "$serial" in
   emulator-*) ;;
   *) echo "refusing to seed $serial: emulator only" >&2; exit 1 ;;
@@ -17,12 +20,17 @@ if [ "$existing" -ge "$count" ]; then
   exit 0
 fi
 
-# One script run on the device: a separate adb call per insert would take many minutes.
-script="$(mktemp)"
-trap 'rm -f "$script"' EXIT
-cat > "$script" <<DEVICE
-i=$((existing + 1))
-while [ \$i -le $count ]; do
+# Every insert starts a process on the device, so one worker needs hours for 1500 contacts. The
+# workers take disjoint ranges of the numbering, which the provider handles fine; the speed-up is
+# close to linear up to the emulator's core count.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# device_script <first> <last> <file>
+device_script() {
+  cat > "$3" <<DEVICE
+i=$1
+while [ \$i -le $2 ]; do
   n=\$(printf '%04d' \$i)
   # Every 50th name contains "matt", the benchmark's query.
   if [ \$((i % 50)) -eq 0 ]; then name="Matt Person \$n"; else name="Test Person \$n"; fi
@@ -33,8 +41,24 @@ while [ \$i -le $count ]; do
   i=\$((i + 1))
 done
 DEVICE
-adb -s "$serial" push "$script" /data/local/tmp/seed-contacts.sh >/dev/null
-echo "inserting $((count - existing)) contacts (slow: each insert starts a process, so this took about 2.5 hours)"
-adb -s "$serial" shell sh /data/local/tmp/seed-contacts.sh
-adb -s "$serial" shell rm /data/local/tmp/seed-contacts.sh
+}
+
+todo=$((count - existing))
+per=$(((todo + workers - 1) / workers))
+echo "inserting $todo contacts with $workers workers"
+pids=()
+for ((w = 0; w < workers; w++)); do
+  first=$((existing + w * per + 1))
+  last=$((existing + (w + 1) * per))
+  [ "$last" -gt "$count" ] && last="$count"
+  [ "$first" -gt "$last" ] && continue
+  device_script "$first" "$last" "$tmp/worker$w.sh"
+  adb -s "$serial" push "$tmp/worker$w.sh" "/data/local/tmp/seed-contacts-$w.sh" >/dev/null
+  adb -s "$serial" shell sh "/data/local/tmp/seed-contacts-$w.sh" &
+  pids+=($!)
+done
+status=0
+for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+for ((w = 0; w < workers; w++)); do adb -s "$serial" shell rm -f "/data/local/tmp/seed-contacts-$w.sh"; done
+[ "$status" -eq 0 ] || { echo "a worker failed; delete the seeded contacts and rerun" >&2; exit 1; }
 echo "done"
