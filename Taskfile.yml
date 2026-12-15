@@ -29,6 +29,11 @@ tasks:
     cmds:
       - ./gradlew test
 
+  test:quick:
+    desc: A single test class or package, no lint, no screenshots; always re-executes.
+    cmds:
+      - ./gradlew --no-build-cache :app:testDebugUnitTest --rerun {{.CLI_ARGS}}
+
   test:record:
     desc: Re-record the screenshot baselines in the pinned image
     deps: [docker-up]
