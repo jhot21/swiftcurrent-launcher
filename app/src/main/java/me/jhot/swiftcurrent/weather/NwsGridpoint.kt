@@ -134,8 +134,13 @@ private fun Gridpoint.weatherCandidate(
     if (entries.any { "tornadoes" in it.attributes }) return Condition.TORNADO
     val mapped = entries.mapNotNull { entry -> entry.weather?.let(::conditionForCode) }
     val blowingSnow = windowWeather.filter { interval -> interval.value.any { it.weather == "blowing_snow" } }
-    val highGust = windGust.filter { it.value >= WIND_GUST_KMH }
-    if (blowingSnow.any { snow -> highGust.any { gust -> gust.overlaps(snow) } }) {
+    val highGust = windGust.filter { it.value >= WIND_GUST_KMH && it.overlaps(from, to) }
+    if (blowingSnow.any { snow ->
+            highGust.any { gust ->
+                maxOf(snow.start, gust.start, from) < minOf(snow.end, gust.end, to)
+            }
+        }
+    ) {
         return Condition.BLIZZARD
     }
     return mapped.maxByOrNull(::priority)
