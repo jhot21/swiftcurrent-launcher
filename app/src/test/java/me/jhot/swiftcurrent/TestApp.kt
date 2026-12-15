@@ -17,10 +17,25 @@ import org.robolectric.Shadows.shadowOf
 @OptIn(androidx.room.ExperimentalRoomApi::class)
 open class TestApp : SwiftcurrentApp() {
     override fun onCreate() {
+        // The alarm process's receivers run in :alarm in production. Since AGP 9 the unit-test manifest carries them, so
+        // Robolectric registers them in the launcher's test process: every broadcast the launcher sends (a reconcile on
+        // each start) would then build a second alarm graph on a background thread, and its database would bind Room's
+        // invalidation service after the test has ended.
+        shadowOf(this).registeredReceivers
+            .filter { it.broadcastReceiver.javaClass.name in ALARM_PROCESS_RECEIVERS }
+            .forEach { unregisterReceiver(it.broadcastReceiver) }
         // Before super.onCreate(): the launcher's dependencies open the alarm store.
         val intent = Intent(this, MultiInstanceInvalidationService::class.java)
         val binder = MultiInstanceInvalidationService().onBind(intent)
         shadowOf(this).setComponentNameAndServiceForBindServiceForIntent(intent, intent.component, binder)
         super.onCreate()
+    }
+
+    private companion object {
+        val ALARM_PROCESS_RECEIVERS = setOf(
+            "me.jhot.swiftcurrent.clock.engine.CommandReceiver",
+            "me.jhot.swiftcurrent.clock.engine.FireReceiver",
+            "me.jhot.swiftcurrent.clock.engine.SystemReceiver",
+        )
     }
 }
