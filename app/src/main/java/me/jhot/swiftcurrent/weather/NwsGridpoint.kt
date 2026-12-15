@@ -108,7 +108,7 @@ fun Gridpoint.upgrade(base: Condition, from: Instant, to: Instant): Condition {
     val maxHeat = heatIndex.maxValueIn(from, to)
     val minChill = windChill.minValueIn(from, to)
 
-    val candidate = weatherCandidate(from, to, maxGust)
+    val candidate = weatherCandidate(from, to, windGust)
     val upgraded = if (candidate != null && replaces(base, candidate)) candidate else base
     val feelsLike = if (maxHeat != null && maxHeat >= HOT_HEAT_INDEX_C) maxHeat else minChill
     return deriveSpecials(upgraded, feelsLike, maxWind, maxGust)
@@ -122,11 +122,20 @@ private fun List<GridInterval<Double>>.minValueIn(from: Instant, to: Instant): D
 
 private fun GridInterval<*>.overlaps(from: Instant, to: Instant): Boolean = start < to && end > from
 
-private fun Gridpoint.weatherCandidate(from: Instant, to: Instant, maxGust: Double?): Condition? {
-    val entries = weather.filter { it.overlaps(from, to) }.flatMap { it.value }
+private fun GridInterval<*>.overlaps(other: GridInterval<*>): Boolean = start < other.end && end > other.start
+
+private fun Gridpoint.weatherCandidate(
+    from: Instant,
+    to: Instant,
+    windGust: List<GridInterval<Double>>,
+): Condition? {
+    val windowWeather = weather.filter { it.overlaps(from, to) }
+    val entries = windowWeather.flatMap { it.value }
     if (entries.any { "tornadoes" in it.attributes }) return Condition.TORNADO
     val mapped = entries.mapNotNull { entry -> entry.weather?.let(::conditionForCode) }
-    if (entries.any { it.weather == "blowing_snow" } && (maxGust ?: Double.NEGATIVE_INFINITY) >= WIND_GUST_KMH) {
+    val blowingSnow = windowWeather.filter { interval -> interval.value.any { it.weather == "blowing_snow" } }
+    val highGust = windGust.filter { it.value >= WIND_GUST_KMH }
+    if (blowingSnow.any { snow -> highGust.any { gust -> gust.overlaps(snow) } }) {
         return Condition.BLIZZARD
     }
     return mapped.maxByOrNull(::priority)

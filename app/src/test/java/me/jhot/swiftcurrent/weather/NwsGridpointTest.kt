@@ -80,12 +80,12 @@ class NwsGridpointTest {
 
     @Test
     fun window_overlapping_only_second_entry_returns_that_entry() {
-        val rain = """[{"weather":"rain","attributes":[]}]"""
+        val thunderstorms = """[{"weather":"thunderstorms","attributes":[]}]"""
         val snow = """[{"weather":"snow","attributes":[]}]"""
         val gridpoint = parseGridpoint(
             grid(
                 weather = weatherSeries(
-                    "2026-12-16T16:00:00+00:00/PT1H" to rain,
+                    "2026-12-16T16:00:00+00:00/PT1H" to thunderstorms,
                     "2026-12-16T17:00:00+00:00/PT1H" to snow,
                 ),
             ),
@@ -149,6 +149,22 @@ class NwsGridpointTest {
             ),
         )!!
         assertEquals(Condition.BLIZZARD, gridpoint.upgrade(Condition.CLEAR_DAY, from, to))
+    }
+
+    @Test
+    fun blowing_snow_with_non_overlapping_high_gust_stays_blowing_snow() {
+        val gridpoint = parseGridpoint(
+            grid(
+                weather = weatherSeries(
+                    "2026-12-16T17:00:00+00:00/PT1H" to """[{"weather":"blowing_snow","attributes":[]}]""",
+                ),
+                windGust = numberSeries(
+                    "wmoUnit:km_h-1",
+                    "2026-12-16T18:00:00+00:00/PT1H" to "60.0",
+                ),
+            ),
+        )!!
+        assertEquals(Condition.BLOWING_SNOW, gridpoint.upgrade(Condition.CLEAR_DAY, from, to))
     }
 
     @Test
