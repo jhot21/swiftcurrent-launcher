@@ -80,6 +80,11 @@ android {
         // profileable through the benchmark-only manifest overlay. Release itself stays as is.
         create("benchmark") {
             initWith(getByName("release"))
+            // A profile is recorded from unobfuscated code (R8 rewrites it when the release is built), so the
+            // generator passes -PprofileGen. Measurements must never use this switch: they need the shipped,
+            // optimized code.
+            isMinifyEnabled = !project.hasProperty("profileGen")
+            isShrinkResources = !project.hasProperty("profileGen")
             isDebuggable = false
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
@@ -154,6 +159,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
+    // Installs the baseline profile at first run; already on the classpath through Compose, declared so its version is ours.
+    implementation(libs.androidx.profileinstaller)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
