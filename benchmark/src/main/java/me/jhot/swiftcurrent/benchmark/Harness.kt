@@ -39,12 +39,13 @@ fun UiDevice.stripX(fractionFromRight: Float = 0.07f): Int =
     (displayWidth * (1f - fractionFromRight)).toInt()
 
 /**
- * The scrubber's track sits in the lower part of the strip, with the star at its top, and lifting on
- * or above the star closes the list. So a swipe that opens the list must end on a letter: the track
- * runs from about 0.70 to 0.92 of the screen height.
+ * The scrubber's track sits in the lower part of the strip, with the star at its top and the settings
+ * cog at its bottom. Lifting on or above the star closes the list, and lifting on the cog (or just
+ * under it) opens Settings, so a swipe must end on a letter. The cog's slot starts near 0.88 of the
+ * screen height, so the bottom of a swipe stays above that.
  */
 const val TRACK_TOP = 0.74f
-const val TRACK_BOTTOM = 0.90f
+const val TRACK_BOTTOM = 0.86f
 
 /** Swipe up inside the right edge strip, the gesture that opens the app list; the finger ends on a letter. */
 fun UiDevice.edgeSwipeUp(steps: Int = 30) {
