@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -179,7 +180,8 @@ class AlarmScreensTest {
 
         compose.waitUntil(5_000) { !stored().single().enabled }
         compose.waitUntil(5_000) { reconciles == 1 }
-        compose.onNodeWithTag("alarm-switch-$id").assertIsOff()
+        // The switch follows the store's flow, which arrives on Room's own thread after the write itself.
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("alarm-switch-$id") and isOff()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
