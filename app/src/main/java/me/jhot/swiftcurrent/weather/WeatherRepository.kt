@@ -15,6 +15,8 @@ private val STALE_LIMIT: Duration = Duration.ofHours(6)
 sealed interface WeatherState {
     data class Showing(val forecast: Forecast, val stale: Boolean) : WeatherState
 
+    data object OutOfCoverage : WeatherState
+
     data object Unavailable : WeatherState
 }
 
@@ -73,7 +75,7 @@ class WeatherRepository(
         val ageLimit = maxAge().coerceIn(MIN_MAX_AGE, MAX_MAX_AGE)
         if (entry != null && !isOlderThan(entry.storedAt, now, ageLimit)) {
             return if (entry.outOfCoverage) {
-                WeatherState.Unavailable
+                WeatherState.OutOfCoverage
             } else {
                 entry.forecast?.let { WeatherState.Showing(rebase(it, now), stale = false) }
                     ?: WeatherState.Unavailable
@@ -105,7 +107,7 @@ class WeatherRepository(
             WeatherResult.OutOfCoverage -> {
                 cache.write(CacheEntry(provider.id, lat, lon, null, outOfCoverage = true, storedAt = now))
                 failedAt = null
-                WeatherState.Unavailable
+                WeatherState.OutOfCoverage
             }
             WeatherResult.Unavailable -> {
                 failedAt = clock.instant()
@@ -124,9 +126,10 @@ class WeatherRepository(
     }
 
     private fun staleFallback(entry: CacheEntry?, now: Instant): WeatherState {
-        if (entry == null || entry.outOfCoverage) return WeatherState.Unavailable
-        val forecast = entry.forecast ?: return WeatherState.Unavailable
+        if (entry == null) return WeatherState.Unavailable
         if (isOlderThan(entry.storedAt, now, STALE_LIMIT)) return WeatherState.Unavailable
+        if (entry.outOfCoverage) return WeatherState.OutOfCoverage
+        val forecast = entry.forecast ?: return WeatherState.Unavailable
         return WeatherState.Showing(rebase(forecast, now), stale = true)
     }
 

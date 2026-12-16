@@ -46,6 +46,7 @@ data class Day(
     val condition: Condition,
     val windKmh: Double?,
     val precipChancePercent: Int?,
+    val windFromDegrees: Double? = null,
 )
 
 @Serializable

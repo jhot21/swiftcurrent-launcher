@@ -23,6 +23,7 @@ class NwsForecastTest {
         windKmh: Double?,
         precip: Int?,
         shortForecast: String,
+        windFromDegrees: Double? = null,
     ) = NwsPeriod(
         start = ZonedDateTime.of(OffsetDateTime.parse(start).toLocalDateTime(), ZoneOffset.of("-06:00")),
         end = ZonedDateTime.of(OffsetDateTime.parse(end).toLocalDateTime(), ZoneOffset.of("-06:00")),
@@ -31,7 +32,23 @@ class NwsForecastTest {
         windKmh = windKmh,
         precipChancePercent = precip,
         shortForecast = shortForecast,
+        windFromDegrees = windFromDegrees,
     )
+
+    private fun periodJson(windDirection: String?): String {
+        val windDirectionField = windDirection?.let { """, "windDirection": "$it"""" } ?: ""
+        return """
+            {"properties": {"periods": [{
+                "startTime": "2026-12-15T17:00:00-06:00",
+                "endTime": "2026-12-15T18:00:00-06:00",
+                "isDaytime": true,
+                "temperature": 41,
+                "temperatureUnit": "F",
+                "windSpeed": "5 mph"$windDirectionField,
+                "shortForecast": "Sunny"
+            }]}}
+        """.trimIndent()
+    }
 
     @Test
     fun parses_six_periods_and_converts_fahrenheit_to_celsius() {
@@ -48,6 +65,34 @@ class NwsForecastTest {
     @Test
     fun unparseable_json_is_null() {
         assertNull(parsePeriods("not json"))
+    }
+
+    @Test
+    fun compass_to_degrees_maps_sixteen_points_and_rejects_other_text() {
+        assertEquals(0.0, compassToDegrees("N")!!, 0.0)
+        assertEquals(22.5, compassToDegrees("NNE")!!, 0.0)
+        assertEquals(90.0, compassToDegrees("E")!!, 0.0)
+        assertEquals(180.0, compassToDegrees("S")!!, 0.0)
+        assertEquals(270.0, compassToDegrees("W")!!, 0.0)
+        assertEquals(337.5, compassToDegrees("NNW")!!, 0.0)
+        assertNull(compassToDegrees(""))
+        assertNull(compassToDegrees("calm"))
+        assertNull(compassToDegrees("X"))
+    }
+
+    @Test
+    fun period_wind_direction_is_carried_to_the_reduced_day() {
+        val periods = parsePeriods(periodJson("NW"))!!
+        assertEquals(315.0, periods.single().windFromDegrees!!, 0.0)
+        val day = reduceDays(periods, zone).single()
+        assertEquals(315.0, day.windFromDegrees!!, 0.0)
+    }
+
+    @Test
+    fun period_without_wind_direction_yields_null() {
+        val periods = parsePeriods(periodJson(null))!!
+        assertNull(periods.single().windFromDegrees)
+        assertNull(reduceDays(periods, zone).single().windFromDegrees)
     }
 
     @Test

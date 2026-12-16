@@ -23,6 +23,7 @@ data class NwsPeriod(
     val windKmh: Double?,
     val precipChancePercent: Int?,
     val shortForecast: String,
+    val windFromDegrees: Double?,
 )
 
 fun parsePeriods(json: String): List<NwsPeriod>? = try {
@@ -45,6 +46,7 @@ private fun parsePeriod(period: JsonObject): NwsPeriod {
         else -> throw IllegalArgumentException("Unknown temperature unit")
     }
     val windKmh = period.stringOrNull("windSpeed")?.let(::parseWindKmh)
+    val windFromDegrees = period.stringOrNull("windDirection")?.let(::compassToDegrees)
     val precip = (period["probabilityOfPrecipitation"] as? JsonObject)
         ?.get("value")?.takeIf { it !is JsonNull }?.jsonPrimitive()?.content?.toInt()
     return NwsPeriod(
@@ -55,6 +57,7 @@ private fun parsePeriod(period: JsonObject): NwsPeriod {
         windKmh = windKmh,
         precipChancePercent = precip,
         shortForecast = period.string("shortForecast"),
+        windFromDegrees = windFromDegrees,
     )
 }
 
@@ -70,6 +73,27 @@ fun parseWindKmh(text: String): Double? {
     return largest * KMH_PER_MPH
 }
 
+private val COMPASS_DEGREES = mapOf(
+    "N" to 0.0,
+    "NNE" to 22.5,
+    "NE" to 45.0,
+    "ENE" to 67.5,
+    "E" to 90.0,
+    "ESE" to 112.5,
+    "SE" to 135.0,
+    "SSE" to 157.5,
+    "S" to 180.0,
+    "SSW" to 202.5,
+    "SW" to 225.0,
+    "WSW" to 247.5,
+    "W" to 270.0,
+    "WNW" to 292.5,
+    "NW" to 315.0,
+    "NNW" to 337.5,
+)
+
+fun compassToDegrees(text: String): Double? = COMPASS_DEGREES[text]
+
 fun reduceDays(periods: List<NwsPeriod>, zone: ZoneId): List<Day> =
     periods.groupBy { it.start.withZoneSameInstant(zone).toLocalDate() }
         .toSortedMap()
@@ -84,6 +108,7 @@ fun reduceDays(periods: List<NwsPeriod>, zone: ZoneId): List<Day> =
                 condition = primary?.let { conditionOf(it.shortForecast, it.isDaytime) } ?: Condition.CLOUDY,
                 windKmh = primary?.windKmh,
                 precipChancePercent = primary?.precipChancePercent,
+                windFromDegrees = primary?.windFromDegrees,
             )
         }
 

@@ -437,7 +437,7 @@ class WeatherRepositoryTest {
         val clock = RepoClock(NOW)
         val repo = repository(provider, location, cache, clock = clock)
 
-        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(WeatherState.OutOfCoverage, repo.refreshIfStale())
         cache.entry = null
         clock.instant = NOW.plus(Duration.ofMinutes(1))
         provider.enqueue(WeatherResult.Available(forecast()))
@@ -471,7 +471,7 @@ class WeatherRepositoryTest {
 
         repo.refreshIfStale()
         clock.instant = NOW.plus(Duration.ofMinutes(11))
-        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(WeatherState.OutOfCoverage, repo.refreshIfStale())
         assertEquals(2, provider.calls)
 
         // Back inside the original failure window with a stale cache: OutOfCoverage must
@@ -626,7 +626,7 @@ class WeatherRepositoryTest {
         }
         val repo = repository(provider, location, cache, clock = clock)
 
-        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(WeatherState.OutOfCoverage, repo.refreshIfStale())
         assertEquals(1, location.calls)
         assertEquals(1, provider.calls)
         assertEquals(
@@ -635,7 +635,7 @@ class WeatherRepositoryTest {
         )
 
         clock.instant = NOW.plus(Duration.ofMinutes(10))
-        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(WeatherState.OutOfCoverage, repo.refreshIfStale())
         assertEquals(1, location.calls)
         assertEquals(1, provider.calls)
 
@@ -644,6 +644,36 @@ class WeatherRepositoryTest {
         assertEquals(WeatherState.Showing(forecast(days = listOf(day(high = 11.0))), stale = false), state)
         assertEquals(2, location.calls)
         assertEquals(2, provider.calls)
+    }
+
+    @Test
+    fun stale_fallback_on_recent_out_of_coverage_cache_is_out_of_coverage() = runBlocking {
+        val cache = InMemoryCache(
+            cacheEntry(
+                forecast = null,
+                outOfCoverage = true,
+                storedAt = NOW.minus(Duration.ofHours(2)),
+            ),
+        )
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        assertEquals(WeatherState.OutOfCoverage, repository(provider, cache = cache).refreshIfStale())
+        assertEquals(1, provider.calls)
+    }
+
+    @Test
+    fun stale_fallback_on_expired_out_of_coverage_cache_is_unavailable() = runBlocking {
+        val cache = InMemoryCache(
+            cacheEntry(
+                forecast = null,
+                outOfCoverage = true,
+                storedAt = NOW.minus(Duration.ofHours(6)).minusSeconds(1),
+            ),
+        )
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        assertEquals(WeatherState.Unavailable, repository(provider, cache = cache).refreshIfStale())
+        assertEquals(1, provider.calls)
     }
 
     @Test

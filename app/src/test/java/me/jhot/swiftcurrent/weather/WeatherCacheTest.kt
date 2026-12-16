@@ -75,6 +75,38 @@ class WeatherCacheTest {
     }
 
     @Test
+    fun decodes_cache_written_before_wind_direction_existed() = runBlocking {
+        val file = tmp.newFile("weather.json")
+        file.writeText(
+            """
+            {
+              "providerId": "nws",
+              "lat": 39.75,
+              "lon": -97.09,
+              "forecast": {
+                "current": {"condition": "CLEAR_DAY", "temperatureC": 10.0, "windKmh": 5.0},
+                "days": [{
+                  "date": "2026-12-15",
+                  "highC": 5.0,
+                  "lowC": 1.0,
+                  "condition": "CLEAR_DAY",
+                  "windKmh": 10.0,
+                  "precipChancePercent": 10
+                }],
+                "zone": "America/Chicago",
+                "fetchedAt": "2026-12-15T23:50:00Z"
+              },
+              "outOfCoverage": false,
+              "storedAt": "2026-12-15T23:50:00Z"
+            }
+            """.trimIndent(),
+        )
+
+        val entry = FileWeatherCache(file).read()!!
+        assertNull(entry.forecast!!.days.single().windFromDegrees)
+    }
+
+    @Test
     fun missing_file_reads_as_null() = runBlocking {
         val file = tmp.root.resolve("missing.json")
         assertNull(FileWeatherCache(file).read())
