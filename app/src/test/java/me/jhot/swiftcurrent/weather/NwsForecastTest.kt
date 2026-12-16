@@ -69,12 +69,8 @@ class NwsForecastTest {
 
     @Test
     fun compass_to_degrees_maps_sixteen_points_and_rejects_other_text() {
-        assertEquals(0.0, compassToDegrees("N")!!, 0.0)
-        assertEquals(22.5, compassToDegrees("NNE")!!, 0.0)
-        assertEquals(90.0, compassToDegrees("E")!!, 0.0)
-        assertEquals(180.0, compassToDegrees("S")!!, 0.0)
-        assertEquals(270.0, compassToDegrees("W")!!, 0.0)
-        assertEquals(337.5, compassToDegrees("NNW")!!, 0.0)
+        val points = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+        points.forEachIndexed { i, name -> assertEquals(name, i * 22.5, compassToDegrees(name)!!, 0.0) }
         assertNull(compassToDegrees(""))
         assertNull(compassToDegrees("calm"))
         assertNull(compassToDegrees("X"))
