@@ -1,0 +1,11 @@
+{
+  "properties": {
+    "forecast": "https://api.weather.gov/gridpoints/TOP/32,81/forecast",
+    "forecastHourly": "https://api.weather.gov/gridpoints/TOP/32,81/forecast/hourly",
+    "forecastGridData": "https://api.weather.gov/gridpoints/TOP/32,81",
+    "timeZone": "America/Chicago",
+    "gridId": "TOP",
+    "gridX": 32,
+    "gridY": 81
+  }
+}
