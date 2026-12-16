@@ -21,7 +21,7 @@ private val POINTS_MAX_AGE: Duration = Duration.ofDays(7)
 private data class Points(
     val forecastUrl: String,
     val hourlyUrl: String,
-    val gridpointUrl: String,
+    val gridpointUrl: String?,
     val zone: ZoneId,
 )
 
@@ -98,18 +98,21 @@ class NwsProvider(
             forecast.await() to hourly.await()
         }
         val forecastPeriods = (forecastOutcome as? HttpOutcome.Body)?.let { parsePeriods(it.text) }
-        if (forecastPeriods == null) return fail(key)
+        if (forecastPeriods.isNullOrEmpty()) return fail(key)
         val hourlyPeriods = (hourlyOutcome as? HttpOutcome.Body)?.let { parsePeriods(it.text) }
-        if (hourlyPeriods == null) return fail(key)
+        if (hourlyPeriods.isNullOrEmpty()) return fail(key)
 
         val period = currentFrom(hourlyPeriods, now) ?: hourlyPeriods.firstOrNull()
         if (period == null) return fail(key)
 
-        val gridpoint = when (val outcome = http.get(points.gridpointUrl)) {
-            is HttpOutcome.Body -> parseGridpoint(outcome.text)
-            else -> null
+        val gridpoint = points.gridpointUrl?.let { url ->
+            val parsed = when (val outcome = http.get(url)) {
+                is HttpOutcome.Body -> parseGridpoint(outcome.text)
+                else -> null
+            }
+            if (parsed == null) dropPoints(key)
+            parsed
         }
-        if (gridpoint == null) dropPoints(key)
 
         val zone = points.zone
         val baseDays = reduceDays(forecastPeriods, zone)
@@ -143,11 +146,11 @@ class NwsProvider(
         val body = properties?.get("properties") as? JsonObject ?: return null
         val forecast = body.string("forecast") ?: return null
         val hourly = body.string("forecastHourly") ?: return null
-        val gridpoint = body.string("forecastGridData") ?: return null
+        val gridpoint = body.string("forecastGridData")
         val timeZone = body.string("timeZone") ?: return null
         if (!forecast.startsWith(WEATHER_ORIGIN) ||
             !hourly.startsWith(WEATHER_ORIGIN) ||
-            !gridpoint.startsWith(WEATHER_ORIGIN)
+            (gridpoint != null && !gridpoint.startsWith(WEATHER_ORIGIN))
         ) {
             return null
         }

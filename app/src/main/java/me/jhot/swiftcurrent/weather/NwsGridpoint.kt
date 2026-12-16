@@ -164,9 +164,7 @@ private fun conditionForCode(code: String): Condition? = when (code) {
 }
 
 private fun replaces(base: Condition, candidate: Condition): Boolean = when (candidate) {
-    Condition.SMOKE, Condition.DUST -> base in SKY_CONDITIONS || base == Condition.FOG
-    // Haze stays below fog in the obscuration order despite its general rank.
-    Condition.HAZE -> base in SKY_CONDITIONS
+    Condition.SMOKE, Condition.DUST, Condition.HAZE -> base in SKY_CONDITIONS || base == Condition.FOG
     Condition.BLOWING_SNOW ->
         base in SKY_CONDITIONS || base == Condition.FOG || base == Condition.SNOW || priority(candidate) > priority(base)
     else -> priority(candidate) > priority(base)

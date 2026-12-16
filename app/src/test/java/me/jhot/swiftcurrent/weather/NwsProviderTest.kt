@@ -122,6 +122,43 @@ class NwsProviderTest {
     }
 
     @Test
+    fun no_forecast_periods_is_unavailable_and_clears_cached_points() = runBlocking {
+        val http = happyHttp()
+        val subject = provider(http)
+        assertTrue(subject.forecast(39.7456, -97.0892) is WeatherResult.Available)
+        assertEquals(1, http.requests.count { it == POINTS_URL })
+
+        val good = http.outcomes[FORECAST_URL]
+        http.outcomes[FORECAST_URL] = HttpOutcome.Body("""{"properties":{"periods":[]}}""")
+        assertEquals(WeatherResult.Unavailable, subject.forecast(39.7456, -97.0892))
+        assertEquals(1, http.requests.count { it == POINTS_URL })
+
+        http.outcomes[FORECAST_URL] = good!!
+        assertTrue(subject.forecast(39.7456, -97.0892) is WeatherResult.Available)
+        assertEquals(2, http.requests.count { it == POINTS_URL })
+    }
+
+    @Test
+    fun missing_forecast_grid_data_is_available_without_gridpoint_request() = runBlocking {
+        val http = happyHttp()
+        http.outcomes[POINTS_URL] = HttpOutcome.Body(
+            """{"properties":{"forecast":"$FORECAST_URL","forecastHourly":"$HOURLY_URL","timeZone":"America/Chicago"}}""",
+        )
+        val result = provider(http).forecast(39.7456, -97.0892) as WeatherResult.Available
+        assertEquals(listOf(POINTS_URL, FORECAST_URL, HOURLY_URL), http.requests)
+        assertEquals(Condition.CLEAR_DAY, result.forecast.days[0].condition)
+        assertEquals(Condition.CLEAR_DAY, result.forecast.current.condition)
+    }
+
+    @Test
+    fun foreign_gridpoint_url_is_unavailable_and_never_requested() = runBlocking {
+        val http = happyHttp()
+        http.outcomes[POINTS_URL] = HttpOutcome.Body(points(gridpoint = "https://evil.example/gridpoint"))
+        assertEquals(WeatherResult.Unavailable, provider(http).forecast(39.7456, -97.0892))
+        assertEquals(listOf(POINTS_URL), http.requests)
+    }
+
+    @Test
     fun same_rounded_location_does_not_refetch_points() = runBlocking {
         val http = happyHttp()
         val subject = provider(http)

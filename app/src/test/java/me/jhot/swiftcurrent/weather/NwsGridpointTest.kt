@@ -101,7 +101,7 @@ class NwsGridpointTest {
             weatherWindow("""[{"weather":"smoke","attributes":[]}]""", Condition.THUNDERSTORM),
         )
         assertEquals(
-            Condition.FOG,
+            Condition.HAZE,
             weatherWindow("""[{"weather":"haze","attributes":[]}]""", Condition.FOG),
         )
         assertEquals(Condition.DUST, weatherWindow("""[{"weather":"blowing_dust","attributes":[]}]"""))
