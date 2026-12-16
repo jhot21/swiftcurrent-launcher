@@ -157,11 +157,7 @@ private class Drawing {
                 front.windLine(f, 0.08f, 0.84f, 0.52f, 0.12f, curlUp = true)
                 front.windLine(f, 0.08f, 0.50f, 0.74f, 0.09f, curlUp = false)
             }
-            WeatherGlyph.HOT -> {
-                front.sun(f, 0.5f, 0.31f, 0.15f, from = 1.5f, to = 1.9f)
-                front.wave(f, 0.08f, 0.92f, 0.72f, 0.04f, 4)
-                front.wave(f, 0.08f, 0.92f, 0.90f, 0.04f, 4)
-            }
+            WeatherGlyph.HOT -> front.thermometer(f, 0.40f)
             WeatherGlyph.COLD -> front.flake(f, 0.5f, 0.5f, 0.42f, ticks = true)
         }
     }
@@ -309,15 +305,27 @@ private fun Path.windLine(f: Frame, x0: Float, x1: Float, y: Float, r: Float, cu
     }
 }
 
-/** A horizontal wave of [segments] humps, [amp] high. */
-private fun Path.wave(f: Frame, x0: Float, x1: Float, y: Float, amp: Float, segments: Int) {
-    moveTo(f.x(x0), f.y(y))
-    val seg = (x1 - x0) / segments
-    for (i in 0 until segments) {
-        val sign = if (i % 2 == 0) -1f else 1f
-        // A quad's curve peaks at half its control point's offset, hence twice [amp].
-        quadraticTo(f.x(x0 + seg * (i + 0.5f)), f.y(y + sign * 2f * amp), f.x(x0 + seg * (i + 1)), f.y(y))
-    }
+/** A thermometer with its mercury up, and three marks on its right: the stem outline runs into the bulb's. */
+private fun Path.thermometer(f: Frame, cx: Float) {
+    val half = 0.09f
+    val bulb = Disc(f.at(cx, 0.77f), f.len(0.19f))
+    val cap = Disc(f.at(cx, 0.17f), f.len(half))
+    // Where the stem's sides meet the bulb.
+    val reach = sqrt(bulb.r * bulb.r - f.len(half) * f.len(half))
+    val left = Offset(f.x(cx - half), bulb.c.y - reach)
+    val right = Offset(f.x(cx + half), bulb.c.y - reach)
+    moveTo(left.x, cap.c.y)
+    lineTo(left.x, left.y)
+    val from = bulb.angleTo(left)
+    // Round the bottom, anticlockwise, to the stem's right side.
+    arcTo(bulb.rect, from, -sweep(bulb.angleTo(right), from), false)
+    lineTo(right.x, cap.c.y)
+    arcTo(cap.rect, 0f, -180f, false)
+    close()
+    line(f, cx, 0.36f, cx, 0.74f)
+    line(f, cx + 0.19f, 0.20f, cx + 0.34f, 0.20f)
+    line(f, cx + 0.19f, 0.34f, cx + 0.29f, 0.34f)
+    line(f, cx + 0.19f, 0.48f, cx + 0.34f, 0.48f)
 }
 
 /** A vertical wavy line from [y0] up to [y1]; [flip] starts the first hump on the other side. */
