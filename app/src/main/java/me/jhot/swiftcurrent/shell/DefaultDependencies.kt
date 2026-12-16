@@ -65,10 +65,21 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
 import me.jhot.swiftcurrent.ui.settings.AndroidSetupEnv
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
+import me.jhot.swiftcurrent.weather.AndroidLocationSource
+import me.jhot.swiftcurrent.weather.FileWeatherCache
+import me.jhot.swiftcurrent.weather.GatedWeatherHttp
+import me.jhot.swiftcurrent.weather.HttpWeatherHttp
+import me.jhot.swiftcurrent.weather.NwsProvider
+import me.jhot.swiftcurrent.weather.Weather
+import me.jhot.swiftcurrent.weather.WeatherRepository
+import me.jhot.swiftcurrent.weather.weatherEnabledFrom
+import me.jhot.swiftcurrent.weather.weatherMaxAgeFrom
+import java.io.File
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.time.Clock as JavaClock
 
 /** Clock and date wording, kept apart from the flow so the formats can be tested. */
 internal object ClockText {
@@ -173,6 +184,28 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     private val dataStore = DataStoreLauncherStore(app)
     override val store: LauncherStore = dataStore
+
+    override val weather: Weather = run {
+        val enabled = weatherEnabledFrom(dataStore)
+        val maxAge = weatherMaxAgeFrom(dataStore)
+        WeatherRepository(
+            NwsProvider(
+                GatedWeatherHttp(
+                    HttpWeatherHttp(
+                        log = { ms, outcome ->
+                            if (BuildConfig.DEBUG) android.util.Log.d("Weather", "NWS ms=$ms $outcome")
+                        },
+                    ),
+                    enabled,
+                ),
+            ),
+            AndroidLocationSource(app),
+            FileWeatherCache(File(app.cacheDir, "weather.json")),
+            JavaClock.systemUTC(),
+            enabled,
+            maxAge,
+        )
+    }
 
     // Room allows one open instance per file; this object is made once per process (by the application), so
     // holding the database here is what keeps it single.

@@ -25,6 +25,8 @@ import me.jhot.swiftcurrent.shortcuts.CreatorDiscovery
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
+import me.jhot.swiftcurrent.weather.NoWeather
+import me.jhot.swiftcurrent.weather.Weather
 
 private val NoSuggestions = SuggestionClient { null }
 
@@ -99,6 +101,9 @@ interface LauncherDependencies {
 
     /** Completes web searches. No answer by default so fakes need not provide one. */
     val suggestions: SuggestionClient get() = NoSuggestions
+
+    /** Weather for Home and the agenda; nothing by default so fakes need not provide any. */
+    val weather: Weather get() = NoWeather
 
     /** Installed browsers an engine can be told to use. Blocking (package manager). */
     fun browsers(): List<Browser> = emptyList()

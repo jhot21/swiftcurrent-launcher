@@ -250,6 +250,13 @@ data class Settings(
      * owner turns it on; defaulted so older data and backups decode.
      */
     val webSuggestions: Boolean = false,
+    /**
+     * Show weather on Home using the phone's coarse location, sent to the NWS. Off unless the owner turns it on;
+     * defaulted so older data and backups decode.
+     */
+    val weatherEnabled: Boolean = false,
+    /** How old a forecast may be before weather is fetched again, in minutes. Defaulted so older data and backups decode. */
+    val weatherRefreshMinutes: Int = 30,
 )
 
 @Serializable

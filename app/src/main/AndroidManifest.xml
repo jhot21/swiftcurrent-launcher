@@ -28,7 +28,8 @@
     <!-- The device stays awake while an alarm rings. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
-         search's pill is sent, to that engine. -->
+         search's pill is sent, to that engine. Weather: off unless switched on, and then only coordinates rounded to
+         about 1 km go to api.weather.gov. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Weather only: used only when weather is switched on, and rounded to about 1 km before anything is sent. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

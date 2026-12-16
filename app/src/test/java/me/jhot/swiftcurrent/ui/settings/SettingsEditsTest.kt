@@ -145,4 +145,20 @@ class SettingsEditsTest {
         assertEquals(true, (back as me.jhot.swiftcurrent.core.ImportResult.Ok).data.settings.webSuggestions)
         assertEquals(false, SettingsEdits.setWebSuggestions(on, false).settings.webSuggestions)
     }
+
+    @Test
+    fun weather_is_off_at_thirty_minutes_until_switched_on_and_a_backup_keeps_the_choice() {
+        assertFalse(LauncherData().settings.weatherEnabled)
+        assertEquals(30, LauncherData().settings.weatherRefreshMinutes)
+        // Data written before the setting existed.
+        val old = me.jhot.swiftcurrent.core.Backup.import("""{"version":1,"settings":{}}""")
+        val oldSettings = (old as me.jhot.swiftcurrent.core.ImportResult.Ok).data.settings
+        assertFalse(oldSettings.weatherEnabled)
+        assertEquals(30, oldSettings.weatherRefreshMinutes)
+        val on = LauncherData(settings = Settings(weatherEnabled = true, weatherRefreshMinutes = 45))
+        val back = me.jhot.swiftcurrent.core.Backup.import(me.jhot.swiftcurrent.core.Backup.export(on))
+        val backSettings = (back as me.jhot.swiftcurrent.core.ImportResult.Ok).data.settings
+        assertTrue(backSettings.weatherEnabled)
+        assertEquals(45, backSettings.weatherRefreshMinutes)
+    }
 }

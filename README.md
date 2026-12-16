@@ -100,10 +100,14 @@ timers, stopwatch, world clock or Bedtime; use Clock for those.
 
 ## Privacy
 
-No ads and no tracking. The only thing the app itself sends over the network is for
-web search suggestions, which are off until you switch them on in Search settings:
-what you type after a web bang then goes to that engine as you type. Contacts,
-calendar data and other searches are never sent. Contacts and calendar data are read
+No ads and no tracking. The only things the app itself sends over the network are
+for web search suggestions and weather, both off until switched on. Web search
+suggestions, switched on in Search settings, send what you type after a web bang
+to that engine as you type. Weather is off until switched on; once switched on,
+the phone's coarse location, rounded to about 1 km, goes to api.weather.gov (the
+US National Weather Service), no more than once every 30 minutes by default and
+only when Home is opened with an out-of-date forecast, with no account or device
+information sent. Contacts, calendar data and other searches are never sent. Contacts and calendar data are read
 on the device, only when a permission is granted. The backup file is the only way
 your setup leaves the app, and Android's own backup deliberately skips it. A web
 search (`!k`, `!ddg`) hands what you typed to your browser and the engine you chose.
