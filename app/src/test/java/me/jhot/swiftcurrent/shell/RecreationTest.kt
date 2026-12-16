@@ -128,10 +128,15 @@ class RecreationTest {
     @Test
     fun font_scale_and_dark_mode_changes_are_handled_without_recreating_the_activity() {
         val scenario = launch()
+        // Robolectric reports a change as the difference between the system's configuration and the application's,
+        // and recreates for any bit the manifest does not list. So bring the two into step first (setting the
+        // scale already in force changes nothing else), or an earlier difference is counted as part of the change.
+        RuntimeEnvironment.setFontScale(app.resources.configuration.fontScale)
         var first: Activity? = null
         scenario.onActivity { first = it }
+        val apart = android.content.res.Resources.getSystem().configuration.diff(app.resources.configuration)
         RuntimeEnvironment.setFontScale(1.5f)
-        scenario.onActivity { assertSame(first, it) }
+        scenario.onActivity { assertSame("configurations differed by 0x${Integer.toHexString(apart)} before the change", first, it) }
         RuntimeEnvironment.setQualifiers("+night")
         scenario.onActivity { assertSame(first, it) }
         // Compose followed the change: the activity's density carries the new scale.
