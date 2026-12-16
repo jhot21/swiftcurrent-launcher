@@ -63,7 +63,7 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
     val spokenFormat = stringResource(R.string.home_weather_spoken, "%s")
     val textColor = if (weather.stale) Tokens.dimText else Tokens.text
 
-    BoxWithConstraints(modifier.height(lineHeight * 2), contentAlignment = Alignment.CenterEnd) {
+    BoxWithConstraints(modifier.height(lineHeight * 2), contentAlignment = Alignment.CenterStart) {
         fun textWidth(text: String?): Dp = text?.let { with(density) { measurer.measure(it, AppType.body).size.width.toDp() } } ?: 0.dp
 
         val tier = TIERS.firstOrNull { tier ->
