@@ -106,7 +106,7 @@ private class Drawing {
             WeatherGlyph.CLEAR_DAY -> front.sun(f, 0.5f, 0.5f, 0.21f)
             WeatherGlyph.CLEAR_NIGHT -> front.moon(f, 0.5f, 0.5f, 0.34f)
             WeatherGlyph.PARTLY_CLOUDY_DAY -> {
-                back.sun(f, 0.34f, 0.32f, 0.17f, skip = setOf(0, 1, 2))
+                back.sun(f, 0.34f, 0.34f, 0.17f, skip = setOf(0, 1, 2))
                 cloudInFront(f, stroke, 0.28f, 0.48f, 0.70f)
             }
             WeatherGlyph.PARTLY_CLOUDY_NIGHT -> {
@@ -130,7 +130,7 @@ private class Drawing {
                 listOf(0.30f, 0.50f, 0.70f).forEach { front.streak(f, it, 0.70f, 0.92f) }
             }
             WeatherGlyph.SHOWERS -> {
-                back.sun(f, 0.32f, 0.28f, 0.15f, skip = setOf(0, 1, 2))
+                back.sun(f, 0.32f, 0.30f, 0.15f, skip = setOf(0, 1, 2))
                 cloudInFront(f, stroke, 0.26f, 0.34f, 0.68f)
                 listOf(0.46f, 0.70f).forEach { front.streak(f, it, 0.84f, 0.99f) }
             }

@@ -84,6 +84,33 @@ class WeatherGlyphDrawingTest {
     }
 
     @Test
+    fun no_glyph_touches_the_edge_at_the_gallery_size() {
+        // Rays and tips reach furthest at the largest size, where a few pixels of overshoot are not rounding noise.
+        compose.setContent {
+            Column {
+                WeatherGlyph.entries.chunked(4).forEach { line ->
+                    Row {
+                        line.forEach { glyph ->
+                            Box(
+                                Modifier.testTag("96-${glyph.name}").size(96.dp).background(Color.Black)
+                                    .weatherGlyph(glyph, Color.White, 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        WeatherGlyph.entries.forEach { glyph ->
+            val bitmap = compose.onNodeWithTag("96-${glyph.name}").captureToImage().asAndroidBitmap()
+            val w = bitmap.width
+            val h = bitmap.height
+            val border = (0 until w).flatMap { listOf(bitmap.getPixel(it, 0), bitmap.getPixel(it, h - 1)) } +
+                (0 until h).flatMap { listOf(bitmap.getPixel(0, it), bitmap.getPixel(w - 1, it)) }
+            assertEquals("${glyph.name} is clipped at the edge", 0, border.count { it.isInk() })
+        }
+    }
+
+    @Test
     fun all_glyphs_look_different() {
         val shots = renderAll().filterKeys { it.startsWith("32-") }
         val keys = shots.keys.toList()
