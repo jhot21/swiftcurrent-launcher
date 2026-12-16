@@ -62,10 +62,7 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
     val lowText = weather.low?.let { stringResource(R.string.home_weather_temp, it) }
     val separator = stringResource(R.string.home_weather_separator)
     val noteText = weather.note?.let { noteText(it) }
-    val spoken = stringResource(
-        R.string.home_weather_spoken,
-        listOfNotNull(highText, lowText, noteText).joinToString(", "),
-    )
+    val spokenFormat = stringResource(R.string.home_weather_spoken, "%s")
     val hasTemps = highText != null || lowText != null
     val textColor = if (weather.stale) Tokens.dimText else Tokens.text
     val dimColor = Tokens.dimText
@@ -83,6 +80,8 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
             (if (hasTemps) widest else 0.dp) + glyph <= maxWidth && (tier.glyph != null || hasTemps)
         } ?: return@BoxWithConstraints
         val showNote = tier.note && noteText != null && hasTemps
+        // Only what is drawn is announced: a note the tier dropped is not read out.
+        val spoken = spokenFormat.replace("%s", listOfNotNull(highText, lowText, noteText.takeIf { showNote }).joinToString(", "))
 
         Row(
             Modifier.testTag("home-weather").semantics(mergeDescendants = true) { contentDescription = spoken },
@@ -90,7 +89,7 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
         ) {
             tier.glyph?.let { glyph ->
                 val side = glyph * density.fontScale
-                Box(Modifier.size(side).weatherGlyph(weather.glyph, textColor, tier.stroke))
+                Box(Modifier.size(side).weatherGlyph(weather.glyph, textColor, tier.stroke * density.fontScale))
                 if (hasTemps) Spacer(Modifier.width(GLYPH_GAP))
             }
             if (hasTemps) {

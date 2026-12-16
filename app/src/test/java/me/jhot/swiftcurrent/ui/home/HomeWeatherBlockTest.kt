@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.ui.design.WeatherGlyph
 import me.jhot.swiftcurrent.weather.HomeWeather
@@ -115,6 +117,8 @@ class HomeWeatherBlockTest {
         val without = compose.onNodeWithTag("clock").getBoundsInRoot()
         val withoutDate = compose.onNodeWithTag("date").getBoundsInRoot()
         recompose(weather(note = rain))
+        compose.onNodeWithTag("home-weather").assertExists()
+        assert(compose.onNodeWithTag("home-weather").getBoundsInRoot().left >= without.right) { "the readout sits right of the clock" }
         assertEquals(without, compose.onNodeWithTag("clock").getBoundsInRoot())
         assertEquals(withoutDate, compose.onNodeWithTag("date").getBoundsInRoot())
     }
@@ -131,11 +135,14 @@ class HomeWeatherBlockTest {
     @Test
     fun a_missing_high_or_low_shows_one_temperature_and_never_the_word_null() {
         show(weather(high = null, note = rain))
+        assertEquals(0, compose.onAllNodesWithText("null", substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("55°", useUnmergedTree = true).assertExists()
         assertEquals(0, compose.onAllNodesWithText("72°", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("60% rain", useUnmergedTree = true).assertExists()
         recompose(weather(low = null))
         compose.onNodeWithText("72°", useUnmergedTree = true).assertExists()
+        assertEquals(0, compose.onAllNodesWithText("55°", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("null", substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(0, tagCount("home-weather-note"))
     }
 
@@ -144,6 +151,27 @@ class HomeWeatherBlockTest {
         show(weather(high = null, low = null, note = rain))
         compose.onNodeWithTag("home-weather").assertExists()
         assertEquals(0, tagCount("home-weather-note"))
+        assertEquals(0, compose.onAllNodesWithText("60% rain", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("null", substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+        // The block is the glyph alone: it has width and height but no text in it.
+        val bounds = compose.onNodeWithTag("home-weather").getBoundsInRoot()
+        assert(bounds.width > 0.dp && bounds.height > 0.dp)
+    }
+
+    @Test
+    fun the_spoken_description_covers_only_what_is_drawn() {
+        show(weather(note = rain))
+        compose.onNodeWithTag("home-weather").assert(
+            androidx.compose.ui.test.SemanticsMatcher("speaks the note") {
+                it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString().contains("60% rain")
+            },
+        )
+        recompose(weather(high = null, low = null, note = rain))
+        compose.onNodeWithTag("home-weather").assert(
+            androidx.compose.ui.test.SemanticsMatcher("does not speak a dropped note") {
+                !it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString().contains("rain")
+            },
+        )
     }
 
     @Test
