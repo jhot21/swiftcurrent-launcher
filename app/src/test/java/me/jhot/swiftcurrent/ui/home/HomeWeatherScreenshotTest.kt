@@ -23,8 +23,8 @@ import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.WeatherGlyph
 import me.jhot.swiftcurrent.weather.HomeWeather
+import me.jhot.swiftcurrent.weather.HomeWind
 import me.jhot.swiftcurrent.weather.TempUnit
-import me.jhot.swiftcurrent.weather.WeatherNote
 import me.jhot.swiftcurrent.weather.WindUnit
 import org.junit.Rule
 import org.junit.Test
@@ -42,35 +42,31 @@ class HomeWeatherScreenshotTest {
 
     private fun w(
         glyph: WeatherGlyph = WeatherGlyph.PARTLY_CLOUDY_DAY,
-        high: Int? = 72,
-        low: Int? = 55,
-        note: WeatherNote? = null,
+        temp: Int = 72,
+        wind: HomeWind? = HomeWind(8, WindUnit.MPH, toDegrees = 45.0),
         stale: Boolean = false,
-    ) = HomeWeather(glyph, high, low, TempUnit.F, note, stale)
+    ) = HomeWeather(glyph, temp, TempUnit.F, wind, stale)
 
     private class Scene(val label: String, val weather: HomeWeather?, val clock: String = "8:01", val widthDp: Int = 411, val fontScale: Float = 1f)
-
-    private val rain = WeatherNote.Precip(60, snow = false)
 
     @Test
     fun homeWeather_gallery() = gallery(
         "homeWeather_gallery",
         Scene("no weather", null),
-        Scene("high over low", w()),
-        Scene("rain note", w(glyph = WeatherGlyph.RAIN, note = rain)),
-        Scene("wind note", w(glyph = WeatherGlyph.WIND, note = WeatherNote.Wind(20, WindUnit.MPH, toDegrees = 45.0))),
+        Scene("temperature and wind", w()),
+        Scene("windy, no arrow", w(glyph = WeatherGlyph.WIND, wind = HomeWind(24, WindUnit.MPH, toDegrees = null))),
+        Scene("calm", w(glyph = WeatherGlyph.CLEAR_DAY, wind = HomeWind(0, WindUnit.MPH, toDegrees = null))),
         Scene("stale", w(stale = true)),
-        Scene("wide clock 10:42, note", w(glyph = WeatherGlyph.SNOW, note = WeatherNote.Precip(70, snow = true)), clock = "10:42"),
+        Scene("wide clock 10:42", w(glyph = WeatherGlyph.SNOW, temp = 28), clock = "10:42"),
     )
 
     @Test
     fun homeWeather_gallery_tight() = gallery(
         "homeWeather_gallery_tight",
-        Scene("wind note, 8:01 on 380dp", w(glyph = WeatherGlyph.WIND, note = WeatherNote.Wind(20, WindUnit.MPH, toDegrees = 45.0)), widthDp = 380),
-        Scene("high only", w(low = null)),
-        Scene("glyph only", w(high = null, low = null)),
-        Scene("narrow 320dp, 10:42", w(glyph = WeatherGlyph.RAIN, note = rain), clock = "10:42", widthDp = 320),
-        Scene("font scale 2.0, 8:01", w(glyph = WeatherGlyph.RAIN, note = rain), fontScale = 2f),
+        Scene("8:01 on 380dp", w(glyph = WeatherGlyph.WIND, wind = HomeWind(20, WindUnit.MPH, toDegrees = 45.0)), widthDp = 380),
+        Scene("no wind", w(wind = null)),
+        Scene("narrow 320dp, 10:42", w(glyph = WeatherGlyph.RAIN), clock = "10:42", widthDp = 320),
+        Scene("font scale 2.0, 8:01", w(glyph = WeatherGlyph.RAIN), fontScale = 2f),
     )
 
     private fun gallery(name: String, vararg scenes: Scene) {

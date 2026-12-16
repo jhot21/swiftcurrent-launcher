@@ -18,19 +18,14 @@ class HomeWeatherTest {
 
     private fun day(
         date: LocalDate = today,
-        highC: Double? = 12.0,
-        lowC: Double? = 4.0,
-        condition: Condition = Condition.CLEAR_DAY,
-        windKmh: Double? = null,
-        precipChancePercent: Int? = null,
         windFromDegrees: Double? = null,
     ) = Day(
         date = date,
-        highC = highC,
-        lowC = lowC,
-        condition = condition,
-        windKmh = windKmh,
-        precipChancePercent = precipChancePercent,
+        highC = 12.0,
+        lowC = 4.0,
+        condition = Condition.CLEAR_DAY,
+        windKmh = null,
+        precipChancePercent = null,
         windFromDegrees = windFromDegrees,
     )
 
@@ -38,9 +33,11 @@ class HomeWeatherTest {
         days: List<Day> = listOf(day()),
         stale: Boolean = false,
         condition: Condition = Condition.CLEAR_DAY,
+        temperatureC: Double = 10.0,
+        windKmh: Double? = null,
     ) = WeatherState.Showing(
         forecast = Forecast(
-            current = Current(condition, 10.0, null),
+            current = Current(condition, temperatureC, windKmh),
             days = days,
             zone = zone,
             fetchedAt = Instant.parse("2026-12-15T12:00:00Z"),
@@ -49,137 +46,62 @@ class HomeWeatherTest {
     )
 
     @Test
-    fun glyph_comes_from_the_current_condition_not_the_day() {
-        val weather = homeWeather(showing(condition = Condition.CLEAR_NIGHT), today, us)!!
+    fun glyph_comes_from_the_current_condition() {
+        val weather = homeWeather(showing(condition = Condition.CLEAR_NIGHT), today, us)
         assertEquals(WeatherGlyph.CLEAR_NIGHT, weather.glyph)
     }
 
     @Test
-    fun high_low_and_note_come_from_todays_day() {
-        val other = day(
-            date = today.minusDays(1),
-            highC = 30.0,
-            lowC = 20.0,
-            precipChancePercent = 90,
-        )
-        val todayDay = day(highC = 12.6, lowC = 4.2, precipChancePercent = 40)
-        val weather = homeWeather(showing(days = listOf(other, todayDay)), today, us)!!
-        assertEquals(55, weather.high)
-        assertEquals(40, weather.low)
-        assertEquals(TempUnit.F, weather.tempUnit)
-        assertEquals(WeatherNote.Precip(40, snow = false), weather.note)
-    }
-
-    @Test
-    fun missing_today_returns_null() {
-        val days = listOf(day(date = today.minusDays(1)), day(date = today.plusDays(1)))
-        assertNull(homeWeather(showing(days = days), today, us))
-        assertNull(homeWeather(showing(days = emptyList()), today, us))
-    }
-
-    @Test
-    fun null_high_and_low_degrade_instead_of_dropping_the_glyph() {
-        val neither = homeWeather(showing(days = listOf(day(highC = null, lowC = null))), today, us)!!
-        assertEquals(WeatherGlyph.CLEAR_DAY, neither.glyph)
-        assertNull(neither.high)
-        assertNull(neither.low)
-
-        val highOnly = homeWeather(showing(days = listOf(day(highC = 12.0, lowC = null))), today, us)!!
-        assertEquals(54, highOnly.high)
-        assertNull(highOnly.low)
-
-        val lowOnly = homeWeather(showing(days = listOf(day(highC = null, lowC = 4.0))), today, us)!!
-        assertNull(lowOnly.high)
-        assertEquals(39, lowOnly.low)
-    }
-
-    @Test
-    fun stale_is_carried_through() {
-        assertTrue(homeWeather(showing(stale = true), today, us)!!.stale)
-        assertEquals(false, homeWeather(showing(stale = false), today, us)!!.stale)
+    fun temperature_is_the_current_one_not_the_days_high_or_low() {
+        assertEquals(50, homeWeather(showing(temperatureC = 10.0), today, us).temp)
+        assertEquals(10, homeWeather(showing(temperatureC = 10.0), today, metric).temp)
     }
 
     @Test
     fun converts_to_fahrenheit_before_rounding() {
         // 21.9 C is 71.42 F, which rounds to 71; rounding 21.9 C to 22 C first would give 72. Catches rounding in C.
-        val weather = homeWeather(showing(days = listOf(day(highC = 21.9, lowC = 10.0))), today, us)!!
-        assertEquals(71, weather.high)
-        assertEquals(50, weather.low)
-        val celsius = homeWeather(showing(days = listOf(day(highC = 21.9, lowC = 10.0))), today, metric)!!
-        assertEquals(22, celsius.high)
-        assertEquals(10, celsius.low)
+        assertEquals(71, homeWeather(showing(temperatureC = 21.9), today, us).temp)
+        assertEquals(22, homeWeather(showing(temperatureC = 21.9), today, metric).temp)
     }
 
     @Test
-    fun temp_unit_follows_units() {
-        assertEquals(TempUnit.F, homeWeather(showing(), today, us)!!.tempUnit)
-        assertEquals(TempUnit.C, homeWeather(showing(), today, metric)!!.tempUnit)
+    fun a_forecast_without_today_still_shows_the_current_weather_just_without_the_arrow() {
+        val days = listOf(day(date = today.minusDays(1), windFromDegrees = 90.0), day(date = today.plusDays(1), windFromDegrees = 90.0))
+        val weather = homeWeather(showing(days = days, windKmh = 20.0), today, us)
+        assertEquals(HomeWind(12, WindUnit.MPH, null), weather.wind)
+        assertEquals(50, weather.temp)
     }
 
     @Test
-    fun precipitation_below_threshold_is_not_a_note() {
-        // Catches lowering NOTE_PRECIP_CHANCE_PERCENT or rounding the threshold down.
-        val day = day(precipChancePercent = NOTE_PRECIP_CHANCE_PERCENT - 1)
-        assertNull(weatherNote(day, us))
+    fun no_current_wind_means_no_wind_even_when_the_day_has_a_direction() {
+        assertNull(homeWeather(showing(days = listOf(day(windFromDegrees = 90.0)), windKmh = null), today, us).wind)
     }
 
     @Test
-    fun precipitation_at_threshold_is_a_note() {
-        // Catches `>=` becoming `>` in the precipitation threshold test.
-        val day = day(precipChancePercent = NOTE_PRECIP_CHANCE_PERCENT)
-        assertEquals(WeatherNote.Precip(NOTE_PRECIP_CHANCE_PERCENT, snow = false), weatherNote(day, us))
-    }
-
-    @Test
-    fun precipitation_marks_snow_only_for_snow_and_blizzard() {
-        for (condition in listOf(Condition.SNOW, Condition.BLIZZARD)) {
-            assertEquals(
-                condition.name,
-                WeatherNote.Precip(60, snow = true),
-                weatherNote(day(condition = condition, precipChancePercent = 60), us),
-            )
-        }
-        for (condition in listOf(Condition.RAIN, Condition.THUNDERSTORM)) {
-            assertEquals(
-                condition.name,
-                WeatherNote.Precip(60, snow = false),
-                weatherNote(day(condition = condition, precipChancePercent = 60), us),
-            )
-        }
-    }
-
-    @Test
-    fun precipitation_beats_wind_when_both_apply() {
-        val day = day(precipChancePercent = 60, windKmh = 40.0, windFromDegrees = 90.0)
-        assertEquals(WeatherNote.Precip(60, snow = false), weatherNote(day, us))
-    }
-
-    @Test
-    fun wind_just_under_15_mph_is_not_a_note() {
-        // 15 mph is 24.14016 km/h; catches comparing after rounding or using the wrong constant.
-        val day = day(windKmh = NOTE_WIND_MPH * 1.609344 - 0.01)
-        assertNull(weatherNote(day, us))
-    }
-
-    @Test
-    fun wind_at_and_just_over_15_mph_is_a_note() {
-        // Catches `>=` becoming `>` in the wind threshold test.
-        val atThreshold = weatherNote(day(windKmh = NOTE_WIND_MPH * 1.609344, windFromDegrees = 0.0), us)
-        assertEquals(WeatherNote.Wind(NOTE_WIND_MPH, WindUnit.MPH, 180.0), atThreshold)
-        val over = weatherNote(day(windKmh = NOTE_WIND_MPH * 1.609344 + 0.1), us)
-        assertEquals(WeatherNote.Wind(NOTE_WIND_MPH, WindUnit.MPH, null), over)
+    fun calm_wind_is_still_a_wind() {
+        assertEquals(HomeWind(0, WindUnit.MPH, null), homeWeather(showing(windKmh = 0.0), today, us).wind)
     }
 
     @Test
     fun wind_speed_is_reported_in_mph_for_mph_units() {
-        val day = day(windKmh = 48.28032, windFromDegrees = 315.0)
-        assertEquals(WeatherNote.Wind(30, WindUnit.MPH, 135.0), weatherNote(day, us))
+        assertEquals(30, homeWeather(showing(windKmh = 48.28032), today, us).wind!!.speed)
+        assertEquals(WindUnit.MPH, homeWeather(showing(windKmh = 48.28032), today, us).wind!!.unit)
     }
 
     @Test
     fun wind_speed_is_reported_in_kmh_for_kmh_units() {
-        val day = day(windKmh = 48.28032, windFromDegrees = 315.0)
-        assertEquals(WeatherNote.Wind(48, WindUnit.KMH, 135.0), weatherNote(day, metric))
+        val wind = homeWeather(showing(windKmh = 48.28032), today, metric).wind!!
+        assertEquals(48, wind.speed)
+        assertEquals(WindUnit.KMH, wind.unit)
+    }
+
+    @Test
+    fun wind_speed_rounds_to_nearest_not_down() {
+        assertEquals(50, homeWeather(showing(windKmh = 50.1), today, metric).wind!!.speed)
+        assertEquals(51, homeWeather(showing(windKmh = 50.9), today, metric).wind!!.speed)
+        // 50.1 km/h is 31.13 mph and 50.9 km/h is 31.63 mph.
+        assertEquals(31, homeWeather(showing(windKmh = 50.1), today, us).wind!!.speed)
+        assertEquals(32, homeWeather(showing(windKmh = 50.9), today, us).wind!!.speed)
     }
 
     @Test
@@ -192,16 +114,15 @@ class HomeWeatherTest {
     }
 
     @Test
-    fun unknown_wind_direction_stays_null() {
-        val note = weatherNote(day(windKmh = 48.28032, windFromDegrees = null), us)
-        assertEquals(WeatherNote.Wind(30, WindUnit.MPH, null), note)
+    fun stale_is_carried_through() {
+        assertTrue(homeWeather(showing(stale = true), today, us).stale)
+        assertEquals(false, homeWeather(showing(stale = false), today, us).stale)
     }
 
     @Test
-    fun null_precip_chance_and_null_wind_speed_give_no_note() {
-        assertNull(weatherNote(day(precipChancePercent = null, windKmh = null), us))
-        assertNull(weatherNote(day(precipChancePercent = null, windKmh = 1.0), us))
-        assertNull(weatherNote(day(precipChancePercent = 10, windKmh = null), us))
+    fun temp_unit_follows_units() {
+        assertEquals(TempUnit.F, homeWeather(showing(), today, us).tempUnit)
+        assertEquals(TempUnit.C, homeWeather(showing(), today, metric).tempUnit)
     }
 
     @Test
@@ -252,53 +173,8 @@ class HomeWeatherTest {
         }
     }
 
-    private fun windTo(fromDegrees: Double): Double {
-        val note = weatherNote(day(windKmh = 40.0, windFromDegrees = fromDegrees), us)
-        return (note as WeatherNote.Wind).toDegrees!!
-    }
-
-    @Test
-    fun the_thresholds_are_forty_percent_and_fifteen_mph() {
-        assertEquals(40, NOTE_PRECIP_CHANCE_PERCENT)
-        assertEquals(15, NOTE_WIND_MPH)
-    }
-
-    @Test
-    fun literal_precipitation_boundaries() {
-        assertNull(weatherNote(day(precipChancePercent = 39), us))
-        assertEquals(WeatherNote.Precip(40, snow = false), weatherNote(day(precipChancePercent = 40), us))
-    }
-
-    @Test
-    fun literal_wind_boundaries_in_both_units() {
-        // 15 mph is 24.14016 km/h; the test is on the unrounded speed, so 24.1 is out and 24.2 is in.
-        assertNull(weatherNote(day(windKmh = 24.1), metric))
-        assertNull(weatherNote(day(windKmh = 24.1), us))
-        assertEquals(WeatherNote.Wind(24, WindUnit.KMH, null), weatherNote(day(windKmh = 24.2), metric))
-        assertEquals(WeatherNote.Wind(15, WindUnit.MPH, null), weatherNote(day(windKmh = 24.2), us))
-    }
-
-    @Test
-    fun wind_speed_rounds_to_nearest_not_down() {
-        assertEquals(50, (weatherNote(day(windKmh = 50.1), metric) as WeatherNote.Wind).speed)
-        assertEquals(51, (weatherNote(day(windKmh = 50.9), metric) as WeatherNote.Wind).speed)
-        // 50.1 km/h is 31.13 mph and 50.9 km/h is 31.63 mph.
-        assertEquals(31, (weatherNote(day(windKmh = 50.1), us) as WeatherNote.Wind).speed)
-        assertEquals(32, (weatherNote(day(windKmh = 50.9), us) as WeatherNote.Wind).speed)
-    }
-
-    @Test
-    fun wind_is_the_note_when_precipitation_is_below_its_threshold() {
-        assertEquals(WeatherNote.Wind(40, WindUnit.KMH, null), weatherNote(day(precipChancePercent = 39, windKmh = 40.0), metric))
-    }
-
-    @Test
-    fun only_snow_and_blizzard_are_snow() {
-        for (condition in Condition.entries) {
-            val note = weatherNote(day(condition = condition, precipChancePercent = 80), us) as WeatherNote.Precip
-            assertEquals(condition.name, condition == Condition.SNOW || condition == Condition.BLIZZARD, note.snow)
-        }
-    }
+    private fun windTo(fromDegrees: Double): Double =
+        homeWeather(showing(days = listOf(day(windFromDegrees = fromDegrees)), windKmh = 40.0), today, us).wind!!.toDegrees!!
 
     @Test
     fun wind_arrow_sector_boundaries() {
@@ -311,13 +187,13 @@ class HomeWeatherTest {
     }
 
     @Test
-    fun the_split_unit_countries_keep_their_own_units_through_the_note() {
-        val bahamas = Units.of(Locale("en", "BS"))
-        val britain = Units.of(Locale.UK)
-        assertEquals(WeatherNote.Wind(32, WindUnit.KMH, null), weatherNote(day(windKmh = 32.0), bahamas))
-        assertEquals(WeatherNote.Wind(20, WindUnit.MPH, null), weatherNote(day(windKmh = 32.2), britain))
-        assertEquals(TempUnit.F, homeWeather(showing(), today, bahamas)!!.tempUnit)
-        assertEquals(TempUnit.C, homeWeather(showing(), today, britain)!!.tempUnit)
+    fun the_split_unit_countries_keep_their_own_units_through_the_readout() {
+        val bahamas = homeWeather(showing(windKmh = 32.0), today, Units.of(Locale("en", "BS")))
+        val britain = homeWeather(showing(windKmh = 32.2), today, Units.of(Locale.UK))
+        assertEquals(HomeWind(32, WindUnit.KMH, null), bahamas.wind)
+        assertEquals(TempUnit.F, bahamas.tempUnit)
+        assertEquals(HomeWind(20, WindUnit.MPH, null), britain.wind)
+        assertEquals(TempUnit.C, britain.tempUnit)
     }
 
     @Test
