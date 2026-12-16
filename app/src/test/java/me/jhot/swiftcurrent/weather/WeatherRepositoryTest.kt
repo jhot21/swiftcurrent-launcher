@@ -58,10 +58,12 @@ private class FakeProvider(override val id: String = "nws") : WeatherProvider {
 private class FakeLocation(var fix: Fix? = FIX) : LocationSource {
     var calls = 0
     var failure: Exception? = null
+    var onCurrent: (suspend () -> Fix?)? = null
 
     override suspend fun current(): Fix? {
         calls++
         failure?.let { throw it }
+        onCurrent?.let { return it() }
         return fix
     }
 }
@@ -335,18 +337,26 @@ class WeatherRepositoryTest {
         val cache = InMemoryCache(cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofHours(2))))
         val location = FakeLocation()
         val provider = FakeProvider().apply {
-            enqueue(WeatherResult.Unavailable, WeatherResult.Available(fresh))
+            enqueue(WeatherResult.Unavailable, WeatherResult.Available(fresh), WeatherResult.Available(later))
         }
         val clock = RepoClock(NOW)
-        val repo = repository(provider, location, cache, clock = clock)
+        val repo = repository(
+            provider,
+            location,
+            cache,
+            clock = clock,
+            retryAfter = Duration.ofMinutes(10),
+        )
 
         repo.refreshIfStale()
-        clock.instant = NOW.plus(Duration.ofMinutes(5)).plusSeconds(1)
+        clock.instant = NOW.plus(Duration.ofMinutes(11))
         assertEquals(WeatherState.Showing(fresh, stale = false), repo.refreshIfStale())
         assertEquals(2, provider.calls)
 
-        clock.instant = clock.instant.plus(Duration.ofMinutes(31))
-        provider.enqueue(WeatherResult.Available(later))
+        // Move back inside the original failure window with a stale cache: only a cleared
+        // failedAt lets this refresh call the provider instead of backing off.
+        clock.instant = NOW.plus(Duration.ofMinutes(5))
+        cache.entry = cacheEntry(forecast = fresh, storedAt = NOW.minus(Duration.ofHours(2)))
         assertEquals(WeatherState.Showing(later, stale = false), repo.refreshIfStale())
         assertEquals(3, location.calls)
         assertEquals(3, provider.calls)
@@ -435,6 +445,42 @@ class WeatherRepositoryTest {
         assertEquals(WeatherState.Showing(forecast(), stale = false), repo.refreshIfStale())
         assertEquals(2, location.calls)
         assertEquals(2, provider.calls)
+    }
+
+    @Test
+    fun out_of_coverage_clears_previous_failure() = runBlocking {
+        val old = forecast()
+        val later = forecast(days = listOf(day(high = 14.0)))
+        val cache = InMemoryCache(cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofHours(2))))
+        val location = FakeLocation()
+        val provider = FakeProvider().apply {
+            enqueue(
+                WeatherResult.Unavailable,
+                WeatherResult.OutOfCoverage,
+                WeatherResult.Available(later),
+            )
+        }
+        val clock = RepoClock(NOW)
+        val repo = repository(
+            provider,
+            location,
+            cache,
+            clock = clock,
+            retryAfter = Duration.ofMinutes(10),
+        )
+
+        repo.refreshIfStale()
+        clock.instant = NOW.plus(Duration.ofMinutes(11))
+        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(2, provider.calls)
+
+        // Back inside the original failure window with a stale cache: OutOfCoverage must
+        // have cleared failedAt, so this refresh calls the provider.
+        clock.instant = NOW.plus(Duration.ofMinutes(5))
+        cache.entry = cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofHours(2)))
+        assertEquals(WeatherState.Showing(later, stale = false), repo.refreshIfStale())
+        assertEquals(3, location.calls)
+        assertEquals(3, provider.calls)
     }
 
     @Test
@@ -748,6 +794,57 @@ class WeatherRepositoryTest {
         assertTrue(cancelled)
         assertFalse(returned)
         assertTrue(job.isCancelled)
+    }
+
+    @Test
+    fun caller_cancellation_while_provider_runs_does_not_start_backoff() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val provider = FakeProvider().apply {
+            onForecast = { _, _ ->
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val location = FakeLocation()
+        val cache = InMemoryCache()
+        val clock = RepoClock(NOW)
+        val repo = repository(provider, location, cache, clock = clock)
+
+        val job = launch { repo.refreshIfStale() }
+        started.await()
+        job.cancelAndJoin()
+
+        provider.onForecast = null
+        provider.enqueue(WeatherResult.Available(forecast()))
+        clock.instant = NOW.plus(Duration.ofMinutes(1))
+        assertEquals(WeatherState.Showing(forecast(), stale = false), repo.refreshIfStale())
+        assertEquals(2, location.calls)
+        assertEquals(2, provider.calls)
+    }
+
+    @Test
+    fun caller_cancellation_while_location_runs_does_not_start_backoff() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val location = FakeLocation().apply {
+            onCurrent = {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+        val cache = InMemoryCache()
+        val clock = RepoClock(NOW)
+        val repo = repository(provider, location, cache, clock = clock)
+
+        val job = launch { repo.refreshIfStale() }
+        started.await()
+        job.cancelAndJoin()
+
+        location.onCurrent = null
+        clock.instant = NOW.plus(Duration.ofMinutes(1))
+        assertEquals(WeatherState.Showing(forecast(), stale = false), repo.refreshIfStale())
+        assertEquals(2, location.calls)
+        assertEquals(1, provider.calls)
     }
 
     @Test
