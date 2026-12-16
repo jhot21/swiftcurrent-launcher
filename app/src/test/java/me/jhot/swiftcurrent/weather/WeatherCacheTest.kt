@@ -1,0 +1,100 @@
+package me.jhot.swiftcurrent.weather
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+class WeatherCacheTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun sampleEntry() = CacheEntry(
+        providerId = "nws",
+        lat = 39.75,
+        lon = -97.09,
+        forecast = Forecast(
+            current = Current(Condition.THUNDERSTORM, 21.5, 32.0),
+            days = listOf(
+                Day(
+                    date = LocalDate.of(2026, 12, 15),
+                    highC = 8.0,
+                    lowC = null,
+                    condition = Condition.SLEET,
+                    windKmh = null,
+                    precipChancePercent = 40,
+                ),
+                Day(
+                    date = LocalDate.of(2026, 12, 16),
+                    highC = null,
+                    lowC = -3.25,
+                    condition = Condition.CLEAR_NIGHT,
+                    windKmh = 12.3,
+                    precipChancePercent = null,
+                ),
+            ),
+            zone = ZoneId.of("America/Chicago"),
+            fetchedAt = Instant.parse("2026-12-15T23:50:00Z"),
+        ),
+        outOfCoverage = false,
+        storedAt = Instant.parse("2026-12-15T23:50:00Z"),
+    )
+
+    @Test
+    fun round_trips_cache_entry() = runBlocking {
+        val file = tmp.newFile("weather.json")
+        val cache = FileWeatherCache(file)
+        val entry = sampleEntry()
+
+        cache.write(entry)
+
+        assertEquals(entry, cache.read())
+    }
+
+    @Test
+    fun round_trips_out_of_coverage_entry() = runBlocking {
+        val file = tmp.newFile("weather.json")
+        val cache = FileWeatherCache(file)
+        val entry = CacheEntry(
+            providerId = "nws",
+            lat = 39.75,
+            lon = -97.09,
+            forecast = null,
+            outOfCoverage = true,
+            storedAt = Instant.parse("2026-12-15T23:50:00Z"),
+        )
+
+        cache.write(entry)
+
+        assertEquals(entry, cache.read())
+    }
+
+    @Test
+    fun missing_file_reads_as_null() = runBlocking {
+        val file = tmp.root.resolve("missing.json")
+        assertNull(FileWeatherCache(file).read())
+    }
+
+    @Test
+    fun corrupt_file_reads_as_null() = runBlocking {
+        val file = tmp.newFile("weather.json")
+        file.writeText("{not json")
+        assertNull(FileWeatherCache(file).read())
+    }
+
+    @Test
+    fun write_leaves_no_temp_file_behind() = runBlocking {
+        val file = tmp.root.resolve("weather.json")
+        val cache = FileWeatherCache(file)
+
+        cache.write(sampleEntry())
+        cache.write(sampleEntry())
+
+        assertEquals(listOf("weather.json"), tmp.root.list()!!.sorted())
+    }
+}

@@ -1,0 +1,648 @@
+package me.jhot.swiftcurrent.weather
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
+private val NOW: Instant = Instant.parse("2026-12-15T18:00:00Z")
+private val TODAY: LocalDate = LocalDate.of(2026, 12, 15)
+private val FIX = Fix(39.7456, -97.0892, NOW)
+private const val ROUNDED_LAT = 39.75
+private const val ROUNDED_LON = -97.09
+
+private class RepoClock(var instant: Instant) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = instant
+}
+
+private class FakeProvider(override val id: String = "nws") : WeatherProvider {
+    var calls = 0
+    var lastCall: Pair<Double, Double>? = null
+    val results = ArrayDeque<WeatherResult>()
+    var onForecast: (suspend (Double, Double) -> WeatherResult)? = null
+
+    fun enqueue(vararg values: WeatherResult) {
+        results.addAll(values)
+    }
+
+    override suspend fun forecast(lat: Double, lon: Double): WeatherResult {
+        calls++
+        lastCall = lat to lon
+        onForecast?.let { return it(lat, lon) }
+        return results.removeFirstOrNull() ?: WeatherResult.Unavailable
+    }
+}
+
+private class FakeLocation(var fix: Fix? = FIX) : LocationSource {
+    var calls = 0
+    var failure: Exception? = null
+
+    override suspend fun current(): Fix? {
+        calls++
+        failure?.let { throw it }
+        return fix
+    }
+}
+
+private class InMemoryCache(var entry: CacheEntry? = null) : WeatherCache {
+    var reads = 0
+    var writes = 0
+    val written = mutableListOf<CacheEntry>()
+    var readFailure: Exception? = null
+    var writeFailure: Exception? = null
+
+    override suspend fun read(): CacheEntry? {
+        reads++
+        readFailure?.let { throw it }
+        return entry
+    }
+
+    override suspend fun write(entry: CacheEntry) {
+        writes++
+        writeFailure?.let { throw it }
+        this.entry = entry
+        written += entry
+    }
+}
+
+private fun day(date: LocalDate = TODAY, high: Double? = 5.0) =
+    Day(date, high, 1.0, Condition.CLEAR_DAY, 10.0, 10)
+
+private fun forecast(
+    days: List<Day> = listOf(day()),
+    zone: ZoneId = CHICAGO,
+    fetchedAt: Instant = NOW,
+) = Forecast(Current(Condition.CLEAR_DAY, 10.0, 5.0), days, zone, fetchedAt)
+
+private fun cacheEntry(
+    providerId: String = "nws",
+    lat: Double = ROUNDED_LAT,
+    lon: Double = ROUNDED_LON,
+    forecast: Forecast? = forecast(),
+    outOfCoverage: Boolean = false,
+    storedAt: Instant = NOW,
+) = CacheEntry(providerId, lat, lon, forecast, outOfCoverage, storedAt)
+
+private fun localInstant(year: Int, month: Int, day: Int, hour: Int, minute: Int): Instant =
+    LocalDateTime.of(year, month, day, hour, minute).atZone(CHICAGO).toInstant()
+
+class WeatherRepositoryTest {
+    private fun repository(
+        provider: FakeProvider = FakeProvider(),
+        location: FakeLocation = FakeLocation(),
+        cache: InMemoryCache = InMemoryCache(),
+        clock: RepoClock = RepoClock(NOW),
+        enabled: suspend () -> Boolean = { true },
+        maxAge: suspend () -> Duration = { Duration.ofMinutes(30) },
+        limitMs: Long = 15_000,
+    ) = WeatherRepository(provider, location, cache, clock, enabled, maxAge, limitMs)
+
+    @Test
+    fun disabled_reads_nothing_and_calls_nothing() = runBlocking {
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+        val location = FakeLocation()
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minusSeconds(60)))
+
+        val state = repository(provider, location, cache, enabled = { false }).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+        assertEquals(0, provider.calls)
+        assertEquals(0, location.calls)
+        assertEquals(0, cache.reads)
+        assertEquals(0, cache.writes)
+    }
+
+    @Test
+    fun no_fix_without_cache_is_unavailable() = runBlocking {
+        val location = FakeLocation(fix = null)
+        val state = repository(location = location).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+        assertEquals(1, location.calls)
+    }
+
+    @Test
+    fun no_fix_with_recent_cache_shows_stale() = runBlocking {
+        val cached = forecast()
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofHours(3))))
+        val location = FakeLocation(fix = null)
+        val provider = FakeProvider()
+
+        val state = repository(provider, location, cache).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(cached, stale = true), state)
+        assertEquals(1, location.calls)
+        assertEquals(0, provider.calls)
+    }
+
+    @Test
+    fun no_fix_with_cache_older_than_six_hours_is_unavailable() = runBlocking {
+        val cache = InMemoryCache(
+            cacheEntry(storedAt = NOW.minus(Duration.ofHours(6)).minusSeconds(1)),
+        )
+        val location = FakeLocation(fix = null)
+
+        assertEquals(WeatherState.Unavailable, repository(location = location, cache = cache).refreshIfStale())
+    }
+
+    @Test
+    fun fresh_cache_skips_location_and_provider() = runBlocking {
+        val cached = forecast()
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofMinutes(10))))
+        val location = FakeLocation(fix = Fix(40.0, -96.0, NOW))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+
+        val state = repository(provider, location, cache).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(cached, stale = false), state)
+        assertEquals(0, location.calls)
+        assertEquals(0, provider.calls)
+        assertEquals(0, cache.writes)
+    }
+
+    @Test
+    fun stale_cache_asks_location_and_writes_new_forecast() = runBlocking {
+        val old = forecast()
+        val fresh = forecast(days = listOf(day(high = 12.0)))
+        val cache = InMemoryCache(cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofMinutes(31))))
+        val location = FakeLocation()
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(fresh)) }
+
+        val state = repository(provider, location, cache).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(fresh, stale = false), state)
+        assertEquals(1, location.calls)
+        assertEquals(1, provider.calls)
+        assertEquals(ROUNDED_LAT to ROUNDED_LON, provider.lastCall)
+        assertEquals(1, cache.writes)
+        assertEquals(cacheEntry(forecast = fresh, storedAt = NOW), cache.written.single())
+    }
+
+    @Test
+    fun max_age_is_read_each_call() = runBlocking {
+        var minutes = 30L
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofMinutes(15))))
+        val location = FakeLocation()
+        val provider = FakeProvider().apply {
+            enqueue(
+                WeatherResult.Available(forecast()),
+                WeatherResult.Available(forecast()),
+            )
+        }
+        val repo = repository(provider, location, cache, maxAge = { Duration.ofMinutes(minutes) })
+
+        assertEquals(WeatherState.Showing(forecast(), stale = false), repo.refreshIfStale())
+        assertEquals(0, location.calls)
+
+        minutes = 10L
+        repo.refreshIfStale()
+        assertEquals(1, location.calls)
+        assertEquals(1, provider.calls)
+    }
+
+    @Test
+    fun max_age_is_clamped_between_ten_and_one_hundred_eighty_minutes() = runBlocking {
+        fun callsFor(ageMinutes: Long, maxAgeMinutes: Long): Pair<Int, Int> = runBlocking {
+            val location = FakeLocation()
+            val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+            val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofMinutes(ageMinutes))))
+            repository(
+                provider,
+                location,
+                cache,
+                maxAge = { Duration.ofMinutes(maxAgeMinutes) },
+            ).refreshIfStale()
+            location.calls to provider.calls
+        }
+
+        assertEquals(0 to 0, callsFor(ageMinutes = 9, maxAgeMinutes = 5))
+        assertEquals(1 to 1, callsFor(ageMinutes = 11, maxAgeMinutes = 5))
+        assertEquals(0 to 0, callsFor(ageMinutes = 170, maxAgeMinutes = 600))
+        assertEquals(1 to 1, callsFor(ageMinutes = 190, maxAgeMinutes = 600))
+    }
+
+    @Test
+    fun provider_failure_falls_back_to_same_location_cache_up_to_six_hours() = runBlocking {
+        val cached = forecast()
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofHours(2))))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        val state = repository(provider, cache = cache).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(cached, stale = true), state)
+        assertEquals(1, provider.calls)
+    }
+
+    @Test
+    fun provider_failure_accepts_cache_at_exactly_six_hours() = runBlocking {
+        val cached = forecast()
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofHours(6))))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        assertEquals(WeatherState.Showing(cached, stale = true), repository(provider, cache = cache).refreshIfStale())
+    }
+
+    @Test
+    fun provider_failure_with_cache_older_than_six_hours_is_unavailable() = runBlocking {
+        val cache = InMemoryCache(
+            cacheEntry(storedAt = NOW.minus(Duration.ofHours(6)).minusSeconds(1)),
+        )
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        assertEquals(WeatherState.Unavailable, repository(provider, cache = cache).refreshIfStale())
+    }
+
+    @Test
+    fun moved_location_never_sees_other_city_cache_on_failure() = runBlocking {
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofMinutes(45))))
+        val location = FakeLocation(fix = Fix(40.0, -96.0, NOW))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        val state = repository(provider, location, cache).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+        assertEquals(1, provider.calls)
+        assertEquals(40.0 to -96.0, provider.lastCall)
+    }
+
+    @Test
+    fun cache_from_different_provider_is_ignored() = runBlocking {
+        val fresh = forecast(days = listOf(day(high = 9.0)))
+        val cache = InMemoryCache(cacheEntry(providerId = "other", storedAt = NOW))
+        val location = FakeLocation()
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(fresh)) }
+
+        val state = repository(provider, location, cache).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(fresh, stale = false), state)
+        assertEquals(1, location.calls)
+        assertEquals(1, provider.calls)
+    }
+
+    @Test
+    fun out_of_coverage_is_remembered_until_max_age() = runBlocking {
+        val clock = RepoClock(NOW)
+        val cache = InMemoryCache()
+        val location = FakeLocation()
+        val provider = FakeProvider().apply {
+            enqueue(
+                WeatherResult.OutOfCoverage,
+                WeatherResult.Available(forecast(days = listOf(day(high = 11.0)))),
+            )
+        }
+        val repo = repository(provider, location, cache, clock = clock)
+
+        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(1, location.calls)
+        assertEquals(1, provider.calls)
+        assertEquals(
+            cacheEntry(forecast = null, outOfCoverage = true, storedAt = NOW),
+            cache.written.first(),
+        )
+
+        clock.instant = NOW.plus(Duration.ofMinutes(10))
+        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(1, location.calls)
+        assertEquals(1, provider.calls)
+
+        clock.instant = NOW.plus(Duration.ofMinutes(31))
+        val state = repo.refreshIfStale()
+        assertEquals(WeatherState.Showing(forecast(days = listOf(day(high = 11.0))), stale = false), state)
+        assertEquals(2, location.calls)
+        assertEquals(2, provider.calls)
+    }
+
+    @Test
+    fun rebase_drops_past_days_on_fresh_cache_hit() = runBlocking {
+        val writtenAt = localInstant(2026, 12, 15, 23, 50)
+        val readAt = localInstant(2026, 12, 16, 0, 10)
+        val oldDate = LocalDate.of(2026, 12, 15)
+        val newDate = LocalDate.of(2026, 12, 16)
+        val cached = forecast(
+            days = listOf(day(oldDate, 8.0), day(newDate, 6.0)),
+            fetchedAt = writtenAt,
+        )
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = writtenAt))
+        val location = FakeLocation()
+
+        val state = repository(location = location, cache = cache, clock = RepoClock(readAt)).refreshIfStale()
+
+        val showing = state as WeatherState.Showing
+        assertFalse(showing.stale)
+        assertEquals(listOf(newDate), showing.forecast.days.map { it.date })
+        assertEquals(0, location.calls)
+    }
+
+    @Test
+    fun rebase_drops_past_days_on_no_fix_fallback() = runBlocking {
+        val writtenAt = localInstant(2026, 12, 15, 23, 50)
+        val readAt = localInstant(2026, 12, 16, 0, 10)
+        val oldDate = LocalDate.of(2026, 12, 15)
+        val newDate = LocalDate.of(2026, 12, 16)
+        val cached = forecast(days = listOf(day(oldDate, 8.0), day(newDate, 6.0)), fetchedAt = writtenAt)
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = writtenAt))
+        val location = FakeLocation(fix = null)
+
+        val state = repository(
+            location = location,
+            cache = cache,
+            clock = RepoClock(readAt),
+            maxAge = { Duration.ofMinutes(10) },
+        ).refreshIfStale()
+
+        val showing = state as WeatherState.Showing
+        assertTrue(showing.stale)
+        assertEquals(listOf(newDate), showing.forecast.days.map { it.date })
+        assertEquals(1, location.calls)
+    }
+
+    @Test
+    fun rebase_drops_past_days_on_provider_failure_fallback() = runBlocking {
+        val writtenAt = localInstant(2026, 12, 15, 23, 50)
+        val readAt = localInstant(2026, 12, 16, 0, 10)
+        val oldDate = LocalDate.of(2026, 12, 15)
+        val newDate = LocalDate.of(2026, 12, 16)
+        val cached = forecast(days = listOf(day(oldDate, 8.0), day(newDate, 6.0)), fetchedAt = writtenAt)
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = writtenAt))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+
+        val state = repository(
+            provider = provider,
+            cache = cache,
+            clock = RepoClock(readAt),
+            maxAge = { Duration.ofMinutes(10) },
+        ).refreshIfStale()
+
+        val showing = state as WeatherState.Showing
+        assertTrue(showing.stale)
+        assertEquals(listOf(newDate), showing.forecast.days.map { it.date })
+    }
+
+    @Test
+    fun timeout_falls_back_to_stale_cache_without_throwing() = runBlocking {
+        val cached = forecast()
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofHours(2))))
+        val provider = FakeProvider().apply { onForecast = { _, _ -> awaitCancellation() } }
+
+        val state = repository(provider, cache = cache, limitMs = 100).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(cached, stale = true), state)
+    }
+
+    @Test
+    fun timeout_at_a_different_location_does_not_show_other_city_cache() = runBlocking {
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofHours(2))))
+        val location = FakeLocation(fix = Fix(40.0, -96.0, NOW))
+        val provider = FakeProvider().apply { onForecast = { _, _ -> awaitCancellation() } }
+
+        val state = repository(provider, location, cache, limitMs = 100).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+    }
+
+    @Test
+    fun timeout_without_cache_is_unavailable() = runBlocking {
+        val provider = FakeProvider().apply { onForecast = { _, _ -> awaitCancellation() } }
+
+        val state = repository(provider, limitMs = 100).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+    }
+
+    @Test
+    fun caller_cancellation_propagates() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val provider = FakeProvider().apply {
+            onForecast = { _, _ ->
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val repo = repository(provider)
+        var cancelled = false
+        var returned = false
+
+        val job = launch {
+            try {
+                repo.refreshIfStale()
+                returned = true
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            }
+        }
+        started.await()
+        job.cancelAndJoin()
+
+        assertTrue(cancelled)
+        assertFalse(returned)
+        assertTrue(job.isCancelled)
+    }
+
+    @Test
+    fun opting_out_between_location_and_provider_skips_provider() = runBlocking {
+        var checks = 0
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+        val location = FakeLocation()
+        val cache = InMemoryCache()
+
+        val state = repository(
+            provider,
+            location,
+            cache,
+            enabled = {
+                checks++
+                checks == 1
+            },
+        ).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+        assertEquals(2, checks)
+        assertEquals(1, location.calls)
+        assertEquals(0, provider.calls)
+        assertEquals(0, cache.writes)
+    }
+
+    @Test
+    fun carry_forward_fills_missing_today_high() = runBlocking {
+        val old = forecast(days = listOf(day(TODAY, 8.0)))
+        val new = forecast(days = listOf(day(TODAY, null)))
+        val cache = InMemoryCache(cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofHours(1))))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(new)) }
+
+        val state = repository(provider, cache = cache).refreshIfStale() as WeatherState.Showing
+
+        assertEquals(8.0, state.forecast.days.single().highC)
+    }
+
+    @Test
+    fun carry_forward_keeps_larger_high() = runBlocking {
+        for ((oldHigh, newHigh, expected) in listOf(
+            Triple(8.0, 10.0, 10.0),
+            Triple(8.0, 6.0, 8.0),
+        )) {
+            val old = forecast(days = listOf(day(TODAY, oldHigh)))
+            val new = forecast(days = listOf(day(TODAY, newHigh)))
+            val cache = InMemoryCache(cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofHours(1))))
+            val provider = FakeProvider().apply { enqueue(WeatherResult.Available(new)) }
+
+            val state = repository(provider, cache = cache).refreshIfStale() as WeatherState.Showing
+
+            assertEquals("old $oldHigh new $newHigh", expected, state.forecast.days.single().highC)
+        }
+    }
+
+    @Test
+    fun carry_forward_does_not_cross_dates() = runBlocking {
+        val yesterday = TODAY.minusDays(1)
+        val old = forecast(days = listOf(day(yesterday, 8.0)))
+        val new = forecast(days = listOf(day(TODAY, null)))
+        val cache = InMemoryCache(cacheEntry(forecast = old, storedAt = NOW.minus(Duration.ofHours(1))))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(new)) }
+
+        val state = repository(provider, cache = cache).refreshIfStale() as WeatherState.Showing
+
+        assertEquals(null, state.forecast.days.single().highC)
+    }
+
+    @Test
+    fun carry_forward_does_not_cross_locations() = runBlocking {
+        val old = forecast(days = listOf(day(TODAY, 8.0)))
+        val new = forecast(days = listOf(day(TODAY, null)))
+        val cache = InMemoryCache(
+            cacheEntry(lat = 40.0, lon = -96.0, forecast = old, storedAt = NOW.minus(Duration.ofHours(1))),
+        )
+        val location = FakeLocation()
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(new)) }
+
+        val state = repository(provider, location, cache).refreshIfStale() as WeatherState.Showing
+
+        assertEquals(null, state.forecast.days.single().highC)
+    }
+
+    @Test
+    fun provider_exception_becomes_unavailable() = runBlocking {
+        val provider = FakeProvider().apply {
+            onForecast = { _, _ -> throw IllegalStateException("boom") }
+        }
+        assertEquals(WeatherState.Unavailable, repository(provider).refreshIfStale())
+    }
+
+    @Test
+    fun location_exception_becomes_unavailable() = runBlocking {
+        val location = FakeLocation().apply { failure = IllegalStateException("boom") }
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofHours(1))))
+        assertEquals(WeatherState.Unavailable, repository(location = location, cache = cache).refreshIfStale())
+    }
+
+    @Test
+    fun cache_read_exception_becomes_unavailable() = runBlocking {
+        val cache = InMemoryCache().apply { readFailure = IllegalStateException("boom") }
+        assertEquals(WeatherState.Unavailable, repository(cache = cache).refreshIfStale())
+    }
+
+    @Test
+    fun cache_write_exception_becomes_unavailable() = runBlocking {
+        val cache = InMemoryCache().apply { writeFailure = IllegalStateException("boom") }
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+        assertEquals(WeatherState.Unavailable, repository(provider, cache = cache).refreshIfStale())
+    }
+
+    @Test
+    fun cancellation_from_provider_propagates() = runBlocking {
+        val provider = FakeProvider().apply {
+            onForecast = { _, _ -> throw CancellationException("cancelled") }
+        }
+        try {
+            repository(provider).refreshIfStale()
+            fail("expected CancellationException")
+        } catch (e: CancellationException) {
+            assertEquals("cancelled", e.message)
+        }
+    }
+
+    @Test
+    fun cancellation_from_location_propagates() = runBlocking {
+        val location = FakeLocation().apply { failure = CancellationException("cancelled") }
+        try {
+            repository(location = location).refreshIfStale()
+            fail("expected CancellationException")
+        } catch (e: CancellationException) {
+            assertEquals("cancelled", e.message)
+        }
+    }
+
+    @Test
+    fun cancellation_from_cache_propagates() = runBlocking {
+        val cache = InMemoryCache().apply { readFailure = CancellationException("cancelled") }
+        try {
+            repository(cache = cache).refreshIfStale()
+            fail("expected CancellationException")
+        } catch (e: CancellationException) {
+            assertEquals("cancelled", e.message)
+        }
+    }
+
+    @Test
+    fun concurrent_calls_make_one_provider_call() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val fresh = forecast(days = listOf(day(TODAY, 12.0)))
+        val provider = FakeProvider().apply {
+            onForecast = { _, _ ->
+                entered.complete(Unit)
+                release.await()
+                WeatherResult.Available(fresh)
+            }
+        }
+        val location = FakeLocation()
+        val cache = InMemoryCache()
+        val repo = repository(provider, location, cache)
+
+        val first = async { repo.refreshIfStale() }
+        entered.await()
+        val second = async { repo.refreshIfStale() }
+        yield()
+        release.complete(Unit)
+        val results = awaitAll(first, second)
+
+        assertEquals(1, provider.calls)
+        assertEquals(1, location.calls)
+        assertEquals(1, cache.writes)
+        assertEquals(
+            listOf(
+                WeatherState.Showing(fresh, stale = false),
+                WeatherState.Showing(fresh, stale = false),
+            ),
+            results,
+        )
+    }
+
+    @Test
+    fun no_weather_is_unavailable() = runBlocking {
+        val weather: Weather = NoWeather
+        assertEquals(WeatherState.Unavailable, weather.refreshIfStale())
+    }
+}

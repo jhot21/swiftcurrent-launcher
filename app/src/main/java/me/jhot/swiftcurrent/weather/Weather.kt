@@ -1,9 +1,14 @@
+@file:UseSerializers(InstantIsoSerializer::class, LocalDateIsoSerializer::class, ZoneIdIsoSerializer::class)
+
 package me.jhot.swiftcurrent.weather
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+@Serializable
 enum class Condition {
     CLEAR_DAY,
     CLEAR_NIGHT,
@@ -30,8 +35,10 @@ enum class Condition {
     TORNADO,
 }
 
+@Serializable
 data class Current(val condition: Condition, val temperatureC: Double, val windKmh: Double?)
 
+@Serializable
 data class Day(
     val date: LocalDate,
     val highC: Double?,
@@ -41,6 +48,7 @@ data class Day(
     val precipChancePercent: Int?,
 )
 
+@Serializable
 data class Forecast(val current: Current, val days: List<Day>, val zone: ZoneId, val fetchedAt: Instant)
 
 sealed interface WeatherResult {
