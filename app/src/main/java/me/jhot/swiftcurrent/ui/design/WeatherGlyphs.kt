@@ -106,12 +106,12 @@ private class Drawing {
             WeatherGlyph.CLEAR_DAY -> front.sun(f, 0.5f, 0.5f, 0.21f)
             WeatherGlyph.CLEAR_NIGHT -> front.moon(f, 0.5f, 0.5f, 0.34f)
             WeatherGlyph.PARTLY_CLOUDY_DAY -> {
-                back.sun(f, 0.36f, 0.34f, 0.17f)
-                cloudInFront(f, stroke, 0.26f, 0.46f, 0.72f)
+                back.sun(f, 0.34f, 0.32f, 0.17f, skip = setOf(0, 1, 2))
+                cloudInFront(f, stroke, 0.28f, 0.48f, 0.70f)
             }
             WeatherGlyph.PARTLY_CLOUDY_NIGHT -> {
-                back.moon(f, 0.34f, 0.36f, 0.22f)
-                cloudInFront(f, stroke, 0.26f, 0.46f, 0.72f)
+                back.moon(f, 0.32f, 0.33f, 0.21f)
+                cloudInFront(f, stroke, 0.28f, 0.48f, 0.70f)
             }
             WeatherGlyph.CLOUDY -> front.cloud(f, 0.04f, 0.24f, 0.92f)
             WeatherGlyph.FOG -> {
@@ -120,30 +120,31 @@ private class Drawing {
                 front.line(f, 0.24f, 0.80f, 0.90f, 0.80f)
             }
             WeatherGlyph.SMOKE -> {
-                front.wisp(f, 0.26f, 0.92f, 0.10f, 0.07f, 3, flip = false)
-                front.wisp(f, 0.50f, 0.92f, 0.10f, 0.07f, 3, flip = true)
-                front.wisp(f, 0.74f, 0.92f, 0.10f, 0.07f, 3, flip = false)
+                // Staggered, so they read as rising smoke and not as a bracket.
+                front.wisp(f, 0.26f, 0.92f, 0.22f, 0.07f, 3, flip = false)
+                front.wisp(f, 0.50f, 0.84f, 0.08f, 0.07f, 3, flip = true)
+                front.wisp(f, 0.74f, 0.92f, 0.30f, 0.07f, 3, flip = false)
             }
             WeatherGlyph.RAIN -> {
                 front.cloud(f, 0.06f, 0.08f, 0.88f)
                 listOf(0.30f, 0.50f, 0.70f).forEach { front.streak(f, it, 0.70f, 0.92f) }
             }
             WeatherGlyph.SHOWERS -> {
-                back.sun(f, 0.34f, 0.30f, 0.15f)
-                cloudInFront(f, stroke, 0.24f, 0.34f, 0.70f)
+                back.sun(f, 0.32f, 0.28f, 0.15f, skip = setOf(0, 1, 2))
+                cloudInFront(f, stroke, 0.26f, 0.34f, 0.68f)
                 listOf(0.46f, 0.70f).forEach { front.streak(f, it, 0.84f, 0.99f) }
             }
             WeatherGlyph.THUNDERSTORM -> {
-                front.cloud(f, 0.06f, 0.06f, 0.88f)
-                front.moveTo(f.x(0.56f), f.y(0.64f))
-                front.lineTo(f.x(0.40f), f.y(0.82f))
-                front.lineTo(f.x(0.54f), f.y(0.82f))
-                front.lineTo(f.x(0.42f), f.y(0.99f))
+                front.cloud(f, 0.06f, 0.04f, 0.88f)
+                front.moveTo(f.x(0.58f), f.y(0.58f))
+                front.lineTo(f.x(0.38f), f.y(0.79f))
+                front.lineTo(f.x(0.56f), f.y(0.79f))
+                front.lineTo(f.x(0.40f), f.y(0.99f))
             }
             WeatherGlyph.SNOW -> {
                 front.cloud(f, 0.06f, 0.08f, 0.88f)
-                front.flake(f, 0.34f, 0.82f, 0.09f)
-                front.flake(f, 0.66f, 0.82f, 0.09f)
+                front.flake(f, 0.32f, 0.82f, 0.11f)
+                front.flake(f, 0.68f, 0.82f, 0.11f)
             }
             WeatherGlyph.BLIZZARD -> {
                 front.cloud(f, 0.06f, 0.06f, 0.88f)
@@ -200,12 +201,25 @@ private fun crossings(a: Disc, b: Disc): Pair<Offset, Offset> {
 
 private fun upperCrossing(a: Disc, b: Disc): Offset = crossings(a, b).let { (p, q) -> if (p.y < q.y) p else q }
 
-/** A circle with [rays] strokes round it, [from] to [to] times the radius out. */
-private fun Path.sun(f: Frame, cx: Float, cy: Float, r: Float, rays: Int = 8, from: Float = 1.5f, to: Float = 2.0f) {
+/**
+ * A circle with [rays] strokes round it, [from] to [to] times the radius out, counted clockwise from 3 o'clock.
+ * A sun that sits behind a cloud [skip]s the rays the cloud would leave half-hidden.
+ */
+private fun Path.sun(
+    f: Frame,
+    cx: Float,
+    cy: Float,
+    r: Float,
+    rays: Int = 8,
+    from: Float = 1.5f,
+    to: Float = 2.0f,
+    skip: Set<Int> = emptySet(),
+) {
     val c = f.at(cx, cy)
     val radius = f.len(r)
     addOval(Rect(c, radius))
     for (i in 0 until rays) {
+        if (i in skip) continue
         val a = 2f * PI.toFloat() * i / rays
         moveTo(c.x + cos(a) * radius * from, c.y + sin(a) * radius * from)
         lineTo(c.x + cos(a) * radius * to, c.y + sin(a) * radius * to)
