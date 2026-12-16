@@ -1,29 +1,56 @@
 package me.jhot.swiftcurrent
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import androidx.room.MultiInstanceInvalidationService
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import me.jhot.swiftcurrent.clock.engine.CommandReceiver
-import me.jhot.swiftcurrent.clock.engine.FireReceiver
-import me.jhot.swiftcurrent.clock.engine.SystemReceiver
 import org.junit.Assert.assertEquals
+import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
 import org.robolectric.Shadows.shadowOf
 
-/**
- * The alarm process's receivers must not run inside the launcher's test process. They would build a second alarm
- * graph on a background thread for every reconcile the launcher sends, and its database would bind Room's
- * invalidation service after the test ended, which fails whichever test idles next.
- */
+/** The two tests run in order: the second acts as work that the first left running after it ended. */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@OptIn(androidx.room.ExperimentalRoomApi::class)
 class TestAppTest {
+    private var connects = 0
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            connects++
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) = Unit
+    }
+
+    private fun bind(app: Context): Boolean {
+        val bound = app.bindService(Intent(app, MultiInstanceInvalidationService::class.java), connection, Context.BIND_AUTO_CREATE)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return bound
+    }
+
     @Test
-    fun the_alarm_process_receivers_are_not_registered() {
-        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val alarmProcess = setOf(CommandReceiver::class.java, FireReceiver::class.java, SystemReceiver::class.java)
+    fun a_the_running_app_binds() {
+        val app = ApplicationProvider.getApplicationContext<TestApp>()
+        finished = app
+        assertEquals(true, bind(app))
+        assertEquals(1, connects)
+    }
 
-        val registered = shadowOf(app).registeredReceivers.map { it.broadcastReceiver.javaClass }.filter { it in alarmProcess }
+    @Test
+    fun b_an_app_whose_test_is_over_binds_nothing() {
+        assertEquals(false, bind(checkNotNull(finished)))
+        assertEquals(0, connects)
+    }
 
-        assertEquals(emptyList<Class<*>>(), registered)
+    private companion object {
+        var finished: TestApp? = null
     }
 }

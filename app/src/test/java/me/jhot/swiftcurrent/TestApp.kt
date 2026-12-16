@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent
 
 import android.content.Intent
+import android.content.ServiceConnection
 import androidx.room.MultiInstanceInvalidationService
 import org.robolectric.Shadows.shadowOf
 
@@ -16,6 +17,19 @@ import org.robolectric.Shadows.shadowOf
  */
 @OptIn(androidx.room.ExperimentalRoomApi::class)
 open class TestApp : SwiftcurrentApp() {
+    @Volatile private var testOver = false
+
+    /** Robolectric calls this as a test ends; a real device never does. */
+    override fun onTerminate() {
+        testOver = true
+        super.onTerminate()
+    }
+
+    // Work a test leaves running can open the alarm database late. A bind made after Robolectric has reset, before
+    // the next app has registered the service, gets a null ComponentName on the next test's main looper.
+    override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean =
+        !testOver && super.bindService(service, conn, flags)
+
     override fun onCreate() {
         // The alarm process's receivers run in :alarm in production. Since AGP 9 the unit-test manifest carries them, so
         // Robolectric registers them in the launcher's test process: every broadcast the launcher sends (a reconcile on
