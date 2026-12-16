@@ -91,6 +91,7 @@ class NwsProvider(
         Duration.between(cached.fetchedAt, now) <= POINTS_MAX_AGE
 
     private suspend fun fetchForecast(key: String, points: Points): WeatherResult {
+        val now = clock.instant()
         val (forecastOutcome, hourlyOutcome) = coroutineScope {
             val forecast = async { http.get(points.forecastUrl) }
             val hourly = async { http.get(points.hourlyUrl) }
@@ -101,7 +102,7 @@ class NwsProvider(
         val hourlyPeriods = (hourlyOutcome as? HttpOutcome.Body)?.let { parsePeriods(it.text) }
         if (hourlyPeriods == null) return fail(key)
 
-        val period = currentFrom(hourlyPeriods, clock.instant()) ?: hourlyPeriods.firstOrNull()
+        val period = currentFrom(hourlyPeriods, now) ?: hourlyPeriods.firstOrNull()
         if (period == null) return fail(key)
 
         val gridpoint = when (val outcome = http.get(points.gridpointUrl)) {
@@ -122,7 +123,6 @@ class NwsProvider(
             }
         }
 
-        val now = clock.instant()
         val baseCondition = conditionOf(period.shortForecast, period.isDaytime)
         val condition = gridpoint?.upgrade(baseCondition, now, now.plus(Duration.ofHours(1))) ?: baseCondition
         val current = Current(condition, period.temperatureC, period.windKmh)

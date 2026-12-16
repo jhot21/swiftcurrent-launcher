@@ -38,7 +38,6 @@ class NwsProviderTest {
     private val pointsJson = javaClass.getResource("/weather/points.json")!!.readText()
     private val forecastJson = javaClass.getResource("/weather/forecast.json")!!.readText()
     private val hourlyJson = javaClass.getResource("/weather/hourly.json")!!.readText()
-    private val gridpointJson = javaClass.getResource("/weather/gridpoint.json")!!.readText()
 
     private val now = Instant.parse("2026-12-15T23:30:00Z")
     private val clock = MutableClock(now)
@@ -149,8 +148,21 @@ class NwsProviderTest {
         val subject = provider(http)
         assertTrue(subject.forecast(39.7456, -97.0892) is WeatherResult.Available)
         clock.instant = now.plusSeconds(7 * 24 * 3600 + 1)
+        // The first-hourly-period fallback is what keeps this Available past the hourly coverage.
         assertTrue(subject.forecast(39.7456, -97.0892) is WeatherResult.Available)
         assertEquals(2, http.requests.count { it == POINTS_URL })
+    }
+
+    @Test
+    fun no_hourly_period_covers_now_falls_back_to_first_hourly_period() = runBlocking {
+        val http = happyHttp()
+        http.outcomes[GRIDPOINT_URL] = HttpOutcome.Failed
+        // Last hourly period ends at 2026-12-16T05:00:00Z.
+        clock.instant = Instant.parse("2026-12-16T06:00:00Z")
+        val forecast = (provider(http).forecast(39.7456, -97.0892) as WeatherResult.Available).forecast
+        assertEquals(Condition.CLEAR_DAY, forecast.current.condition)
+        assertEquals(2.2222, forecast.current.temperatureC, 0.001)
+        assertEquals(8.04672, forecast.current.windKmh!!, 0.001)
     }
 
     @Test
