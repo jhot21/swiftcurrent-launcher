@@ -34,8 +34,12 @@ class WeatherRepository(
     private val enabled: suspend () -> Boolean,
     private val maxAge: suspend () -> Duration,
     private val limitMs: Long = 15_000,
+    private val retryAfter: Duration = Duration.ofMinutes(5),
 ) : Weather {
     private val mutex = Mutex()
+
+    @Volatile
+    private var failedAt: Instant? = null
 
     override suspend fun refreshIfStale(): WeatherState =
         try {
@@ -46,11 +50,15 @@ class WeatherRepository(
                 val cachedEntry = arrayOfNulls<CacheEntry>(1)
                 withTimeoutOrNull(limitMs) {
                     mutex.withLock { refreshLocked(resolvedLocation, cachedEntry) }
-                } ?: timeoutFallback(cachedEntry[0], resolvedLocation[0])
+                } ?: run {
+                    failedAt = clock.instant()
+                    timeoutFallback(cachedEntry[0], resolvedLocation[0])
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            failedAt = clock.instant()
             WeatherState.Unavailable
         }
 
@@ -72,7 +80,15 @@ class WeatherRepository(
             }
         }
 
-        val fix = location.current() ?: return staleFallback(entry, now)
+        failedAt?.let { previousFailure ->
+            if (now < previousFailure.plus(retryAfter)) return staleFallback(entry, now)
+        }
+
+        val fix = location.current()
+        if (fix == null) {
+            failedAt = clock.instant()
+            return staleFallback(entry, now)
+        }
         val lat = round2(fix.lat)
         val lon = round2(fix.lon)
         resolvedLocation[0] = lat to lon
@@ -83,13 +99,16 @@ class WeatherRepository(
                 val previous = entry?.takeIf { it.lat == lat && it.lon == lon }?.forecast
                 val forecast = carryForward(result.forecast, previous, now)
                 cache.write(CacheEntry(provider.id, lat, lon, forecast, outOfCoverage = false, storedAt = now))
+                failedAt = null
                 WeatherState.Showing(rebase(forecast, now), stale = false)
             }
             WeatherResult.OutOfCoverage -> {
                 cache.write(CacheEntry(provider.id, lat, lon, null, outOfCoverage = true, storedAt = now))
+                failedAt = null
                 WeatherState.Unavailable
             }
             WeatherResult.Unavailable -> {
+                failedAt = clock.instant()
                 val sameLocation = entry?.takeIf { it.lat == lat && it.lon == lon }
                 staleFallback(sameLocation, now)
             }

@@ -107,7 +107,7 @@ to that engine as you type. When switched on, weather sends the phone's coarse
 location, rounded to about 1 km, to api.weather.gov (the US National Weather
 Service) only when Home is opened and the forecast is missing or older than 30
 minutes by default, with no account or device information; a failed request is
-tried again the next time Home is opened. Contacts, calendar data and other
+tried again after a few minutes. Contacts, calendar data and other
 searches are never sent.
 Contacts and calendar data are read on the device, only when a permission is
 granted. The backup file is the only way your setup leaves the app, and
