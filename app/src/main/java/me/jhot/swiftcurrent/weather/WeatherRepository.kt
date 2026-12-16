@@ -86,6 +86,8 @@ class WeatherRepository(
             if (now < previousFailure.plus(retryAfter)) return staleFallback(entry, now)
         }
 
+        // The switch may have gone off while this waited for the lock.
+        if (!enabled()) return WeatherState.Unavailable
         val fix = location.current()
         if (fix == null) {
             failedAt = clock.instant()

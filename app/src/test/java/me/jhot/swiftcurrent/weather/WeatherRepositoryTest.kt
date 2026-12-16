@@ -140,6 +140,19 @@ class WeatherRepositoryTest {
     }
 
     @Test
+    fun switched_off_while_waiting_for_the_lock_reads_no_location() = runBlocking {
+        val location = FakeLocation()
+        val provider = FakeProvider()
+        var calls = 0
+        // On at entry, off by the time the refresh holds the lock.
+        val repo = repository(provider, location, enabled = { ++calls == 1 })
+
+        assertEquals(WeatherState.Unavailable, repo.refreshIfStale())
+        assertEquals(0, location.calls)
+        assertEquals(0, provider.calls)
+    }
+
+    @Test
     fun no_fix_without_cache_is_unavailable() = runBlocking {
         val location = FakeLocation(fix = null)
         val state = repository(location = location).refreshIfStale()
@@ -890,12 +903,12 @@ class WeatherRepositoryTest {
             cache,
             enabled = {
                 checks++
-                checks == 1
+                checks <= 2 // entry and under the lock; off once the location has been read
             },
         ).refreshIfStale()
 
         assertEquals(WeatherState.Unavailable, state)
-        assertEquals(2, checks)
+        assertEquals(3, checks)
         assertEquals(1, location.calls)
         assertEquals(0, provider.calls)
         assertEquals(0, cache.writes)

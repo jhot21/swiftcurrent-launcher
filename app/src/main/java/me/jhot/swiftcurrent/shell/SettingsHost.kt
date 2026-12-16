@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
@@ -155,7 +156,8 @@ fun SettingsHost(
                 model.weatherAskedAndDenied = false
                 scope.launch {
                     model.update { SettingsEdits.setWeatherEnabled(it, true) }
-                    model.refreshWeather()
+                    // Leaving Settings disposes this scope; the refresh still has to land on Home.
+                    withContext(NonCancellable) { model.refreshWeather() }
                 }
             } else {
                 weatherAskedAndDenied = true
@@ -182,6 +184,11 @@ fun SettingsHost(
         lockOn = read.lockOn
         shortcutsWork = read.shortcutsWork
         weatherGranted = read.weatherGranted
+        if (read.weatherGranted) {
+            // Granted (maybe in system settings): an old denial no longer applies.
+            weatherAskedAndDenied = false
+            model.weatherAskedAndDenied = false
+        }
         weatherCanAskAgain = weatherRequester.shouldShowRationale(weatherPermission)
         if (!read.weatherGranted) model.clearWeather()
     }
@@ -267,7 +274,8 @@ fun SettingsHost(
                         if (weatherGranted) {
                             scope.launch {
                                 model.update { SettingsEdits.setWeatherEnabled(it, true) }
-                                model.refreshWeather()
+                                // Leaving Settings disposes this scope; the refresh still has to land on Home.
+                                withContext(NonCancellable) { model.refreshWeather() }
                             }
                         } else {
                             weatherRequester.request(weatherPermission)
