@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.weather
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -21,7 +22,6 @@ import java.util.concurrent.TimeUnit
 private class FakeConnection(
     private val status: Int = 200,
     private val body: String = """{"ok":true}""",
-    private val contentType: String? = "application/geo+json; charset=utf-8",
     /** A read that waits here, as a stuck network does: a disconnect does not release it. */
     private val stuck: CountDownLatch? = null,
     private val readBlowsUp: Boolean = false,
@@ -35,8 +35,6 @@ private class FakeConnection(
     }
 
     override fun getResponseCode() = status
-
-    override fun getContentType(): String? = contentType
 
     override fun getInputStream(): InputStream {
         reading.countDown()
@@ -140,6 +138,22 @@ class WeatherHttpTest {
         assertTrue(connection.reading.await(5, TimeUnit.SECONDS))
         withTimeout(1_000) { job.cancelAndJoin() }
         assertTrue(connection.disconnected)
+    }
+
+    @Test
+    fun an_overall_timeout_fails_disconnects_and_logs_timeout() = runBlocking {
+        val connection = FakeConnection(stuck = release)
+        val logged = mutableListOf<String>()
+        val client = HttpWeatherHttp(
+            open = { connection },
+            log = { _, outcome -> logged += outcome },
+            overallMs = 100,
+        )
+        val answer = async(Dispatchers.Default) { client.get(url) }
+        assertTrue(connection.reading.await(5, TimeUnit.SECONDS))
+        assertEquals(HttpOutcome.Failed, withTimeout(5_000) { answer.await() })
+        assertTrue(connection.disconnected)
+        assertEquals(listOf("timeout"), logged)
     }
 
     @Test

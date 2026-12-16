@@ -41,10 +41,10 @@ class HttpWeatherHttp(
     // A name lookup that never answers holds its thread, so a few are all this may take from the ones the app shares.
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(3),
     private val timeoutMs: Int = 5_000,
-    private val overallMs: Long = 15_000,
     private val maxBytes: Int = 512 * 1024,
     /** Told how long a request took and how it ended; never what was asked. */
     private val log: (ms: Long, outcome: String) -> Unit = { _, _ -> },
+    private val overallMs: Long = 15_000,
 ) : WeatherHttp {
     override suspend fun get(url: String): HttpOutcome {
         if (!url.startsWith(WEATHER_PREFIX, ignoreCase = true)) return HttpOutcome.Failed
@@ -90,20 +90,16 @@ class HttpWeatherHttp(
             }
             val bytes = connection.inputStream.use { it.readNBytes(maxBytes + 1) }
             if (bytes.size > maxBytes) return HttpOutcome.Failed
-            HttpOutcome.Body(String(bytes, charsetOf(connection.contentType)))
+            HttpOutcome.Body(String(bytes, Charsets.UTF_8))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Offline, refused, a malformed address or an unknown charset: all the same to the owner.
+            // Offline, refused, or a malformed address: all the same to the owner.
             HttpOutcome.Failed
         } finally {
             close(connection)
         }
     }
-
-    private fun charsetOf(contentType: String?) =
-        contentType?.substringAfter("charset=", "")?.substringBefore(';')?.trim(' ', '"')?.takeIf { it.isNotEmpty() }
-            ?.let { charset(it) } ?: Charsets.UTF_8
 
     private fun close(connection: HttpURLConnection?) {
         runCatching { connection?.disconnect() }
