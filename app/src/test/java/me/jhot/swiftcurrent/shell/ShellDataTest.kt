@@ -1,6 +1,8 @@
 package me.jhot.swiftcurrent.shell
 
+import android.Manifest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -12,18 +14,49 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.core.LauncherData
+import me.jhot.swiftcurrent.core.Settings
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.SearchIndex
 import me.jhot.swiftcurrent.search.sources.ContactRow
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
+import me.jhot.swiftcurrent.weather.Condition
+import me.jhot.swiftcurrent.weather.Current
+import me.jhot.swiftcurrent.weather.Day
+import me.jhot.swiftcurrent.weather.Forecast
+import me.jhot.swiftcurrent.weather.Weather
+import me.jhot.swiftcurrent.weather.WeatherState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+
+private fun shownWeather(highC: Double) = WeatherState.Showing(
+    Forecast(
+        Current(Condition.CLEAR_DAY, highC, null),
+        listOf(Day(LocalDate.of(2026, 12, 15), highC, 10.0, Condition.CLEAR_DAY, null, null)),
+        ZoneId.of("UTC"),
+        Instant.parse("2026-12-15T12:00:00Z"),
+    ),
+    stale = false,
+)
+
+private class GatedWeather(val result: WeatherState) : Weather {
+    val started = CompletableDeferred<Unit>()
+    val gate = CompletableDeferred<Unit>()
+
+    override suspend fun refreshIfStale(): WeatherState {
+        started.complete(Unit)
+        gate.await()
+        return result
+    }
+}
 
 /** What the shell publishes after a write: the write's own result, never a second read. */
 @RunWith(AndroidJUnit4::class)
@@ -286,5 +319,31 @@ class ShellDataTest {
         assertEquals(2, deps.contactNameReads.get())
         assertEquals(2, deps.fakeCalendar.occurrenceReads.get())
         assertEquals(2, deps.shortcuts.entriesCalls.get())
+    }
+
+    @Test
+    fun a_refresh_overtaken_by_a_newer_one_does_not_wipe_the_newer_result() = runBlocking {
+        val first = GatedWeather(shownWeather(20.0))
+        val second = GatedWeather(shownWeather(25.0))
+        val sequence = ArrayDeque(listOf<Weather>(first, second))
+        val base = FakeDependencies(LauncherData(settings = Settings(weatherEnabled = true)), emptyList())
+        base.grantedPermissions += Manifest.permission.ACCESS_COARSE_LOCATION
+        val deps = object : LauncherDependencies by base {
+            override val weather = object : Weather {
+                override suspend fun refreshIfStale() = sequence.removeFirst().refreshIfStale()
+            }
+        }
+        val model = ShellData(deps, Dispatchers.Unconfined)
+        model.run()
+        val older = launch { model.refreshWeather() }
+        first.started.await()
+        val newer = launch { model.refreshWeather() }
+        second.started.await()
+        second.gate.complete(Unit)
+        newer.join()
+        assertEquals(second.result, model.weather.value)
+        first.gate.complete(Unit)
+        older.join()
+        assertEquals("the newer forecast stays", second.result, model.weather.value)
     }
 }

@@ -110,7 +110,7 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     /**
      * Reads weather off the main thread if it is still enabled and permitted when the read returns, so a
-     * refresh overtaken by a switch-off, a revoke or another foreground publishes null rather than a stale forecast.
+     * refresh overtaken by a switch-off or a revoke leaves Home hidden, and one overtaken by a newer refresh leaves that one's result.
      */
     suspend fun refreshWeather() {
         val generation = synchronized(weatherLock) { ++weatherGeneration }
@@ -123,7 +123,9 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
             }
         }
         synchronized(weatherLock) {
-            _weather.value = if (stillWanted && weatherGeneration == generation) result else null
+            // Overtaken: whoever overtook it (a newer refresh or clearWeather) has published or will publish.
+            if (weatherGeneration != generation) return
+            _weather.value = if (stillWanted) result else null
         }
     }
 
