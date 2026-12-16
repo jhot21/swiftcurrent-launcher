@@ -26,6 +26,7 @@ import me.jhot.swiftcurrent.weather.Current
 import me.jhot.swiftcurrent.weather.Day
 import me.jhot.swiftcurrent.weather.Forecast
 import me.jhot.swiftcurrent.weather.ForecastSeries
+import me.jhot.swiftcurrent.weather.Period
 import me.jhot.swiftcurrent.weather.Weather
 import me.jhot.swiftcurrent.weather.WeatherState
 import org.junit.Assert.assertEquals
@@ -47,25 +48,44 @@ private const val LOCATION = Manifest.permission.ACCESS_COARSE_LOCATION
 
 private val WEATHER_ZONE: ZoneId = ZoneId.of("UTC")
 
-private fun weatherShowing(today: LocalDate = LocalDate.now(WEATHER_ZONE)) = WeatherState.Showing(
+private fun weatherShowing(today: LocalDate = LocalDate.now(WEATHER_ZONE), periods: List<Period> = emptyList()) = WeatherState.Showing(
     forecast = Forecast(
         current = Current(Condition.CLEAR_DAY, 20.0, null),
         days = listOf(Day(today, 20.0, 10.0, Condition.CLEAR_DAY, null, null)),
         zone = WEATHER_ZONE,
         fetchedAt = Instant.parse("2026-12-15T12:00:00Z"),
+        periods = periods,
     ),
     stale = false,
 )
 
-private class FakeWeather(@Volatile var result: WeatherState) : Weather {
+private fun period(nowMs: Long, startHour: Long, day: Boolean) = Period(
+    start = Instant.ofEpochMilli(nowMs).plusSeconds(startHour * 3600),
+    end = Instant.ofEpochMilli(nowMs).plusSeconds((startHour + 12) * 3600),
+    isDaytime = day, temperatureC = 20.0, condition = Condition.CLEAR_DAY, text = "Sunny.",
+    precipChancePercent = null, windKmh = null, windFromDegrees = null,
+)
+
+private fun seriesAt(nowMs: Long) = ForecastSeries(
+    version = 1, fetchedAt = Instant.ofEpochMilli(nowMs), start = Instant.ofEpochMilli(nowMs),
+    temperatureC = List(72) { 5.0 }, feelsLikeC = List(72) { null }, windKmh = List(72) { null },
+    gustKmh = List(72) { null }, precipChancePercent = List(72) { null },
+    skyCoverPercent = List(72) { null }, humidityPercent = List(72) { null },
+)
+
+private class FakeWeather(@Volatile var result: WeatherState, private val series: ForecastSeries? = null) : Weather {
     val calls = AtomicInteger()
+    val seriesCalls = AtomicInteger()
 
     override suspend fun refreshIfStale(): WeatherState {
         calls.incrementAndGet()
         return result
     }
 
-    override suspend fun series(forecast: Forecast): ForecastSeries? = null
+    override suspend fun series(forecast: Forecast): ForecastSeries? {
+        seriesCalls.incrementAndGet()
+        return series
+    }
 }
 
 private class DelayedWeather(private val result: WeatherState) : Weather {
@@ -145,6 +165,61 @@ class WeatherShellTest {
     }
 
     private val weatherOn = LauncherData(settings = Settings(weatherEnabled = true))
+
+    private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun openSheet(weather: FakeWeather, nowMs: Long): WeatherDeps {
+        val d = makeDeps(weather, weatherOn, granted = true)
+        show(d)
+        compose.waitUntil(5_000) { weather.calls.get() == 1 && model.weather.value is WeatherState.Showing }
+        waitForTag("home-weather")
+        compose.onNodeWithTag("home-weather").performClick()
+        waitForTag("weather-sheet")
+        return d
+    }
+
+    private fun sheetState(nowMs: Long) = weatherShowing(periods = listOf(period(nowMs, 0, true), period(nowMs, 12, false)))
+
+    @Test
+    fun tapping_the_weather_opens_the_sheet_and_back_closes_it() {
+        val nowMs = FakeDependencies(LauncherData(), emptyList()).clock.nowMs()
+        val weather = FakeWeather(sheetState(nowMs))
+        openSheet(weather, nowMs)
+        assertEquals(Overlay.Weather, state.overlay.value)
+        back()
+        waitNoTag("weather-sheet")
+        assertEquals(Overlay.None, state.overlay.value)
+    }
+
+    @Test
+    fun the_sheet_loads_the_series_and_shows_a_graph_for_an_expanded_row() {
+        val nowMs = FakeDependencies(LauncherData(), emptyList()).clock.nowMs()
+        val weather = FakeWeather(sheetState(nowMs), seriesAt(nowMs))
+        openSheet(weather, nowMs)
+        compose.waitUntil(5_000) { weather.seriesCalls.get() == 1 }
+        val key = Instant.ofEpochMilli(nowMs).toEpochMilli().toString()
+        compose.onNodeWithTag("weather-row-$key").performClick()
+        waitForTag("period-graph")
+    }
+
+    @Test
+    fun the_sheet_closes_if_weather_stops_showing() {
+        val nowMs = FakeDependencies(LauncherData(), emptyList()).clock.nowMs()
+        val weather = FakeWeather(sheetState(nowMs))
+        openSheet(weather, nowMs)
+        compose.runOnUiThread { model.clearWeather() }
+        waitNoTag("weather-sheet")
+        assertEquals(Overlay.None, state.overlay.value)
+    }
+
+    @Test
+    fun opening_the_sheet_never_calls_refreshIfStale() {
+        val nowMs = FakeDependencies(LauncherData(), emptyList()).clock.nowMs()
+        val weather = FakeWeather(sheetState(nowMs))
+        openSheet(weather, nowMs)
+        settle()
+        assertEquals(1, weather.calls.get())
+    }
 
     @Test
     fun foreground_with_weather_on_and_permission_fetches_once_and_shows_it_on_home() {

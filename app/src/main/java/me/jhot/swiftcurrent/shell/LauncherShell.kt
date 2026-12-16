@@ -114,6 +114,7 @@ import me.jhot.swiftcurrent.shell.overlays.EventHideOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
 import me.jhot.swiftcurrent.shell.overlays.PopupOverlay
 import me.jhot.swiftcurrent.shell.overlays.RenameOverlay
+import me.jhot.swiftcurrent.shell.overlays.WeatherOverlay
 import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
@@ -333,6 +334,10 @@ private fun ShellContent(
     WhileStarted(deps, enabledCalendars) { agendaController.refreshOnTicks(enabledCalendars) }
     LaunchedEffect(agendaController) { agendaController.followAlarms() }
     val weatherState by model.weather.collectAsState()
+    // An unmounted overlay cannot see weather go away, so the shell closes the sheet.
+    LaunchedEffect(overlay, weatherState) {
+        if (overlay == Overlay.Weather && weatherState !is WeatherState.Showing) state.dismissOverlay()
+    }
     // On every start, read the stored choice and the permission again: both can change in system settings while stopped.
     WhileStarted(deps) {
         val (enabled, granted) = orElse(false to false) {
@@ -508,6 +513,7 @@ private fun ShellContent(
                     },
                     // Without calendar access there is no agenda to show, so the tap offers to grant it.
                     onAgenda = { if (agenda.calendarGranted) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
+                    onWeather = { if (weatherState is WeatherState.Showing) state.openWeather() },
                     onItem = ::activate,
                     onAddFavorites = { openEditor(EditorTarget.Favorites) },
                     bottomGapDp = HomeSpacing.clamp(data.settings.bottomGapDp).toFloat(),
@@ -658,6 +664,18 @@ private fun ShellContent(
             )
             // Drawn above, under whatever is opened from it.
             Overlay.Agenda -> Unit
+            // Only while weather is showing; the effect above closes the sheet when it stops.
+            Overlay.Weather -> (weatherState as? WeatherState.Showing)?.let { showing ->
+                // Taken once as the sheet opens, so the rows do not shift on a minute tick.
+                val openedAt = remember(overlay) { Instant.ofEpochMilli(deps.clock.nowMs()) }
+                WeatherOverlay(
+                    state = showing,
+                    units = Units.of(locale),
+                    now = openedAt,
+                    loadSeries = { forecast -> withContext(io) { deps.weather.series(forecast) } },
+                    onDismiss = state::dismissOverlay,
+                )
+            }
             is Overlay.EventMenu -> EventMenuOverlay(
                 overlay = o,
                 io = io,

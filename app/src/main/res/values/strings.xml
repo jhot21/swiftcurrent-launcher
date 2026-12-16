@@ -328,7 +328,8 @@
 
     <string name="settings_weather_section">Weather</string>
     <string name="settings_weather_show">Show weather</string>
-    <string name="settings_weather_show_desc">Shows today\'s forecast beside the clock on Home and on each day in the agenda. Sends your location, rounded to about 1 km, to api.weather.gov (the US National Weather Service). Nothing is sent while this is off.</string>
+    <string name="settings_weather_show_desc">Shows today\'s forecast beside the clock on Home, with a forecast sheet when you tap it. Sends your location, rounded to about 1 km, to api.weather.gov (the US National Weather Service). Nothing is sent while this is off.</string>
+    <string name="home_weather_opens_forecast">Opens the forecast</string>
     <string name="settings_weather_denied">Location permission was denied, so weather is off.</string>
     <string name="settings_weather_open_settings">Open the app\'s settings to allow location</string>
     <string name="settings_weather_no_coverage">Weather isn\'t available at your location.</string>

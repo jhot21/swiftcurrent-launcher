@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.weather
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -32,5 +33,14 @@ class WeatherPrivacyTest {
         assertTrue(text.contains("api.weather.gov"))
         assertTrue(text.contains("rounded", ignoreCase = true))
         assertTrue(text.contains("Nothing is sent while this is off"))
+    }
+
+    @Test
+    fun the_settings_text_says_the_forecast_opens_from_home_not_the_agenda() {
+        val strings = File("src/main/res/values/strings.xml").readText()
+        val text = Regex("""<string name="settings_weather_show_desc">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .find(strings)?.groupValues?.get(1) ?: error("settings_weather_show_desc is missing")
+        assertTrue(text.contains("forecast sheet"))
+        assertFalse(text.contains("agenda", ignoreCase = true))
     }
 }

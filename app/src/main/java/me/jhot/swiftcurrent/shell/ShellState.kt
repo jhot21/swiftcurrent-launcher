@@ -33,6 +33,9 @@ sealed interface Overlay {
     data class Rename(val entry: Entry) : Overlay
     data object Agenda : Overlay
 
+    /** The forecast sheet, opened from the weather beside the clock. */
+    data object Weather : Overlay
+
     /** The long-press menu for an agenda event: create its alarm, or change or remove the one it has. */
     data class EventMenu(val event: AgendaEvent) : Overlay
 
@@ -117,6 +120,10 @@ class ShellState : SessionListener {
 
     fun openRename(entry: Entry) {
         _overlay.value = Overlay.Rename(entry)
+    }
+
+    fun openWeather() {
+        _overlay.value = Overlay.Weather
     }
 
     fun openAgenda() {

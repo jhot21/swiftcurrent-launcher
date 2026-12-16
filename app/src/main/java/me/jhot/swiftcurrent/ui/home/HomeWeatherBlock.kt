@@ -1,11 +1,13 @@
 package me.jhot.swiftcurrent.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -51,10 +54,11 @@ private val TIERS = listOf(
 /**
  * The weather to the right of the clock: a glyph, the current temperature and the wind under it, always two lines
  * tall so the clock block never changes height. It fills the width the clock leaves ([modifier] carries the weight)
- * and draws nothing when even the temperature does not fit.
+ * and draws nothing when even the temperature does not fit. When it draws, the whole block is a button that calls
+ * [onClick]; a plain click, so Home's swipes that start on it still reach the gesture handling.
  */
 @Composable
-fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
+fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val lineHeight = with(density) { AppType.body.lineHeight.toDp() }
@@ -76,7 +80,9 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
         val spoken = spokenFormat.replace("%s", listOfNotNull(tempText, windText.takeIf { showWind }).joinToString(", "))
 
         Row(
-            Modifier.testTag("home-weather").semantics(mergeDescendants = true) { contentDescription = spoken },
+            Modifier.fillMaxSize().testTag("home-weather")
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.home_weather_opens_forecast), onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tier.glyph?.let { glyph ->

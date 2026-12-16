@@ -35,6 +35,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
+import me.jhot.swiftcurrent.ui.design.WeatherGlyph
+import me.jhot.swiftcurrent.weather.HomeWeather
+import me.jhot.swiftcurrent.weather.TempUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,6 +65,7 @@ class HomeGesturesTest {
     private var search = 0
     private var appList = 0
     private var shade = 0
+    private var weatherTaps = 0
     private var tapped = mutableListOf<String>()
 
     private val consumedMoves = mutableListOf<Boolean>()
@@ -84,7 +88,7 @@ class HomeGesturesTest {
     private val density = context.resources.displayMetrics.density
     private val travelPx get() = RUBBER_BAND_TRAVEL_ROWS * HomeLayoutDefaults.ROW_HEIGHT_DP * density
 
-    private fun show(enabled: Boolean = true) = compose.setContent {
+    private fun show(enabled: Boolean = true, weather: HomeWeather? = null) = compose.setContent {
         HomeGestureHost(
             enabled = enabled,
             onSearch = { search++ }, onAppList = { appList++ },
@@ -93,8 +97,8 @@ class HomeGesturesTest {
             drag = drag, onArmed = { armedCount++ },
         ) {
             HomeScreen(
-                HomeUiState("7:20", "Sun", null, rows, anyStored = rows.isNotEmpty()),
-                onClock = {}, onAgenda = {}, onItem = { tapped += it.id },
+                HomeUiState("7:20", "Sun", null, rows, anyStored = rows.isNotEmpty(), weather = weather),
+                onClock = {}, onAgenda = {}, onItem = { tapped += it.id }, onWeather = { weatherTaps++ },
             )
             // Sees events after the detector (Initial pass runs first) and records if they were taken.
             Box(
@@ -153,6 +157,18 @@ class HomeGesturesTest {
         assertEquals(emptyList<String>(), popups)
         compose.onNodeWithTag("favorite-one").performTouchInput { swipe(Offset(300f, centerY), Offset(300f, centerY - 600f)) }
         assertEquals(1, search)
+        compose.onNodeWithTag("favorite-one").performTouchInput { swipe(Offset(width - 20f, centerY), Offset(width - 20f, centerY - 600f)) }
+        assertEquals(1, appList)
+    }
+
+    @Test
+    fun a_vertical_swipe_that_starts_on_the_weather_block_still_runs_the_home_gesture_and_does_not_call_onWeather() {
+        show(weather = HomeWeather(WeatherGlyph.CLEAR_DAY, 72, TempUnit.F, null, false))
+        compose.onNodeWithTag("home-weather").performTouchInput { swipe(Offset(centerX, centerY), Offset(centerX, centerY - 600f)) }
+        assertEquals(1, search)
+        assertEquals(0, weatherTaps)
+        compose.onNodeWithTag("home-weather").performTouchInput { click() }
+        assertEquals(1, weatherTaps)
         compose.onNodeWithTag("favorite-one").performTouchInput { swipe(Offset(width - 20f, centerY), Offset(width - 20f, centerY - 600f)) }
         assertEquals(1, appList)
     }

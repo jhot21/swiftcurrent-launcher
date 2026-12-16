@@ -8,8 +8,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -54,6 +60,8 @@ class HomeWeatherBlockTest {
     private var scene by mutableStateOf(Scene(null))
     private var taps = 0
     private var holds = 0
+    private var weatherTaps = 0
+    private var agendaTaps = 0
 
     private fun show(weather: HomeWeather?, widthDp: Int = 411, fontScale: Float = 1f, clock: String = "7:20") {
         scene = Scene(weather, widthDp, fontScale, clock)
@@ -63,7 +71,7 @@ class HomeWeatherBlockTest {
                 Box(Modifier.width(scene.widthDp.dp)) {
                     HomeScreen(
                         HomeUiState(clock = scene.clock, date = "Sun, Nov 8", nextEvent = null, favorites = emptyList(), anyStored = false, weather = scene.weather),
-                        onClock = { taps++ }, onAgenda = {}, onItem = {}, onClockHold = { holds++ },
+                        onClock = { taps++ }, onAgenda = { agendaTaps++ }, onItem = {}, onClockHold = { holds++ }, onWeather = { weatherTaps++ },
                         insets = WindowInsets(top = 0.dp, bottom = 0.dp),
                     )
                 }
@@ -169,5 +177,61 @@ class HomeWeatherBlockTest {
         compose.onNodeWithTag("clock").performTouchInput { longClick() }
         assertEquals(1, taps)
         assertEquals(1, holds)
+    }
+
+    private fun blockBounds() = compose.onNodeWithTag("home-weather").getBoundsInRoot()
+
+    @Test
+    fun tapping_the_readout_calls_onClick() {
+        show(weather())
+        val node = compose.onNodeWithTag("home-weather")
+        node.performClick()
+        assertEquals(1, weatherTaps)
+        val config = node.fetchSemanticsNode().config
+        assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
+        assertEquals("Opens the forecast", config.getOrNull(SemanticsActions.OnClick)?.label)
+    }
+
+    @Test
+    fun the_tap_target_fills_the_block_and_is_at_least_two_lines_tall() {
+        // 1x, and a narrow screen at 2x where the glyph and wind are gone.
+        for ((width, scale) in listOf(411 to 1f, 360 to 1f, 400 to 2f)) {
+            weatherTaps = 0
+            if (width == 411) show(weather()) else recompose(weather(), widthDp = width, fontScale = scale)
+            val bounds = blockBounds()
+            val clock = compose.onNodeWithTag("clock").getBoundsInRoot()
+            assert(bounds.height >= 40.dp) { "$width/$scale: ${bounds.height}" }
+            assert(bounds.width > 0.dp && bounds.left >= clock.right) { "$width/$scale: $bounds" }
+            // The right edge, away from the text.
+            compose.onNodeWithTag("home-weather").performTouchInput { click(Offset(this.width - 2f, 2f)) }
+            assertEquals("$width/$scale", 1, weatherTaps)
+        }
+    }
+
+    @Test
+    fun a_block_that_draws_nothing_is_not_tappable() {
+        // Wide enough for the clock but not for the temperature beside it.
+        show(weather(), widthDp = 320, fontScale = 2f, clock = "12:59")
+        assertEquals(0, tagCount("home-weather"))
+        assertEquals(0, weatherTaps)
+    }
+
+    @Test
+    fun tapping_the_weather_calls_onWeather_and_not_onAgenda_or_onClock() {
+        show(weather())
+        compose.onNodeWithTag("home-weather").performClick()
+        assertEquals(1, weatherTaps)
+        assertEquals(0, agendaTaps)
+        assertEquals(0, taps)
+    }
+
+    @Test
+    fun tapping_the_clock_and_date_still_work_with_weather_showing() {
+        show(weather())
+        compose.onNodeWithTag("clock").performClick()
+        compose.onNodeWithTag("date").performClick()
+        assertEquals(1, taps)
+        assertEquals(1, agendaTaps)
+        assertEquals(0, weatherTaps)
     }
 }
