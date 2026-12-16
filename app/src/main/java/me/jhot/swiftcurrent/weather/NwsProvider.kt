@@ -132,7 +132,10 @@ class NwsProvider(
         val periods = toPeriods(forecastPeriods, now).map { p ->
             if (gridpoint == null) p else p.copy(condition = gridpoint.upgrade(p.condition, p.start, p.end))
         }
-        return WeatherResult.Available(Forecast(current, days, zone, now, periods))
+        return WeatherResult.Available(
+            Forecast(current, days, zone, now, periods),
+            gridpoint?.series(periods, now),
+        )
     }
 
     private suspend fun fail(key: String): WeatherResult {

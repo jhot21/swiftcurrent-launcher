@@ -3,6 +3,7 @@ package me.jhot.swiftcurrent.weather
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -92,6 +93,24 @@ class NwsProviderTest {
         assertEquals(Condition.SMOKE, periods[0].condition)
         assertEquals(Condition.PARTLY_CLOUDY_NIGHT, periods[1].condition)
         assertEquals("Mostly clear, with a low around 25. South wind around 5 mph.", periods[1].text)
+    }
+
+    @Test
+    fun available_result_carries_a_series_stamped_with_the_forecasts_fetchedAt() = runBlocking {
+        val result = provider(happyHttp()).forecast(39.7456, -97.0892) as WeatherResult.Available
+
+        val series = result.series!!
+        assertEquals(result.forecast.fetchedAt, series.fetchedAt)
+        assertEquals(now, series.fetchedAt)
+        assertEquals(SERIES_VERSION, series.version)
+    }
+
+    @Test
+    fun gridpoint_failure_gives_no_series() = runBlocking {
+        val http = happyHttp()
+        http.outcomes[GRIDPOINT_URL] = HttpOutcome.Failed
+        val result = provider(http).forecast(39.7456, -97.0892) as WeatherResult.Available
+        assertNull(result.series)
     }
 
     @Test

@@ -200,7 +200,7 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
                 ),
             ),
             AndroidLocationSource(app),
-            FileWeatherCache(File(app.cacheDir, "weather.json")),
+            FileWeatherCache(File(app.cacheDir, "weather.json"), File(app.cacheDir, "weather-series.json")),
             JavaClock.systemUTC(),
             enabled,
             maxAge,

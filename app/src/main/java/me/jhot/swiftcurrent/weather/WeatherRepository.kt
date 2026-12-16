@@ -22,10 +22,14 @@ sealed interface WeatherState {
 
 interface Weather {
     suspend fun refreshIfStale(): WeatherState
+
+    suspend fun series(forecast: Forecast): ForecastSeries?
 }
 
 object NoWeather : Weather {
     override suspend fun refreshIfStale(): WeatherState = WeatherState.Unavailable
+
+    override suspend fun series(forecast: Forecast): ForecastSeries? = null
 }
 
 class WeatherRepository(
@@ -62,6 +66,16 @@ class WeatherRepository(
         } catch (_: Exception) {
             failedAt = clock.instant()
             WeatherState.Unavailable
+        }
+
+    // An unconditional cache read: no lock, freshness or backoff gate, so it never waits behind a sync.
+    override suspend fun series(forecast: Forecast): ForecastSeries? =
+        try {
+            cache.readSeries(forecast.fetchedAt)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
 
     private suspend fun refreshLocked(
@@ -102,12 +116,12 @@ class WeatherRepository(
             is WeatherResult.Available -> {
                 val previous = entry?.takeIf { it.lat == lat && it.lon == lon }?.forecast
                 val forecast = carryForward(result.forecast, previous, now)
-                cache.write(CacheEntry(provider.id, lat, lon, forecast, outOfCoverage = false, storedAt = now))
+                cache.write(CacheEntry(provider.id, lat, lon, forecast, outOfCoverage = false, storedAt = now), result.series)
                 failedAt = null
                 WeatherState.Showing(rebase(forecast, now), stale = false)
             }
             WeatherResult.OutOfCoverage -> {
-                cache.write(CacheEntry(provider.id, lat, lon, null, outOfCoverage = true, storedAt = now))
+                cache.write(CacheEntry(provider.id, lat, lon, null, outOfCoverage = true, storedAt = now), null)
                 failedAt = null
                 WeatherState.OutOfCoverage
             }

@@ -56,10 +56,12 @@ data class CacheEntry(
 interface WeatherCache {
     suspend fun read(): CacheEntry?
 
-    suspend fun write(entry: CacheEntry)
+    suspend fun write(entry: CacheEntry, series: ForecastSeries?)
+
+    suspend fun readSeries(fetchedAt: Instant): ForecastSeries?
 }
 
-class FileWeatherCache(private val file: File) : WeatherCache {
+class FileWeatherCache(private val file: File, private val seriesFile: File) : WeatherCache {
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun read(): CacheEntry? {
@@ -71,21 +73,41 @@ class FileWeatherCache(private val file: File) : WeatherCache {
         }
     }
 
-    override suspend fun write(entry: CacheEntry) {
-        val dir = file.absoluteFile.parentFile
+    override suspend fun readSeries(fetchedAt: Instant): ForecastSeries? {
+        if (!seriesFile.exists()) return null
+        return try {
+            json.decodeFromString(ForecastSeries.serializer(), seriesFile.readText())
+                .takeIf { it.version == SERIES_VERSION && it.fetchedAt == fetchedAt }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // The series goes first: if the rows write then fails, the old rows' fetchedAt no longer matches it.
+    override suspend fun write(entry: CacheEntry, series: ForecastSeries?) {
+        if (series == null) {
+            seriesFile.delete()
+        } else {
+            writeAtomically(seriesFile, json.encodeToString(ForecastSeries.serializer(), series))
+        }
+        writeAtomically(file, json.encodeToString(CacheEntry.serializer(), entry))
+    }
+
+    private fun writeAtomically(target: File, text: String) {
+        val dir = target.absoluteFile.parentFile
         dir?.mkdirs()
-        val temp = File(dir, "${file.name}.tmp")
+        val temp = File(dir, "${target.name}.tmp")
         try {
-            temp.writeText(json.encodeToString(CacheEntry.serializer(), entry))
+            temp.writeText(text)
             try {
                 Files.move(
                     temp.toPath(),
-                    file.toPath(),
+                    target.toPath(),
                     StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE,
                 )
             } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
         } catch (e: Exception) {
             temp.delete()

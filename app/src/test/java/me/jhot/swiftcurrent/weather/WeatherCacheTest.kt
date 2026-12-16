@@ -2,7 +2,10 @@ package me.jhot.swiftcurrent.weather
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -72,10 +75,10 @@ class WeatherCacheTest {
     @Test
     fun round_trips_cache_entry() = runBlocking {
         val file = tmp.newFile("weather.json")
-        val cache = FileWeatherCache(file)
+        val cache = FileWeatherCache(file, tmp.root.resolve("weather-series.json"))
         val entry = sampleEntry()
 
-        cache.write(entry)
+        cache.write(entry, null)
 
         assertEquals(entry, cache.read())
     }
@@ -83,7 +86,7 @@ class WeatherCacheTest {
     @Test
     fun round_trips_out_of_coverage_entry() = runBlocking {
         val file = tmp.newFile("weather.json")
-        val cache = FileWeatherCache(file)
+        val cache = FileWeatherCache(file, tmp.root.resolve("weather-series.json"))
         val entry = CacheEntry(
             providerId = "nws",
             lat = 39.75,
@@ -93,7 +96,7 @@ class WeatherCacheTest {
             storedAt = Instant.parse("2026-12-15T23:50:00Z"),
         )
 
-        cache.write(entry)
+        cache.write(entry, null)
 
         assertEquals(entry, cache.read())
     }
@@ -126,7 +129,7 @@ class WeatherCacheTest {
             """.trimIndent(),
         )
 
-        val entry = FileWeatherCache(file).read()!!
+        val entry = FileWeatherCache(file, tmp.root.resolve("weather-series.json")).read()!!
         assertNull(entry.forecast!!.days.single().windFromDegrees)
     }
 
@@ -151,30 +154,117 @@ class WeatherCacheTest {
             """.trimIndent(),
         )
 
-        assertEquals(emptyList<Period>(), FileWeatherCache(file).read()!!.forecast!!.periods)
+        assertEquals(emptyList<Period>(), FileWeatherCache(file, tmp.root.resolve("weather-series.json")).read()!!.forecast!!.periods)
     }
 
     @Test
     fun missing_file_reads_as_null() = runBlocking {
         val file = tmp.root.resolve("missing.json")
-        assertNull(FileWeatherCache(file).read())
+        assertNull(FileWeatherCache(file, tmp.root.resolve("weather-series.json")).read())
     }
 
     @Test
     fun corrupt_file_reads_as_null() = runBlocking {
         val file = tmp.newFile("weather.json")
         file.writeText("{not json")
-        assertNull(FileWeatherCache(file).read())
+        assertNull(FileWeatherCache(file, tmp.root.resolve("weather-series.json")).read())
     }
 
     @Test
     fun write_leaves_no_temp_file_behind() = runBlocking {
         val file = tmp.root.resolve("weather.json")
-        val cache = FileWeatherCache(file)
+        val cache = FileWeatherCache(file, tmp.root.resolve("weather-series.json"))
 
-        cache.write(sampleEntry())
-        cache.write(sampleEntry())
+        cache.write(sampleEntry(), null)
+        cache.write(sampleEntry(), null)
 
         assertEquals(listOf("weather.json"), tmp.root.list()!!.sorted())
+    }
+
+    private val fetchedAt = Instant.parse("2026-12-15T23:50:00Z")
+
+    private fun sampleSeries(version: Int = SERIES_VERSION, at: Instant = fetchedAt) = ForecastSeries(
+        version = version,
+        fetchedAt = at,
+        start = Instant.parse("2026-12-15T23:00:00Z"),
+        temperatureC = listOf(5.0, null, 4.5),
+        feelsLikeC = listOf(3.0, null, 2.5),
+        windKmh = listOf(8.0, 9.0, null),
+        gustKmh = listOf(null, null, null),
+        precipChancePercent = listOf(0, 10, null),
+        skyCoverPercent = listOf(20, 30, 40),
+        humidityPercent = listOf(50, null, 70),
+    )
+
+    private fun cacheIn(root: java.io.File = tmp.root) =
+        FileWeatherCache(root.resolve("weather.json"), root.resolve("weather-series.json"))
+
+    @Test
+    fun series_round_trips_when_fetchedAt_matches() = runBlocking {
+        val cache = cacheIn()
+        cache.write(sampleEntry(), sampleSeries())
+
+        assertEquals(sampleSeries(), cache.readSeries(fetchedAt))
+    }
+
+    @Test
+    fun series_with_a_different_fetchedAt_is_null() = runBlocking {
+        val cache = cacheIn()
+        cache.write(sampleEntry(), sampleSeries())
+
+        assertNull(cache.readSeries(fetchedAt.plusSeconds(1)))
+    }
+
+    @Test
+    fun series_with_an_old_version_is_null() = runBlocking {
+        val cache = cacheIn()
+        cache.write(sampleEntry(), sampleSeries(version = SERIES_VERSION - 1))
+
+        assertNull(cache.readSeries(fetchedAt))
+    }
+
+    @Test
+    fun a_corrupt_or_missing_series_file_is_null_and_rows_still_read() = runBlocking {
+        val cache = cacheIn()
+        assertNull(cache.readSeries(fetchedAt))
+
+        cache.write(sampleEntry(), sampleSeries())
+        tmp.root.resolve("weather-series.json").writeText("{not json")
+
+        assertNull(cache.readSeries(fetchedAt))
+        assertEquals(sampleEntry(), cache.read())
+    }
+
+    @Test
+    fun a_null_series_write_deletes_the_old_series_file() = runBlocking {
+        val cache = cacheIn()
+        cache.write(sampleEntry(), sampleSeries())
+        assertTrue(tmp.root.resolve("weather-series.json").exists())
+
+        cache.write(sampleEntry(), null)
+
+        assertFalse(tmp.root.resolve("weather-series.json").exists())
+        assertNull(cache.readSeries(fetchedAt))
+    }
+
+    @Test
+    fun series_file_is_written_before_the_rows_file() = runBlocking {
+        val oldEntry = sampleEntry()
+        val newFetchedAt = fetchedAt.plusSeconds(600)
+        val newEntry = oldEntry.copy(forecast = oldEntry.forecast!!.copy(fetchedAt = newFetchedAt))
+        cacheIn().write(oldEntry, sampleSeries())
+
+        // A directory where the rows temp file goes makes the rows write fail after the series is written.
+        tmp.root.resolve("weather.json.tmp").mkdir()
+        try {
+            cacheIn().write(newEntry, sampleSeries(at = newFetchedAt))
+            fail("expected the rows write to fail")
+        } catch (_: Exception) {
+        }
+
+        val cache = cacheIn()
+        assertEquals(oldEntry, cache.read())
+        assertNull(cache.readSeries(fetchedAt))
+        assertEquals(sampleSeries(at = newFetchedAt), cache.readSeries(newFetchedAt))
     }
 }

@@ -8,9 +8,11 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -75,6 +77,16 @@ private class InMemoryCache(var entry: CacheEntry? = null) : WeatherCache {
     var readFailure: Exception? = null
     var writeFailure: Exception? = null
     var readBlocker: CompletableDeferred<Unit>? = null
+    var series: ForecastSeries? = null
+    val writtenSeries = mutableListOf<ForecastSeries?>()
+    var seriesReads = 0
+    var seriesFailure: Exception? = null
+
+    override suspend fun readSeries(fetchedAt: Instant): ForecastSeries? {
+        seriesReads++
+        seriesFailure?.let { throw it }
+        return series?.takeIf { it.fetchedAt == fetchedAt }
+    }
 
     override suspend fun read(): CacheEntry? {
         reads++
@@ -83,10 +95,12 @@ private class InMemoryCache(var entry: CacheEntry? = null) : WeatherCache {
         return entry
     }
 
-    override suspend fun write(entry: CacheEntry) {
+    override suspend fun write(entry: CacheEntry, series: ForecastSeries?) {
         writes++
         writeFailure?.let { throw it }
         this.entry = entry
+        this.series = series
+        writtenSeries += series
         written += entry
     }
 }
@@ -100,6 +114,19 @@ private fun forecast(
     fetchedAt: Instant = NOW,
     periods: List<Period> = emptyList(),
 ) = Forecast(Current(Condition.CLEAR_DAY, 10.0, 5.0), days, zone, fetchedAt, periods)
+
+private fun seriesFor(fetchedAt: Instant = NOW) = ForecastSeries(
+    version = SERIES_VERSION,
+    fetchedAt = fetchedAt,
+    start = Instant.parse("2026-12-15T18:00:00Z"),
+    temperatureC = listOf(1.0, 2.0),
+    feelsLikeC = listOf(null, null),
+    windKmh = listOf(null, null),
+    gustKmh = listOf(null, null),
+    precipChancePercent = listOf(null, null),
+    skyCoverPercent = listOf(null, null),
+    humidityPercent = listOf(null, null),
+)
 
 private fun period(start: Instant, end: Instant) =
     Period(start, end, true, 5.0, Condition.CLEAR_DAY, null, null, null, null)
@@ -127,6 +154,107 @@ class WeatherRepositoryTest {
         limitMs: Long = 15_000,
         retryAfter: Duration = Duration.ofMinutes(5),
     ) = WeatherRepository(provider, location, cache, clock, enabled, maxAge, limitMs, retryAfter)
+
+    @Test
+    fun a_sync_writes_the_providers_series_with_the_rows() = runBlocking {
+        val series = seriesFor()
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast(), series)) }
+        val cache = InMemoryCache()
+
+        repository(provider, cache = cache).refreshIfStale()
+
+        assertEquals(listOf<ForecastSeries?>(series), cache.writtenSeries)
+    }
+
+    @Test
+    fun out_of_coverage_writes_a_null_series() = runBlocking {
+        val provider = FakeProvider().apply { enqueue(WeatherResult.OutOfCoverage) }
+        val cache = InMemoryCache().apply { series = seriesFor() }
+
+        repository(provider, cache = cache).refreshIfStale()
+
+        assertEquals(listOf<ForecastSeries?>(null), cache.writtenSeries)
+    }
+
+    @Test
+    fun series_is_served_on_the_fresh_cache_timeout_backoff_and_stale_paths() = runBlocking {
+        val served = forecast()
+        val series = seriesFor()
+
+        // Fresh cache.
+        val fresh = InMemoryCache(cacheEntry(forecast = served, storedAt = NOW.minusSeconds(60))).apply { this.series = series }
+        val freshRepo = repository(cache = fresh)
+        val freshState = freshRepo.refreshIfStale() as WeatherState.Showing
+        assertEquals(series, freshRepo.series(freshState.forecast))
+
+        // Timeout fallback.
+        val timeoutCache = InMemoryCache(cacheEntry(forecast = served, storedAt = NOW.minus(Duration.ofHours(2)))).apply { this.series = series }
+        val timeoutProvider = FakeProvider().apply { onForecast = { _, _ -> awaitCancellation() } }
+        val timeoutRepo = repository(timeoutProvider, cache = timeoutCache, limitMs = 100)
+        val timeoutState = timeoutRepo.refreshIfStale() as WeatherState.Showing
+        assertTrue(timeoutState.stale)
+        assertEquals(series, timeoutRepo.series(timeoutState.forecast))
+
+        // Backoff, then the stale fallback it serves.
+        val backoffCache = InMemoryCache(cacheEntry(forecast = served, storedAt = NOW.minus(Duration.ofHours(1)))).apply { this.series = series }
+        val backoffProvider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+        val backoffRepo = repository(backoffProvider, cache = backoffCache)
+        backoffRepo.refreshIfStale()
+        val backoffState = backoffRepo.refreshIfStale() as WeatherState.Showing
+        assertEquals(1, backoffProvider.calls)
+        assertTrue(backoffState.stale)
+        assertEquals(series, backoffRepo.series(backoffState.forecast))
+    }
+
+    @Test
+    fun series_never_waits_behind_an_in_flight_refresh() = runBlocking {
+        val series = seriesFor()
+        val started = CompletableDeferred<Unit>()
+        val provider = FakeProvider().apply {
+            onForecast = { _, _ ->
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val cache = InMemoryCache(cacheEntry(forecast = forecast(), storedAt = NOW.minus(Duration.ofHours(2)))).apply { this.series = series }
+        val repo = repository(provider, cache = cache)
+        val refresh = launch { repo.refreshIfStale() }
+        started.await()
+
+        assertEquals(series, withTimeout(1_000) { repo.series(forecast()) })
+
+        refresh.cancelAndJoin()
+    }
+
+    @Test
+    fun series_after_carryForward_still_matches() = runBlocking {
+        val series = seriesFor()
+        val previous = cacheEntry(forecast = forecast(days = listOf(day(high = 9.0))), storedAt = NOW.minus(Duration.ofHours(1)))
+        val fresh = forecast(days = listOf(day(high = 5.0)))
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(fresh, series)) }
+        val repo = repository(provider, cache = InMemoryCache(previous))
+
+        val state = repo.refreshIfStale() as WeatherState.Showing
+
+        assertEquals(9.0, state.forecast.days.single().highC!!, 0.0)
+        assertEquals(series, repo.series(state.forecast))
+    }
+
+    @Test
+    fun series_read_failure_is_null() = runBlocking {
+        val cache = InMemoryCache().apply { seriesFailure = java.io.IOException("boom") }
+        assertNull(repository(cache = cache).series(forecast()))
+    }
+
+    @Test
+    fun series_read_rethrows_cancellation() = runBlocking {
+        val cache = InMemoryCache().apply { seriesFailure = CancellationException("cancelled") }
+        try {
+            repository(cache = cache).series(forecast())
+            fail("expected cancellation")
+        } catch (_: CancellationException) {
+        }
+    }
 
     @Test
     fun disabled_reads_nothing_and_calls_nothing() = runBlocking {

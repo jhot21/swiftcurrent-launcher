@@ -72,7 +72,7 @@ data class Forecast(
 )
 
 sealed interface WeatherResult {
-    data class Available(val forecast: Forecast) : WeatherResult
+    data class Available(val forecast: Forecast, val series: ForecastSeries? = null) : WeatherResult
 
     data object OutOfCoverage : WeatherResult
 

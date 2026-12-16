@@ -24,6 +24,7 @@ import me.jhot.swiftcurrent.weather.Condition
 import me.jhot.swiftcurrent.weather.Current
 import me.jhot.swiftcurrent.weather.Day
 import me.jhot.swiftcurrent.weather.Forecast
+import me.jhot.swiftcurrent.weather.ForecastSeries
 import me.jhot.swiftcurrent.weather.Weather
 import me.jhot.swiftcurrent.weather.WeatherState
 import org.junit.Assert.assertEquals
@@ -56,6 +57,8 @@ private class GatedWeather(val result: WeatherState) : Weather {
         gate.await()
         return result
     }
+
+    override suspend fun series(forecast: Forecast): ForecastSeries? = null
 }
 
 /** What the shell publishes after a write: the write's own result, never a second read. */
@@ -331,6 +334,8 @@ class ShellDataTest {
         val deps = object : LauncherDependencies by base {
             override val weather = object : Weather {
                 override suspend fun refreshIfStale() = sequence.removeFirst().refreshIfStale()
+
+                override suspend fun series(forecast: Forecast): ForecastSeries? = null
             }
         }
         val model = ShellData(deps, Dispatchers.Unconfined)

@@ -25,6 +25,7 @@ import me.jhot.swiftcurrent.weather.Condition
 import me.jhot.swiftcurrent.weather.Current
 import me.jhot.swiftcurrent.weather.Day
 import me.jhot.swiftcurrent.weather.Forecast
+import me.jhot.swiftcurrent.weather.ForecastSeries
 import me.jhot.swiftcurrent.weather.Weather
 import me.jhot.swiftcurrent.weather.WeatherState
 import org.junit.Assert.assertEquals
@@ -63,6 +64,8 @@ private class FakeWeather(@Volatile var result: WeatherState) : Weather {
         calls.incrementAndGet()
         return result
     }
+
+    override suspend fun series(forecast: Forecast): ForecastSeries? = null
 }
 
 private class DelayedWeather(private val result: WeatherState) : Weather {
@@ -78,6 +81,8 @@ private class DelayedWeather(private val result: WeatherState) : Weather {
         returns.incrementAndGet()
         return result
     }
+
+    override suspend fun series(forecast: Forecast): ForecastSeries? = null
 }
 
 private class WeatherDeps(val base: FakeDependencies, override val weather: Weather) : LauncherDependencies by base
