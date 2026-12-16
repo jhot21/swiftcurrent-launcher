@@ -43,9 +43,10 @@ class WeatherRepository(
                 WeatherState.Unavailable
             } else {
                 val resolvedLocation = arrayOfNulls<Pair<Double, Double>>(1)
+                val cachedEntry = arrayOfNulls<CacheEntry>(1)
                 withTimeoutOrNull(limitMs) {
-                    mutex.withLock { refreshLocked(resolvedLocation) }
-                } ?: timeoutFallback(resolvedLocation[0])
+                    mutex.withLock { refreshLocked(resolvedLocation, cachedEntry) }
+                } ?: timeoutFallback(cachedEntry[0], resolvedLocation[0])
             }
         } catch (e: CancellationException) {
             throw e
@@ -53,9 +54,14 @@ class WeatherRepository(
             WeatherState.Unavailable
         }
 
-    private suspend fun refreshLocked(resolvedLocation: Array<Pair<Double, Double>?>): WeatherState {
+    private suspend fun refreshLocked(
+        resolvedLocation: Array<Pair<Double, Double>?>,
+        cachedEntry: Array<CacheEntry?>,
+    ): WeatherState {
         val now = clock.instant()
-        val entry = cache.read()?.takeIf { it.providerId == provider.id }
+        val entry = cache.read()
+            ?.also { cachedEntry[0] = it }
+            ?.takeIf { it.providerId == provider.id }
         val ageLimit = maxAge().coerceIn(MIN_MAX_AGE, MAX_MAX_AGE)
         if (entry != null && !isOlderThan(entry.storedAt, now, ageLimit)) {
             return if (entry.outOfCoverage) {
@@ -90,12 +96,12 @@ class WeatherRepository(
         }
     }
 
-    private suspend fun timeoutFallback(location: Pair<Double, Double>?): WeatherState {
+    private fun timeoutFallback(entry: CacheEntry?, location: Pair<Double, Double>?): WeatherState {
         val now = clock.instant()
-        val entry = cache.read()
+        val usable = entry
             ?.takeIf { it.providerId == provider.id }
             ?.takeIf { location == null || (it.lat == location.first && it.lon == location.second) }
-        return staleFallback(entry, now)
+        return staleFallback(usable, now)
     }
 
     private fun staleFallback(entry: CacheEntry?, now: Instant): WeatherState {

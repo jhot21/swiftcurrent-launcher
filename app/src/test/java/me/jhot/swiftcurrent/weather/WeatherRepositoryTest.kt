@@ -72,10 +72,12 @@ private class InMemoryCache(var entry: CacheEntry? = null) : WeatherCache {
     val written = mutableListOf<CacheEntry>()
     var readFailure: Exception? = null
     var writeFailure: Exception? = null
+    var readBlocker: CompletableDeferred<Unit>? = null
 
     override suspend fun read(): CacheEntry? {
         reads++
         readFailure?.let { throw it }
+        readBlocker?.await()
         return entry
     }
 
@@ -412,6 +414,29 @@ class WeatherRepositoryTest {
     }
 
     @Test
+    fun timeout_fallback_does_not_read_cache_again() = runBlocking {
+        val cached = forecast()
+        val cache = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofHours(2))))
+        val provider = FakeProvider().apply { onForecast = { _, _ -> awaitCancellation() } }
+
+        val state = repository(provider, cache = cache, limitMs = 100).refreshIfStale()
+
+        assertEquals(WeatherState.Showing(cached, stale = true), state)
+        assertEquals(1, cache.reads)
+    }
+
+    @Test
+    fun timeout_while_cache_read_is_stuck_is_unavailable() = runBlocking {
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofHours(2))))
+        cache.readBlocker = CompletableDeferred()
+
+        val state = repository(cache = cache, limitMs = 100).refreshIfStale()
+
+        assertEquals(WeatherState.Unavailable, state)
+        assertEquals(1, cache.reads)
+    }
+
+    @Test
     fun timeout_at_a_different_location_does_not_show_other_city_cache() = runBlocking {
         val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofHours(2))))
         val location = FakeLocation(fix = Fix(40.0, -96.0, NOW))
@@ -528,6 +553,20 @@ class WeatherRepositoryTest {
     }
 
     @Test
+    fun carry_forward_does_not_cross_providers() = runBlocking {
+        val old = forecast(days = listOf(day(TODAY, 8.0)))
+        val new = forecast(days = listOf(day(TODAY, null)))
+        val cache = InMemoryCache(
+            cacheEntry(providerId = "other", forecast = old, storedAt = NOW.minus(Duration.ofHours(1))),
+        )
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(new)) }
+
+        val state = repository(provider, cache = cache).refreshIfStale() as WeatherState.Showing
+
+        assertEquals(null, state.forecast.days.single().highC)
+    }
+
+    @Test
     fun carry_forward_does_not_cross_locations() = runBlocking {
         val old = forecast(days = listOf(day(TODAY, 8.0)))
         val new = forecast(days = listOf(day(TODAY, null)))
@@ -588,6 +627,18 @@ class WeatherRepositoryTest {
         val location = FakeLocation().apply { failure = CancellationException("cancelled") }
         try {
             repository(location = location).refreshIfStale()
+            fail("expected CancellationException")
+        } catch (e: CancellationException) {
+            assertEquals("cancelled", e.message)
+        }
+    }
+
+    @Test
+    fun cancellation_from_cache_write_propagates() = runBlocking {
+        val cache = InMemoryCache().apply { writeFailure = CancellationException("cancelled") }
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast())) }
+        try {
+            repository(provider, cache = cache).refreshIfStale()
             fail("expected CancellationException")
         } catch (e: CancellationException) {
             assertEquals("cancelled", e.message)
