@@ -501,6 +501,14 @@
     <string name="weather_graph_spoken_wind_mph">wind up to %1$d mph</string>
     <string name="weather_graph_spoken_wind_kmh">wind up to %1$d km/h</string>
     <string name="weather_graph_spoken_precip">precipitation chance up to %1$d%%</string>
+    <string name="weather_graph_caption_temperature">Temperature</string>
+    <string name="weather_graph_caption_temperature_feels">Temperature, feels like dashed</string>
+    <string name="weather_graph_caption_wind">Wind</string>
+    <string name="weather_graph_caption_wind_gusts">Wind, gusts dotted</string>
+    <string name="weather_graph_caption_precip">Chance of precipitation</string>
+    <string name="weather_graph_caption_sky">Sky cover</string>
+    <string name="weather_graph_caption_humidity">Humidity</string>
+    <string name="weather_graph_caption_sky_humidity">Sky cover, humidity dashed</string>
     <string name="home_clock_open_app">Open clock app</string>
     <string name="home_clock_no_app">No clock app found</string>
     <!-- Alarm list and editor. -->

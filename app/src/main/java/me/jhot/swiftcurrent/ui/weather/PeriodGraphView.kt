@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.weather
 
 import android.text.format.DateFormat
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ class GraphPanel(
     val minLabel: String,
     val maxLabel: String,
     val ticks: List<GraphTick>,
+    @StringRes val caption: Int,
 )
 
 /** The pure layout of [graph]: panels with nothing to draw are left out, gusts only appear when NWS gave some. */
@@ -91,6 +93,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
         panels += GraphPanel(
             PanelKind.TEMPERATURE, lines, emptyList(), low, high,
             "${low.roundToInt()}°", "${high.roundToInt()}°", ticks,
+            if (graph.feelsLike.has() && graph.temperature.has()) R.string.weather_graph_caption_temperature_feels else R.string.weather_graph_caption_temperature,
         )
     }
 
@@ -104,12 +107,15 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
             WindUnit.MPH -> "mph"
             WindUnit.KMH -> "km/h"
         }
-        panels += GraphPanel(PanelKind.WIND, lines, emptyList(), 0.0, high, "0 $unit", "${high.roundToInt()} $unit", ticks)
+        panels += GraphPanel(
+            PanelKind.WIND, lines, emptyList(), 0.0, high, "0 $unit", "${high.roundToInt()} $unit", ticks,
+            if (graph.gust.has()) R.string.weather_graph_caption_wind_gusts else R.string.weather_graph_caption_wind,
+        )
     }
 
     // Bars and two lines on one 0-100 scale read as crowded, so the chance of rain has a panel of its own.
     if (graph.precip.any { it != null }) {
-        panels += GraphPanel(PanelKind.PRECIPITATION, emptyList(), graph.precip, 0.0, 100.0, "0%", "100%", ticks)
+        panels += GraphPanel(PanelKind.PRECIPITATION, emptyList(), graph.precip, 0.0, 100.0, "0%", "100%", ticks, R.string.weather_graph_caption_precip)
     }
     val sky = graph.sky.map { it?.toDouble() }
     val humidity = graph.humidity.map { it?.toDouble() }
@@ -118,7 +124,12 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
             if (sky.has()) add(GraphLine(LineStyle.SOLID, dim = false, sky))
             if (humidity.has()) add(GraphLine(LineStyle.DASHED, dim = true, humidity))
         }
-        panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks)
+        val caption = when {
+            sky.has() && humidity.has() -> R.string.weather_graph_caption_sky_humidity
+            sky.has() -> R.string.weather_graph_caption_sky
+            else -> R.string.weather_graph_caption_humidity
+        }
+        panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks, caption)
     }
     return panels
 }
@@ -136,6 +147,7 @@ fun PeriodGraphView(graph: PeriodGraph, zone: ZoneId, modifier: Modifier = Modif
     val fontScale = LocalDensity.current.fontScale
     Column(modifier.testTag("period-graph").clearAndSetSemantics { contentDescription = spoken }) {
         panels.forEach { panel ->
+            AppText(stringResource(panel.caption), AppType.label, color = Tokens.dimText, modifier = Modifier.padding(start = LabelWidth * fontScale))
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 Column(
                     Modifier.width(LabelWidth * fontScale).height(PanelHeight * fontScale),
@@ -216,26 +228,36 @@ private fun DrawScope.drawSeries(line: GraphLine, hourWidth: Float, strokeWidth:
     }
     val stroke = Stroke(strokeWidth, cap = if (line.style == LineStyle.DOTTED) StrokeCap.Round else StrokeCap.Butt, pathEffect = effect)
     val color = if (line.dim) Tokens.dimText else Tokens.text
-    val path = Path()
-    var open = false
-    var run = 0
-    fun flush() {
-        if (run > 0) drawPath(path, color, style = stroke)
-        path.reset()
-        open = false
-        run = 0
-    }
-    line.values.forEachIndexed { index, value ->
-        if (value == null) {
-            flush()
-            return@forEachIndexed
+    graphRuns(line.values).forEach { run ->
+        if (run.size == 1) {
+            // A one-hour value has no segment to stroke, so it is a dot.
+            drawCircle(color, strokeWidth * 0.75f, Offset((run[0].index + 0.5f) * hourWidth, y(run[0].value)))
+        } else {
+            val path = Path()
+            run.forEachIndexed { n, point ->
+                val x = (point.index + 0.5f) * hourWidth
+                if (n == 0) path.moveTo(x, y(point.value)) else path.lineTo(x, y(point.value))
+            }
+            drawPath(path, color, style = stroke)
         }
-        val x = (index + 0.5f) * hourWidth
-        if (open) path.lineTo(x, y(value)) else path.moveTo(x, y(value))
-        open = true
-        run++
     }
-    flush()
+}
+
+class GraphPoint(val index: Int, val value: Double)
+
+/** The unbroken stretches of non-null values, in order: a null ends a run, so gaps are never bridged. */
+internal fun graphRuns(values: List<Double?>): List<List<GraphPoint>> {
+    val runs = mutableListOf<MutableList<GraphPoint>>()
+    var current: MutableList<GraphPoint>? = null
+    values.forEachIndexed { index, value ->
+        if (value == null) {
+            current = null
+        } else {
+            val run = current ?: mutableListOf<GraphPoint>().also { runs += it; current = it }
+            run += GraphPoint(index, value)
+        }
+    }
+    return runs
 }
 
 @Composable
@@ -243,7 +265,11 @@ private fun spokenDescription(graph: PeriodGraph, panels: List<GraphPanel>): Str
     val parts = buildList {
         panels.forEach { panel ->
             when (panel.kind) {
-                PanelKind.TEMPERATURE -> add(stringResource(R.string.weather_graph_spoken_temperature, panel.rangeMin.roundToInt(), panel.rangeMax.roundToInt()))
+                PanelKind.TEMPERATURE -> {
+                    // The headline range is the temperature's own; feels-like only stands in when there is none.
+                    val values = graph.temperature.filterNotNull().ifEmpty { graph.feelsLike.filterNotNull() }
+                    add(stringResource(R.string.weather_graph_spoken_temperature, values.min().roundToInt(), values.max().roundToInt()))
+                }
                 PanelKind.WIND -> add(
                     stringResource(
                         if (graph.windUnit == WindUnit.MPH) R.string.weather_graph_spoken_wind_mph else R.string.weather_graph_spoken_wind_kmh,
@@ -251,7 +277,7 @@ private fun spokenDescription(graph: PeriodGraph, panels: List<GraphPanel>): Str
                     ),
                 )
                 PanelKind.SKY -> Unit
-                PanelKind.PRECIPITATION -> panel.bars.filterNotNull().maxOrNull()?.let { add(stringResource(R.string.weather_graph_spoken_precip, it)) }
+                PanelKind.PRECIPITATION -> panel.bars.filterNotNull().maxOrNull()?.takeIf { it > 0 }?.let { add(stringResource(R.string.weather_graph_spoken_precip, it)) }
             }
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.weather.PeriodGraph
 import me.jhot.swiftcurrent.weather.TempUnit
 import me.jhot.swiftcurrent.weather.WindUnit
@@ -88,6 +89,38 @@ class PeriodGraphViewTest {
     }
 
     @Test
+    fun every_panel_has_a_caption_naming_its_dashed_and_dotted_series() {
+        val panels = graphPanels(full, chicago, Locale.US).associate { it.kind to it.caption }
+        assertEquals(R.string.weather_graph_caption_temperature_feels, panels[PanelKind.TEMPERATURE])
+        assertEquals(R.string.weather_graph_caption_wind_gusts, panels[PanelKind.WIND])
+        assertEquals(R.string.weather_graph_caption_precip, panels[PanelKind.PRECIPITATION])
+        assertEquals(R.string.weather_graph_caption_sky_humidity, panels[PanelKind.SKY])
+        val plain = graphPanels(graph(temperature = List(12) { 1.0 }, wind = List(12) { 1.0 }, sky = List(12) { 1 }), chicago, Locale.US)
+        assertEquals(
+            listOf(R.string.weather_graph_caption_temperature, R.string.weather_graph_caption_wind, R.string.weather_graph_caption_sky),
+            plain.map { it.caption },
+        )
+    }
+
+    @Test
+    fun graph_runs_keep_a_single_hour_and_break_at_gaps() {
+        assertEquals(listOf(listOf(3)), graphRuns(listOf(null, null, null, 5.0, null)).map { run -> run.map { it.index } })
+        assertEquals(
+            listOf(listOf(1, 2), listOf(4, 5)),
+            graphRuns(listOf(null, 1.0, 2.0, null, 3.0, 4.0)).map { run -> run.map { it.index } },
+        )
+        assertEquals(listOf(listOf(0, 1), listOf(3)), graphRuns(listOf(1.0, 2.0, null, 3.0)).map { run -> run.map { it.index } })
+        assertTrue(graphRuns(listOf(null, null)).isEmpty())
+    }
+
+    @Test
+    fun the_spoken_description_leaves_out_precipitation_that_is_always_zero() {
+        var shown by mutableStateOf(graph(temperature = List(12) { 10.0 }, precip = List(12) { 0 }))
+        compose.setContent { PeriodGraphView(shown, chicago) }
+        compose.onNodeWithTag("period-graph").assertContentDescriptionEquals("Temperature 10° to 10°")
+    }
+
+    @Test
     fun tick_labels_follow_the_forecast_zone_not_the_device_zone() {
         val ticks = graphPanels(full, chicago, Locale.US).first().ticks
         assertEquals(listOf("6 PM", "12 AM"), ticks.map { it.label.replace(Regex("\\s"), " ") })
@@ -113,7 +146,7 @@ class PeriodGraphViewTest {
         var shown by mutableStateOf(full)
         compose.setContent { PeriodGraphView(shown, chicago) }
         compose.onNodeWithTag("period-graph")
-            .assertContentDescriptionEquals("Temperature 17° to 26°, wind up to 26 mph, precipitation chance up to 20%")
+            .assertContentDescriptionEquals("Temperature 19° to 26°, wind up to 26 mph, precipitation chance up to 20%")
         shown = graph(temperature = List(12) { 10.0 }, wind = List(12) { 40.0 }, windUnit = WindUnit.KMH, tempUnit = TempUnit.C)
         compose.waitForIdle()
         compose.onNodeWithTag("period-graph")

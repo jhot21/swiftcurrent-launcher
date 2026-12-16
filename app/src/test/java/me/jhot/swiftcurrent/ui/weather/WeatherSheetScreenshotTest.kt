@@ -84,6 +84,14 @@ class WeatherSheetScreenshotTest {
         humidity = { 55 - it },
     )
 
+    // One hour of gust is common in NWS data; it has to show as a dot, not vanish.
+    private val oneHourGust = graph(
+        hours = 12,
+        start = "2026-12-17T13:00:00Z",
+        wind = { 8.0 + it % 2 },
+        gust = { if (it == 4) 24.0 else null },
+    )
+
     private val temperatureOnly = graph(hours = 12, start = "2026-12-17T13:00:00Z", temperature = { 40.0 + it })
 
     private val metric = graph(
@@ -104,13 +112,19 @@ class WeatherSheetScreenshotTest {
         "weatherGraph_gallery",
         Scene("night with gusts and rain", night),
         Scene("calm day", calmDay),
-        Scene("temperature only", temperatureOnly),
     )
 
     @Test
     fun weatherGraph_gallery_variants() = gallery(
         "weatherGraph_gallery_variants",
         Scene("metric", metric),
+        Scene("one-hour gust", oneHourGust),
+        Scene("temperature only", temperatureOnly),
+    )
+
+    @Test
+    fun weatherGraph_gallery_large() = gallery(
+        "weatherGraph_gallery_large",
         Scene("font scale 2.0", night, fontScale = 2f),
     )
 
