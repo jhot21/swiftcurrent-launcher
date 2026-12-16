@@ -2,6 +2,7 @@
 
 package me.jhot.swiftcurrent.weather
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -84,11 +85,19 @@ class FileWeatherCache(private val file: File, private val seriesFile: File) : W
     }
 
     // The series goes first: if the rows write then fails, the old rows' fetchedAt no longer matches it.
+    // A series that cannot be written (a full disk) must not cost the rows: they are saved without a graph.
     override suspend fun write(entry: CacheEntry, series: ForecastSeries?) {
         if (series == null) {
             seriesFile.delete()
         } else {
-            writeAtomically(seriesFile, json.encodeToString(ForecastSeries.serializer(), series))
+            try {
+                writeAtomically(seriesFile, json.encodeToString(ForecastSeries.serializer(), series))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Never leave an older series that could be mistaken for this forecast's.
+                seriesFile.delete()
+            }
         }
         writeAtomically(file, json.encodeToString(CacheEntry.serializer(), entry))
     }

@@ -39,6 +39,9 @@ private val GLYPH_STROKE = 2.dp
 private val SMALL_GLYPH_STROKE = 1.5.dp
 private val GLYPH_GAP = 8.dp
 
+// Two lines of text are 48 dp at font scale 1; a smaller scale must not shrink the tap target below it.
+private val MIN_TAP_DP = 48.dp
+
 /** What fits: the wind and glyph shed in this order, so the readout never competes with the clock. */
 private data class Tier(val wind: Boolean, val glyph: Dp?, val stroke: Dp)
 
@@ -67,7 +70,7 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onClic
     val spokenFormat = stringResource(R.string.home_weather_spoken, "%s")
     val textColor = if (weather.stale) Tokens.dimText else Tokens.text
 
-    BoxWithConstraints(modifier.height(lineHeight * 2), contentAlignment = Alignment.CenterStart) {
+    BoxWithConstraints(modifier.height(maxOf(lineHeight * 2, MIN_TAP_DP)), contentAlignment = Alignment.CenterStart) {
         fun textWidth(text: String?): Dp = text?.let { with(density) { measurer.measure(it, AppType.body).size.width.toDp() } } ?: 0.dp
 
         val tier = TIERS.firstOrNull { tier ->

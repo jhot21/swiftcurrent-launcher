@@ -252,4 +252,36 @@ class ForecastRowsTest {
             graphTicks(fallFrom, fallTo, chicago)[1],
         )
     }
+
+    private fun zoned(year: Int, month: Int, day: Int, hour: Int, minute: Int = 0): Instant =
+        ZonedDateTime.of(year, month, day, hour, minute, 0, 0, chicago).toInstant()
+
+    @Test
+    fun a_night_across_spring_forward_is_overnight_from_its_effective_start() {
+        // 2026-03-07 18:00 CST to 2026-03-08 06:00 CDT, 11 real hours; 02:xx does not exist that night.
+        val night = period(zoned(2026, 3, 7, 18), zoned(2026, 3, 8, 6), false)
+        assertEquals(PeriodLabel.Tonight, periodLabel(night, zoned(2026, 3, 7, 20), chicago))
+        // 01:30 CST and 03:30 CDT are an hour apart in real time, both before 06:00 on the 8th.
+        assertEquals(PeriodLabel.Overnight, periodLabel(night, zoned(2026, 3, 8, 1, 30), chicago))
+        assertEquals(PeriodLabel.Overnight, periodLabel(night, zoned(2026, 3, 8, 3, 30), chicago))
+        // The next night is a weekday label, by the day it starts on.
+        val next = period(zoned(2026, 3, 8, 18), zoned(2026, 3, 9, 6), false)
+        assertEquals(PeriodLabel.Weekday(java.time.DayOfWeek.SUNDAY, night = true), periodLabel(next, zoned(2026, 3, 7, 20), chicago))
+        // The in-progress night counts from now: the row is still listed at 03:30 CDT, and gone at 06:00.
+        val f = forecast(night, next)
+        assertEquals(listOf(night.start, next.start), forecastRows(f, zoned(2026, 3, 8, 3, 30), us).map { it.period.start })
+        assertEquals(listOf(next.start), forecastRows(f, zoned(2026, 3, 8, 6), us).map { it.period.start })
+    }
+
+    @Test
+    fun graphTicks_over_the_skipped_hour_stay_inside_the_window_and_in_order() {
+        // 01:00 CST to 03:00 CDT is one real hour; no tick falls in it, and nothing throws on the missing 02:xx.
+        assertEquals(emptyList<Instant>(), graphTicks(zoned(2026, 3, 8, 1), zoned(2026, 3, 8, 3), chicago))
+        val from = zoned(2026, 3, 7, 23)
+        val to = zoned(2026, 3, 8, 13)
+        val ticks = graphTicks(from, to, chicago)
+        assertEquals(listOf(zoned(2026, 3, 8, 0), zoned(2026, 3, 8, 6), zoned(2026, 3, 8, 12)), ticks)
+        assertEquals(ticks.sorted(), ticks)
+        assertEquals(true, ticks.all { it >= from && it < to })
+    }
 }

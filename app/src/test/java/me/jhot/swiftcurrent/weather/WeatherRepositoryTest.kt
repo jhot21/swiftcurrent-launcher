@@ -228,16 +228,23 @@ class WeatherRepositoryTest {
 
     @Test
     fun series_after_carryForward_still_matches() = runBlocking {
-        val series = seriesFor()
-        val previous = cacheEntry(forecast = forecast(days = listOf(day(high = 9.0))), storedAt = NOW.minus(Duration.ofHours(1)))
-        val fresh = forecast(days = listOf(day(high = 5.0)))
+        val oldStamp = NOW.minus(Duration.ofHours(1))
+        val series = seriesFor(fetchedAt = NOW)
+        val previousForecast = forecast(days = listOf(day(high = 9.0)), fetchedAt = oldStamp)
+        val previous = cacheEntry(forecast = previousForecast, storedAt = oldStamp)
+        val fresh = forecast(days = listOf(day(high = 5.0)), fetchedAt = NOW)
         val provider = FakeProvider().apply { enqueue(WeatherResult.Available(fresh, series)) }
-        val repo = repository(provider, cache = InMemoryCache(previous))
+        val cache = InMemoryCache(previous)
+        val repo = repository(provider, cache = cache)
 
         val state = repo.refreshIfStale() as WeatherState.Showing
 
+        // The copy path ran: yesterday's higher high won, and the forecast kept the fresh stamp.
         assertEquals(9.0, state.forecast.days.single().highC!!, 0.0)
+        assertEquals(fresh.fetchedAt, state.forecast.fetchedAt)
         assertEquals(series, repo.series(state.forecast))
+        // The series would not match the old stamp.
+        assertNull(repo.series(previousForecast))
     }
 
     @Test

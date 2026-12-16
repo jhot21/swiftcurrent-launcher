@@ -21,6 +21,7 @@ import me.jhot.swiftcurrent.weather.PeriodLabel
 import me.jhot.swiftcurrent.weather.TempUnit
 import me.jhot.swiftcurrent.weather.Units
 import me.jhot.swiftcurrent.weather.WindUnit
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,6 +137,25 @@ class WeatherSheetTest {
     fun stale_shows_the_last_updated_subtitle_and_fresh_does_not() {
         show(updatedAt = Instant.parse("2026-12-16T14:30:00Z"))
         compose.onNodeWithText("Last updated 8:30 AM").assertExists()
+    }
+
+    @Test
+    fun the_last_updated_time_follows_the_phone_s_24_hour_setting() {
+        android.provider.Settings.System.putString(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver,
+            android.provider.Settings.System.TIME_12_24, "24",
+        )
+        show(updatedAt = Instant.parse("2026-12-16T20:30:00Z"))
+        compose.onNodeWithText("Last updated 14:30").assertExists()
+    }
+
+    @Test
+    fun a_row_click_names_its_action_and_switches_with_its_state() {
+        show()
+        val label = { compose.onNodeWithTag("weather-row-a").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label }
+        assertEquals("Expand forecast", label())
+        compose.onNodeWithTag("weather-row-a").performClick()
+        assertEquals("Collapse forecast", label())
     }
 
     @Test

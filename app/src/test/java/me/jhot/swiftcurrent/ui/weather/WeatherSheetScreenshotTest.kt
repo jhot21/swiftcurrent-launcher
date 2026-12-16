@@ -53,6 +53,7 @@ class WeatherSheetScreenshotTest {
     private fun graph(
         hours: Int,
         start: String,
+        end: String? = null,
         temperature: (Int) -> Double? = { null },
         feelsLike: (Int) -> Double? = { null },
         wind: (Int) -> Double? = { null },
@@ -65,7 +66,7 @@ class WeatherSheetScreenshotTest {
         val from = Instant.parse(start)
         fun <T> series(f: (Int) -> T?) = List(hours) { f(it) }
         return PeriodGraph(
-            from, from.plusSeconds(hours * 3600L),
+            from, end?.let { Instant.parse(it) } ?: from.plusSeconds(hours * 3600L),
             series(temperature), series(feelsLike), series(wind), series(gust), series(precip), series(sky), series(humidity),
             units.first, units.second,
         )
@@ -102,6 +103,28 @@ class WeatherSheetScreenshotTest {
         gust = { if (it == 4) 24.0 else null },
     )
 
+    // The period in progress, opened at 17:50: the first hour is clipped to ten minutes.
+    private val inProgress = graph(
+        hours = 13,
+        start = "2026-12-16T23:50:00Z",
+        end = "2026-12-17T12:00:00Z",
+        temperature = { 38.0 - it * 0.8 },
+        feelsLike = { 33.0 - it * 0.9 },
+        wind = { 12.0 + (it % 4) * 2 },
+        precip = { listOf(10, 20, 40, 70, 80, 60, 30, 20, 10, 10, 0, 0, 0)[it] },
+        sky = { 60 + it * 3 },
+    )
+
+    // The last ten minutes of a period: a single sample that must still be on the canvas.
+    private val lastTenMinutes = graph(
+        hours = 1,
+        start = "2026-12-17T11:50:00Z",
+        end = "2026-12-17T12:00:00Z",
+        temperature = { 31.0 },
+        wind = { 6.0 },
+        precip = { 30 },
+    )
+
     private val temperatureOnly = graph(hours = 12, start = "2026-12-17T13:00:00Z", temperature = { 40.0 + it })
 
     private val metric = graph(
@@ -130,6 +153,13 @@ class WeatherSheetScreenshotTest {
         Scene("metric", metric),
         Scene("one-hour gust", oneHourGust),
         Scene("temperature only", temperatureOnly),
+    )
+
+    @Test
+    fun weatherGraph_gallery_clipped() = gallery(
+        "weatherGraph_gallery_clipped",
+        Scene("in progress, opened at 17:50", inProgress),
+        Scene("last ten minutes of a period", lastTenMinutes),
     )
 
     @Test

@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.ui.weather
 
+import android.content.res.Resources
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
@@ -69,17 +72,48 @@ class GraphPanel(
     val maxLabel: String,
     val ticks: List<GraphTick>,
     @StringRes val caption: Int,
+    val slots: List<GraphSlot>,
 )
 
+/**
+ * Where one hourly sample sits on the shared time axis, as shares of the window's width: [center] is the middle of
+ * its hour clipped to the window, [width] that clipped hour's share. A window that starts or ends off the hour
+ * (the period in progress) has a short first or last slot, and the slots still end exactly at 1.
+ */
+class GraphSlot(val center: Float, val width: Float)
+
+internal fun graphSlots(graph: PeriodGraph, count: Int): List<GraphSlot> {
+    val span = Duration.between(graph.from, graph.to).toMillis().toDouble()
+    if (span <= 0.0) return emptyList()
+    return List(count) { n ->
+        val start = n * MILLIS_PER_HOUR
+        val end = minOf(start + MILLIS_PER_HOUR, span.toLong())
+        GraphSlot(((start + end) / 2.0 / span).toFloat(), ((end - start) / span).toFloat())
+    }
+}
+
+private const val MILLIS_PER_HOUR = 3_600_000L
+
+/** The wall-clock pattern for the phone's 12/24-hour choice: ticks show the hour, "Last updated" the minutes too. */
+internal fun timePattern(locale: Locale, use24h: Boolean, minutes: Boolean): String {
+    val skeleton = when {
+        use24h -> "Hm"
+        minutes -> "hma"
+        else -> "ha"
+    }
+    return DateFormat.getBestDateTimePattern(locale, skeleton)
+}
+
 /** The pure layout of [graph]: panels with nothing to draw are left out, gusts only appear when NWS gave some. */
-internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List<GraphPanel> {
+internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24h: Boolean): List<GraphPanel> {
     val ticks = graphTicks(graph.from, graph.to, zone).let { instants ->
         val span = Duration.between(graph.from, graph.to).toMillis().toFloat()
-        val format = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "j"), locale).withZone(zone)
+        val format = DateTimeFormatter.ofPattern(timePattern(locale, use24h, minutes = false), locale).withZone(zone)
         instants.map { GraphTick(Duration.between(graph.from, it).toMillis() / span, format.format(it)) }
     }
 
     fun List<Double?>.has() = any { it != null }
+    val slots = graphSlots(graph, listOf(graph.temperature, graph.feelsLike, graph.wind, graph.gust, graph.precip, graph.sky, graph.humidity).maxOf { it.size })
     val panels = mutableListOf<GraphPanel>()
 
     if (graph.temperature.has() || graph.feelsLike.has()) {
@@ -94,6 +128,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
             PanelKind.TEMPERATURE, lines, emptyList(), low, high,
             "${low.roundToInt()}°", "${high.roundToInt()}°", ticks,
             if (graph.feelsLike.has() && graph.temperature.has()) R.string.weather_graph_caption_temperature_feels else R.string.weather_graph_caption_temperature,
+            slots,
         )
     }
 
@@ -102,7 +137,9 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
             if (graph.wind.has()) add(GraphLine(LineStyle.SOLID, dim = false, graph.wind))
             if (graph.gust.has()) add(GraphLine(LineStyle.DOTTED, dim = false, graph.gust))
         }
-        val high = lines.flatMap { it.values }.filterNotNull().max()
+        // A floor under the scale, so an all-calm stretch sits on the baseline instead of at mid-height.
+        val floor = if (graph.windUnit == WindUnit.MPH) 10.0 else 16.0
+        val high = maxOf(lines.flatMap { it.values }.filterNotNull().max(), floor)
         val unit = when (graph.windUnit) {
             WindUnit.MPH -> "mph"
             WindUnit.KMH -> "km/h"
@@ -110,12 +147,13 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
         panels += GraphPanel(
             PanelKind.WIND, lines, emptyList(), 0.0, high, "0 $unit", "${high.roundToInt()} $unit", ticks,
             if (graph.gust.has()) R.string.weather_graph_caption_wind_gusts else R.string.weather_graph_caption_wind,
+            slots,
         )
     }
 
     // Bars and two lines on one 0-100 scale read as crowded, so the chance of rain has a panel of its own.
     if (graph.precip.any { it != null }) {
-        panels += GraphPanel(PanelKind.PRECIPITATION, emptyList(), graph.precip, 0.0, 100.0, "0%", "100%", ticks, R.string.weather_graph_caption_precip)
+        panels += GraphPanel(PanelKind.PRECIPITATION, emptyList(), graph.precip, 0.0, 100.0, "0%", "100%", ticks, R.string.weather_graph_caption_precip, slots)
     }
     val sky = graph.sky.map { it?.toDouble() }
     val humidity = graph.humidity.map { it?.toDouble() }
@@ -129,7 +167,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale): List
             sky.has() -> R.string.weather_graph_caption_sky
             else -> R.string.weather_graph_caption_humidity
         }
-        panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks, caption)
+        panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks, caption, slots)
     }
     return panels
 }
@@ -141,9 +179,11 @@ private val LabelWidth = 48.dp
 @Composable
 fun PeriodGraphView(graph: PeriodGraph, zone: ZoneId, modifier: Modifier = Modifier) {
     val locale = LocalLocale.current.platformLocale
-    val panels = remember(graph, zone, locale) { graphPanels(graph, zone, locale) }
+    val use24h = DateFormat.is24HourFormat(LocalContext.current)
+    val panels = remember(graph, zone, locale, use24h) { graphPanels(graph, zone, locale, use24h) }
     if (panels.isEmpty()) return
-    val spoken = spokenDescription(graph, panels)
+    val resources = LocalContext.current.resources
+    val spoken = remember(graph, panels, resources) { spokenDescription(resources, graph, panels) }
     val fontScale = LocalDensity.current.fontScale
     Column(modifier.testTag("period-graph").clearAndSetSemantics { contentDescription = spoken }) {
         panels.forEach { panel ->
@@ -156,7 +196,7 @@ fun PeriodGraphView(graph: PeriodGraph, zone: ZoneId, modifier: Modifier = Modif
                     AppText(panel.maxLabel, AppType.caption, color = Tokens.dimText, maxLines = 1)
                     AppText(panel.minLabel, AppType.caption, color = Tokens.dimText, maxLines = 1)
                 }
-                PanelCanvas(panel, graph, Modifier.weight(1f).height(PanelHeight * fontScale).testTag(tagFor(panel.kind)))
+                PanelCanvas(panel, Modifier.weight(1f).height(PanelHeight * fontScale).clipToBounds().testTag(tagFor(panel.kind)))
             }
         }
         val ticks = panels.first().ticks
@@ -193,10 +233,8 @@ private fun BoxWithTicks(ticks: List<GraphTick>, modifier: Modifier) {
 }
 
 @Composable
-private fun PanelCanvas(panel: GraphPanel, graph: PeriodGraph, modifier: Modifier) {
+private fun PanelCanvas(panel: GraphPanel, modifier: Modifier) {
     Canvas(modifier) {
-        val spanHours = Duration.between(graph.from, graph.to).toMillis() / 3_600_000.0
-        val hourWidth = (size.width / spanHours).toFloat()
         val strokeWidth = 2.dp.toPx()
         // Faint baseline and tick marks, so the time axis reads without gridlines competing with the data.
         drawLine(Tokens.dimText, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
@@ -213,14 +251,15 @@ private fun PanelCanvas(panel: GraphPanel, graph: PeriodGraph, modifier: Modifie
         panel.bars.forEachIndexed { index, value ->
             if (value == null || value <= 0) return@forEachIndexed
             val top = y(value.toDouble())
-            val width = hourWidth * 0.6f
-            drawRect(Tokens.dimText, Offset(index * hourWidth + (hourWidth - width) / 2, top), Size(width, size.height - top))
+            val slot = panel.slots[index]
+            val width = slot.width * size.width * 0.6f
+            drawRect(Tokens.dimText, Offset(slot.center * size.width - width / 2, top), Size(width, size.height - top))
         }
-        panel.lines.forEach { line -> drawSeries(line, hourWidth, strokeWidth, ::y) }
+        panel.lines.forEach { line -> drawSeries(line, panel.slots, strokeWidth, ::y) }
     }
 }
 
-private fun DrawScope.drawSeries(line: GraphLine, hourWidth: Float, strokeWidth: Float, y: (Double) -> Float) {
+private fun DrawScope.drawSeries(line: GraphLine, slots: List<GraphSlot>, strokeWidth: Float, y: (Double) -> Float) {
     val effect = when (line.style) {
         LineStyle.SOLID -> null
         LineStyle.DASHED -> PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
@@ -231,11 +270,11 @@ private fun DrawScope.drawSeries(line: GraphLine, hourWidth: Float, strokeWidth:
     graphRuns(line.values).forEach { run ->
         if (run.size == 1) {
             // A one-hour value has no segment to stroke, so it is a dot.
-            drawCircle(color, strokeWidth * 0.75f, Offset((run[0].index + 0.5f) * hourWidth, y(run[0].value)))
+            drawCircle(color, strokeWidth * 0.75f, Offset(slots[run[0].index].center * size.width, y(run[0].value)))
         } else {
             val path = Path()
             run.forEachIndexed { n, point ->
-                val x = (point.index + 0.5f) * hourWidth
+                val x = slots[point.index].center * size.width
                 if (n == 0) path.moveTo(x, y(point.value)) else path.lineTo(x, y(point.value))
             }
             drawPath(path, color, style = stroke)
@@ -260,24 +299,22 @@ internal fun graphRuns(values: List<Double?>): List<List<GraphPoint>> {
     return runs
 }
 
-@Composable
-private fun spokenDescription(graph: PeriodGraph, panels: List<GraphPanel>): String {
+private fun spokenDescription(resources: Resources, graph: PeriodGraph, panels: List<GraphPanel>): String {
     val parts = buildList {
         panels.forEach { panel ->
             when (panel.kind) {
                 PanelKind.TEMPERATURE -> {
                     // The headline range is the temperature's own; feels-like only stands in when there is none.
                     val values = graph.temperature.filterNotNull().ifEmpty { graph.feelsLike.filterNotNull() }
-                    add(stringResource(R.string.weather_graph_spoken_temperature, values.min().roundToInt(), values.max().roundToInt()))
+                    add(resources.getString(R.string.weather_graph_spoken_temperature, values.min().roundToInt(), values.max().roundToInt()))
                 }
-                PanelKind.WIND -> add(
-                    stringResource(
-                        if (graph.windUnit == WindUnit.MPH) R.string.weather_graph_spoken_wind_mph else R.string.weather_graph_spoken_wind_kmh,
-                        panel.rangeMax.roundToInt(),
-                    ),
-                )
+                PanelKind.WIND -> {
+                    // The real maximum, not the scale's floor.
+                    val top = (graph.wind + graph.gust).filterNotNull().max().roundToInt()
+                    add(resources.getString(if (graph.windUnit == WindUnit.MPH) R.string.weather_graph_spoken_wind_mph else R.string.weather_graph_spoken_wind_kmh, top))
+                }
                 PanelKind.SKY -> Unit
-                PanelKind.PRECIPITATION -> panel.bars.filterNotNull().maxOrNull()?.takeIf { it > 0 }?.let { add(stringResource(R.string.weather_graph_spoken_precip, it)) }
+                PanelKind.PRECIPITATION -> panel.bars.filterNotNull().maxOrNull()?.takeIf { it > 0 }?.let { add(resources.getString(R.string.weather_graph_spoken_precip, it)) }
             }
         }
     }

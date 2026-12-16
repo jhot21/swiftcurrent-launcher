@@ -194,13 +194,15 @@ class HomeWeatherBlockTest {
 
     @Test
     fun the_tap_target_fills_the_block_and_is_at_least_two_lines_tall() {
-        // 1x, and a narrow screen at 2x where the glyph and wind are gone.
-        for ((width, scale) in listOf(411 to 1f, 360 to 1f, 400 to 2f)) {
+        // 1x, a small font scale (the block must not shrink under the 48 dp touch target), and a narrow screen at 2x
+        // where the glyph and wind are gone.
+        for ((index, case) in listOf(411 to 1f, 360 to 1f, 411 to 0.85f, 400 to 2f).withIndex()) {
+            val (width, scale) = case
             weatherTaps = 0
-            if (width == 411) show(weather()) else recompose(weather(), widthDp = width, fontScale = scale)
+            if (index == 0) show(weather()) else recompose(weather(), widthDp = width, fontScale = scale)
             val bounds = blockBounds()
             val clock = compose.onNodeWithTag("clock").getBoundsInRoot()
-            assert(bounds.height >= 40.dp) { "$width/$scale: ${bounds.height}" }
+            assert(bounds.height >= 48.dp) { "$width/$scale: ${bounds.height}" }
             assert(bounds.width > 0.dp && bounds.left >= clock.right) { "$width/$scale: $bounds" }
             // The right edge, away from the text.
             compose.onNodeWithTag("home-weather").performTouchInput { click(Offset(this.width - 2f, 2f)) }

@@ -248,6 +248,25 @@ class WeatherCacheTest {
     }
 
     @Test
+    fun a_failed_series_write_still_saves_the_rows_and_leaves_no_series() = runBlocking {
+        val oldEntry = sampleEntry()
+        val newFetchedAt = fetchedAt.plusSeconds(600)
+        val newEntry = oldEntry.copy(forecast = oldEntry.forecast!!.copy(fetchedAt = newFetchedAt))
+        cacheIn().write(oldEntry, sampleSeries())
+
+        // A non-empty directory where the series temp file goes makes the series write fail.
+        val blocker = tmp.root.resolve("weather-series.json.tmp")
+        blocker.mkdir()
+        blocker.resolve("keep").writeText("x")
+
+        cacheIn().write(newEntry, sampleSeries(at = newFetchedAt))
+
+        assertEquals(newEntry, cacheIn().read())
+        assertFalse(tmp.root.resolve("weather-series.json").exists())
+        assertNull(cacheIn().readSeries(newFetchedAt))
+    }
+
+    @Test
     fun series_file_is_written_before_the_rows_file() = runBlocking {
         val oldEntry = sampleEntry()
         val newFetchedAt = fetchedAt.plusSeconds(600)

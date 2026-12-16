@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
@@ -73,8 +74,9 @@ fun WeatherSheet(
     val locale = LocalLocale.current.platformLocale
     // The key, not the row, so a rotation keeps the open row.
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val timeFormat = remember(locale, zone) {
-        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "jm"), locale).withZone(zone)
+    val use24h = DateFormat.is24HourFormat(LocalContext.current)
+    val timeFormat = remember(locale, zone, use24h) {
+        DateTimeFormatter.ofPattern(timePattern(locale, use24h, minutes = true), locale).withZone(zone)
     }
     LazySheetScaffold(
         title = stringResource(R.string.weather_title),
@@ -103,6 +105,7 @@ fun WeatherSheet(
 @Composable
 private fun ForecastRowItem(row: ForecastRow, open: Boolean, onClick: () -> Unit, graph: @Composable () -> Unit) {
     val density = LocalDensity.current
+    val action = stringResource(if (open) R.string.weather_row_action_collapse else R.string.weather_row_action_expand)
     val state = stringResource(if (open) R.string.weather_row_expanded else R.string.weather_row_collapsed)
     val title = stringResource(
         R.string.weather_row_title,
@@ -113,7 +116,7 @@ private fun ForecastRowItem(row: ForecastRow, open: Boolean, onClick: () -> Unit
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(
             Modifier.fillMaxWidth().testTag("weather-row-${row.key}")
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
                 .semantics { stateDescription = state },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
