@@ -27,6 +27,11 @@ class Gridpoint internal constructor(
     internal val windGust: List<GridInterval<Double>>,
     internal val heatIndex: List<GridInterval<Double>>,
     internal val windChill: List<GridInterval<Double>>,
+    internal val temperature: List<GridInterval<Double>> = emptyList(),
+    internal val apparentTemperature: List<GridInterval<Double>> = emptyList(),
+    internal val skyCover: List<GridInterval<Double>> = emptyList(),
+    internal val relativeHumidity: List<GridInterval<Double>> = emptyList(),
+    internal val precipChance: List<GridInterval<Double>> = emptyList(),
 )
 
 fun parseGridpoint(json: String): Gridpoint? {
@@ -39,6 +44,11 @@ fun parseGridpoint(json: String): Gridpoint? {
             windGust = properties.numberSeries("windGust", "wmoUnit:km_h-1"),
             heatIndex = properties.numberSeries("heatIndex", "wmoUnit:degC"),
             windChill = properties.numberSeries("windChill", "wmoUnit:degC"),
+            temperature = properties.numberSeries("temperature", "wmoUnit:degC"),
+            apparentTemperature = properties.numberSeries("apparentTemperature", "wmoUnit:degC"),
+            skyCover = properties.numberSeries("skyCover", "wmoUnit:percent"),
+            relativeHumidity = properties.numberSeries("relativeHumidity", "wmoUnit:percent"),
+            precipChance = properties.numberSeries("probabilityOfPrecipitation", "wmoUnit:percent"),
         )
     } catch (_: Exception) {
         null

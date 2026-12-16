@@ -323,4 +323,32 @@ class NwsGridpointTest {
 
         assertEquals(Condition.entries.toSet(), produced)
     }
+
+    @Test
+    fun parses_temperature_feels_like_sky_humidity_and_precip_series() {
+        val json = """{"properties":{
+            "temperature":${numberSeries("wmoUnit:degC", "2026-12-16T17:00:00+00:00/PT3H" to "4.5")},
+            "apparentTemperature":${numberSeries("wmoUnit:degC", "2026-12-16T17:00:00+00:00/PT3H" to "1.5")},
+            "skyCover":${numberSeries("wmoUnit:percent", "2026-12-16T17:00:00+00:00/PT3H" to "80")},
+            "relativeHumidity":${numberSeries("wmoUnit:percent", "2026-12-16T17:00:00+00:00/PT3H" to "65")},
+            "probabilityOfPrecipitation":${numberSeries("wmoUnit:percent", "2026-12-16T17:00:00+00:00/PT3H" to "30")}
+        }}"""
+        val grid = parseGridpoint(json)!!
+
+        assertEquals(4.5, grid.temperature.single().value, 0.0)
+        assertEquals(1.5, grid.apparentTemperature.single().value, 0.0)
+        assertEquals(80.0, grid.skyCover.single().value, 0.0)
+        assertEquals(65.0, grid.relativeHumidity.single().value, 0.0)
+        assertEquals(30.0, grid.precipChance.single().value, 0.0)
+        assertEquals(Instant.parse("2026-12-16T20:00:00Z"), grid.temperature.single().end)
+    }
+
+    @Test
+    fun a_series_with_an_unexpected_unit_is_absent() {
+        val json = """{"properties":{
+            "temperature":${numberSeries("wmoUnit:degF", "2026-12-16T17:00:00+00:00/PT3H" to "40")}
+        }}"""
+
+        assertEquals(emptyList<Any>(), parseGridpoint(json)!!.temperature.toList())
+    }
 }
