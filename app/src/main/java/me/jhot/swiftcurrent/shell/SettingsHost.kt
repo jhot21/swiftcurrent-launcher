@@ -151,6 +151,8 @@ fun SettingsHost(
         if (permission == weatherPermission) {
             weatherGranted = granted
             if (granted) {
+                weatherAskedAndDenied = false
+                model.weatherAskedAndDenied = false
                 scope.launch {
                     model.update { SettingsEdits.setWeatherEnabled(it, true) }
                     model.refreshWeather()
@@ -271,6 +273,9 @@ fun SettingsHost(
                             weatherRequester.request(weatherPermission)
                         }
                     } else {
+                        // A stale denial must not keep an off switch reporting a permission problem.
+                        weatherAskedAndDenied = false
+                        model.weatherAskedAndDenied = false
                         model.clearWeather()
                         edit { SettingsEdits.setWeatherEnabled(it, false) }
                     }
