@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,6 +36,7 @@ import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
 import me.jhot.swiftcurrent.ui.design.Tokens
+import me.jhot.swiftcurrent.weather.HomeWeather
 
 /** [archived]: the app is archived by the system, so a tap downloads it again; Home marks it. */
 data class HomeRow(val entry: Entry, val label: String, val missing: Boolean, val archived: Boolean = false)
@@ -52,6 +54,8 @@ data class HomeUiState(
     val anyStored: Boolean,
     /** The end of [nextEvent] (" · today +1") that must stay visible when the title is cut. Empty: the whole line truncates. */
     val nextEventTail: String = "",
+    /** Today's weather beside the clock; null draws nothing (off, no permission, no data, or outside NWS coverage). */
+    val weather: HomeWeather? = null,
 )
 
 /**
@@ -104,15 +108,24 @@ fun HomeScreen(
             val agendaTap = Modifier.fillMaxWidth().padding(end = strip).clickable(onClick = onAgenda)
                 .padding(start = Tokens.homeGutter, end = (Tokens.homeGutter - strip).coerceAtLeast(0.dp))
             Column(Modifier.fillMaxWidth()) {
-                AppText(
-                    state.clock, AppType.clock,
-                    Modifier.padding(horizontal = Tokens.homeGutter).testTag("clock").combinedClickable(
-                        onClickLabel = stringResource(R.string.home_clock_alarms),
-                        onLongClickLabel = stringResource(R.string.home_clock_open_app),
-                        onLongClick = onClockHold,
-                        onClick = onClock,
-                    ),
-                )
+                // The clock keeps one node and one set of handlers whether or not weather is beside it. Its end gutter is
+                // only layout (the padding sits outside the tag), so with weather it gives that width to the readout.
+                val weather = state.weather
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    AppText(
+                        state.clock, AppType.clock,
+                        Modifier.padding(start = Tokens.homeGutter, end = if (weather == null) Tokens.homeGutter else 0.dp)
+                            .testTag("clock").combinedClickable(
+                                onClickLabel = stringResource(R.string.home_clock_alarms),
+                                onLongClickLabel = stringResource(R.string.home_clock_open_app),
+                                onLongClick = onClockHold,
+                                onClick = onClock,
+                            ),
+                    )
+                    if (weather != null) {
+                        HomeWeatherBlock(weather, Modifier.weight(1f).padding(start = 8.dp, end = Tokens.homeGutter))
+                    }
+                }
                 AppText(
                     state.date, AppType.body, Modifier.testTag("date").then(agendaTap),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

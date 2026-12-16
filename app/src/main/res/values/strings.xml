@@ -475,6 +475,14 @@
     <string name="alarm_open_clock">Open Clock</string>
     <!-- The time on Home: a tap opens the alarm list, a long press the phone's own clock app. -->
     <string name="home_clock_alarms">Alarms</string>
+    <!-- The weather beside the clock on Home. -->
+    <string name="home_weather_temp">%1$d°</string>
+    <string name="home_weather_separator">" / "</string>
+    <string name="home_weather_precip_rain">%1$d%% rain</string>
+    <string name="home_weather_precip_snow">%1$d%% snow</string>
+    <string name="home_weather_wind_mph">%1$d mph</string>
+    <string name="home_weather_wind_kmh">%1$d km/h</string>
+    <string name="home_weather_spoken">Weather: %1$s</string>
     <string name="home_clock_open_app">Open clock app</string>
     <string name="home_clock_no_app">No clock app found</string>
     <!-- Alarm list and editor. -->
