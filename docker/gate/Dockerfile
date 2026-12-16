@@ -2,7 +2,7 @@
 # for pixel and text rendering depends on the JDK and the fonts installed, so the gate and CI both
 # run in this one image instead of on whatever machine happens to be at hand. It is linux/amd64
 # only: Android's aapt2 ships only as an x86-64 Linux binary. See docs/CONTRIBUTING.md.
-FROM eclipse-temurin:17.0.13_11-jdk@sha256:0613a19436dc8f745914b25235d43f3b0eddb8d432d19edce30ffaf2d2f95403
+FROM eclipse-temurin:17.0.21.1_2-jdk-noble@sha256:5f91a9572227f2c3a4bc660386ca2c07eb2d280eec1d5f395fa08f4d18c9712e
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends unzip curl ca-certificates fontconfig \
