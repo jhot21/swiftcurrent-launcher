@@ -25,6 +25,7 @@ private class FakeConnection(
     /** A read that waits here, as a stuck network does: a disconnect does not release it. */
     private val stuck: CountDownLatch? = null,
     private val readBlowsUp: Boolean = false,
+    private val connectFails: IOException? = null,
 ) : HttpURLConnection(URL("https://api.weather.gov/")) {
     @Volatile var disconnected = false
     val reading = CountDownLatch(1)
@@ -34,7 +35,10 @@ private class FakeConnection(
         headers[key] = value
     }
 
-    override fun getResponseCode() = status
+    override fun getResponseCode(): Int {
+        connectFails?.let { throw it }
+        return status
+    }
 
     override fun getInputStream(): InputStream {
         reading.countDown()
@@ -87,8 +91,8 @@ class WeatherHttpTest {
         assertEquals(null, connection.headers["Accept-Encoding"])
         assertFalse(connection.instanceFollowRedirects)
         assertFalse(connection.useCaches)
-        assertEquals(5_000, connection.connectTimeout)
-        assertEquals(5_000, connection.readTimeout)
+        assertEquals(10_000, connection.connectTimeout)
+        assertEquals(10_000, connection.readTimeout)
         assertTrue(connection.disconnected)
     }
 
@@ -154,6 +158,22 @@ class WeatherHttpTest {
         assertEquals(HttpOutcome.Failed, withTimeout(5_000) { answer.await() })
         assertTrue(connection.disconnected)
         assertEquals(listOf("timeout"), logged)
+    }
+
+    private fun logOf(connection: HttpURLConnection): List<String> {
+        val logged = mutableListOf<String>()
+        val client = HttpWeatherHttp(open = { connection }, log = { _, outcome -> logged += outcome })
+        assertEquals(HttpOutcome.Failed, runBlocking { client.get(url) })
+        return logged
+    }
+
+    @Test
+    fun a_failed_request_logs_its_cause_not_just_failed() {
+        assertEquals(listOf("failed http 503"), logOf(FakeConnection(status = 503)))
+        assertEquals(listOf("failed http 301"), logOf(FakeConnection(status = 301)))
+        assertEquals(listOf("failed SocketTimeoutException"), logOf(FakeConnection(connectFails = java.net.SocketTimeoutException())))
+        assertEquals(listOf("failed UnknownHostException"), logOf(FakeConnection(connectFails = java.net.UnknownHostException())))
+        assertEquals(listOf("failed too_large"), logOf(FakeConnection(body = "a".repeat(512 * 1024 + 1))))
     }
 
     @Test

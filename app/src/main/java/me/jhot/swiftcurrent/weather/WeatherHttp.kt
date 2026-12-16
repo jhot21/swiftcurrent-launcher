@@ -40,18 +40,20 @@ class HttpWeatherHttp(
     private val open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection },
     // A name lookup that never answers holds its thread, so a few are all this may take from the ones the app shares.
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(3),
-    private val timeoutMs: Int = 5_000,
+    // api.weather.gov can take several seconds to answer, more on a phone's mobile data.
+    private val timeoutMs: Int = 10_000,
     private val maxBytes: Int = 512 * 1024,
     /** Told how long a request took and how it ended; never what was asked. */
     private val log: (ms: Long, outcome: String) -> Unit = { _, _ -> },
-    private val overallMs: Long = 15_000,
+    private val overallMs: Long = 20_000,
 ) : WeatherHttp {
     override suspend fun get(url: String): HttpOutcome {
         if (!url.startsWith(WEATHER_PREFIX, ignoreCase = true)) return HttpOutcome.Failed
         val started = System.nanoTime()
         val connection = AtomicReference<HttpURLConnection?>()
+        val cause = AtomicReference<String?>()
         // Not a child of the caller: a blocked connect or name lookup cannot be interrupted, and nothing may wait for it.
-        val work = CoroutineScope(SupervisorJob() + io).async { read(url, connection) }
+        val work = CoroutineScope(SupervisorJob() + io).async { read(url, connection, cause) }
         var outcome = "cancelled"
         try {
             val answer = withTimeoutOrNull(overallMs) { work.await() }
@@ -59,7 +61,7 @@ class HttpWeatherHttp(
                 null -> "timeout"
                 is HttpOutcome.Body -> "ok"
                 HttpOutcome.NotFound -> "not_found"
-                HttpOutcome.Failed -> "failed"
+                HttpOutcome.Failed -> cause.get()?.let { "failed $it" } ?: "failed"
             }
             return answer ?: HttpOutcome.Failed
         } finally {
@@ -69,7 +71,12 @@ class HttpWeatherHttp(
         }
     }
 
-    private fun CoroutineScope.read(url: String, held: AtomicReference<HttpURLConnection?>): HttpOutcome {
+    /** [cause] gets why a failure failed, for the log only: a status code or an exception's class, never the address. */
+    private fun CoroutineScope.read(
+        url: String,
+        held: AtomicReference<HttpURLConnection?>,
+        cause: AtomicReference<String?>,
+    ): HttpOutcome {
         var connection: HttpURLConnection? = null
         return try {
             connection = open(url)
@@ -86,15 +93,22 @@ class HttpWeatherHttp(
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_OK -> Unit
                 HttpURLConnection.HTTP_NOT_FOUND -> return HttpOutcome.NotFound
-                else -> return HttpOutcome.Failed
+                else -> {
+                    cause.set("http ${connection.responseCode}")
+                    return HttpOutcome.Failed
+                }
             }
             val bytes = connection.inputStream.use { it.readNBytes(maxBytes + 1) }
-            if (bytes.size > maxBytes) return HttpOutcome.Failed
+            if (bytes.size > maxBytes) {
+                cause.set("too_large")
+                return HttpOutcome.Failed
+            }
             HttpOutcome.Body(String(bytes, Charsets.UTF_8))
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // Offline, refused, or a malformed address: all the same to the owner.
+        } catch (e: Exception) {
+            // Offline, refused, or a malformed address: all the same to the owner, but not to the log.
+            cause.set(e.javaClass.simpleName)
             HttpOutcome.Failed
         } finally {
             close(connection)
