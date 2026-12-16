@@ -256,4 +256,74 @@ class HomeWeatherTest {
         val note = weatherNote(day(windKmh = 40.0, windFromDegrees = fromDegrees), us)
         return (note as WeatherNote.Wind).toDegrees!!
     }
+
+    @Test
+    fun the_thresholds_are_forty_percent_and_fifteen_mph() {
+        assertEquals(40, NOTE_PRECIP_CHANCE_PERCENT)
+        assertEquals(15, NOTE_WIND_MPH)
+    }
+
+    @Test
+    fun literal_precipitation_boundaries() {
+        assertNull(weatherNote(day(precipChancePercent = 39), us))
+        assertEquals(WeatherNote.Precip(40, snow = false), weatherNote(day(precipChancePercent = 40), us))
+    }
+
+    @Test
+    fun literal_wind_boundaries_in_both_units() {
+        // 15 mph is 24.14016 km/h; the test is on the unrounded speed, so 24.1 is out and 24.2 is in.
+        assertNull(weatherNote(day(windKmh = 24.1), metric))
+        assertNull(weatherNote(day(windKmh = 24.1), us))
+        assertEquals(WeatherNote.Wind(24, WindUnit.KMH, null), weatherNote(day(windKmh = 24.2), metric))
+        assertEquals(WeatherNote.Wind(15, WindUnit.MPH, null), weatherNote(day(windKmh = 24.2), us))
+    }
+
+    @Test
+    fun wind_speed_rounds_to_nearest_not_down() {
+        assertEquals(50, (weatherNote(day(windKmh = 50.1), metric) as WeatherNote.Wind).speed)
+        assertEquals(51, (weatherNote(day(windKmh = 50.9), metric) as WeatherNote.Wind).speed)
+        // 50.1 km/h is 31.13 mph and 50.9 km/h is 31.63 mph.
+        assertEquals(31, (weatherNote(day(windKmh = 50.1), us) as WeatherNote.Wind).speed)
+        assertEquals(32, (weatherNote(day(windKmh = 50.9), us) as WeatherNote.Wind).speed)
+    }
+
+    @Test
+    fun wind_is_the_note_when_precipitation_is_below_its_threshold() {
+        assertEquals(WeatherNote.Wind(40, WindUnit.KMH, null), weatherNote(day(precipChancePercent = 39, windKmh = 40.0), metric))
+    }
+
+    @Test
+    fun only_snow_and_blizzard_are_snow() {
+        for (condition in Condition.entries) {
+            val note = weatherNote(day(condition = condition, precipChancePercent = 80), us) as WeatherNote.Precip
+            assertEquals(condition.name, condition == Condition.SNOW || condition == Condition.BLIZZARD, note.snow)
+        }
+    }
+
+    @Test
+    fun wind_arrow_sector_boundaries() {
+        assertEquals('↑', windArrow(22.4))
+        assertEquals('↗', windArrow(22.6))
+        assertEquals('↗', windArrow(67.4))
+        assertEquals('→', windArrow(67.6))
+        assertEquals('↖', windArrow(337.4))
+        assertEquals('↑', windArrow(337.6))
+    }
+
+    @Test
+    fun the_split_unit_countries_keep_their_own_units_through_the_note() {
+        val bahamas = Units.of(Locale("en", "BS"))
+        val britain = Units.of(Locale.UK)
+        assertEquals(WeatherNote.Wind(32, WindUnit.KMH, null), weatherNote(day(windKmh = 32.0), bahamas))
+        assertEquals(WeatherNote.Wind(20, WindUnit.MPH, null), weatherNote(day(windKmh = 32.2), britain))
+        assertEquals(TempUnit.F, homeWeather(showing(), today, bahamas)!!.tempUnit)
+        assertEquals(TempUnit.C, homeWeather(showing(), today, britain)!!.tempUnit)
+    }
+
+    @Test
+    fun countries_outside_the_two_sets_are_celsius_and_kmh() {
+        for (country in listOf("CA", "MX", "FR", "AU", "JP", "IN", "BR", "ZA")) {
+            assertEquals(country, Units(TempUnit.C, WindUnit.KMH), Units.of(Locale("", country)))
+        }
+    }
 }
