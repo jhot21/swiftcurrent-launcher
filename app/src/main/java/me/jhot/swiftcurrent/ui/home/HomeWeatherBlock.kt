@@ -84,7 +84,7 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier) {
                 Box(Modifier.size(side).weatherGlyph(weather.glyph, textColor, tier.stroke * density.fontScale))
                 Spacer(Modifier.width(GLYPH_GAP))
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+            Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
                 AppText(tempText, AppType.body, color = textColor, maxLines = 1)
                 if (showWind) AppText(windText!!, AppType.body, Modifier.testTag("home-weather-wind"), color = Tokens.dimText, maxLines = 1)
             }
