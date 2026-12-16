@@ -161,4 +161,24 @@ class SettingsEditsTest {
         assertTrue(backSettings.weatherEnabled)
         assertEquals(45, backSettings.weatherRefreshMinutes)
     }
+
+    @Test
+    fun weather_can_be_switched_on_and_off_without_touching_other_settings() {
+        val d = LauncherData(settings = Settings(haptics = false, weatherRefreshMinutes = 60))
+        val on = SettingsEdits.setWeatherEnabled(d, true)
+        assertTrue(on.settings.weatherEnabled)
+        assertEquals(d.settings.copy(weatherEnabled = true), on.settings)
+        assertFalse(SettingsEdits.setWeatherEnabled(on, false).settings.weatherEnabled)
+    }
+
+    @Test
+    fun the_weather_interval_snaps_to_the_nearest_choice() {
+        fun minutes(m: Int) = SettingsEdits.setWeatherRefreshMinutes(LauncherData(), m).settings.weatherRefreshMinutes
+        assertEquals(30, minutes(29))
+        assertEquals(30, minutes(30))
+        assertEquals(180, minutes(500))
+        assertEquals(10, minutes(1))
+        assertEquals(60, minutes(70))
+        assertEquals(120, minutes(110))
+    }
 }

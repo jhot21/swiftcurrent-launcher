@@ -38,6 +38,30 @@ class SettingsScreenshotTest {
     }
 
     @Test
+    fun home_weather_section_states() {
+        var state by mutableIntStateOf(0)
+        compose.setContent {
+            when (state) {
+                0 -> weatherHome(enabled = false)
+                1 -> weatherHome(enabled = true, minutes = 60)
+                2 -> weatherHome(enabled = true, status = WeatherStatus.PermissionDenied)
+                else -> weatherHome(enabled = true, status = WeatherStatus.PermissionBlocked)
+            }
+        }
+        listOf("off", "on", "denied", "blocked").forEachIndexed { i, name ->
+            state = i
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("src/test/snapshots/settings_home_weather_$name.png")
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun weatherHome(enabled: Boolean, status: WeatherStatus = WeatherStatus.Ok, minutes: Int = 30) = HomeSettings(
+        calendarGranted = true, onFavorites = {}, onCalendars = {}, onGrantCalendar = {},
+        weatherEnabled = enabled, weatherStatus = status, weatherRefreshMinutes = minutes,
+    )
+
+    @Test
     fun search_and_advanced_pages() {
         var page by mutableIntStateOf(0)
         compose.setContent {

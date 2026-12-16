@@ -46,6 +46,15 @@ object SettingsEdits {
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 
+    fun setWeatherEnabled(d: LauncherData, on: Boolean): LauncherData =
+        d.copy(settings = d.settings.copy(weatherEnabled = on))
+
+    /** Snaps to the nearest of [WEATHER_INTERVAL_CHOICES], so a hand-edited or restored value still reads as a choice. */
+    fun setWeatherRefreshMinutes(d: LauncherData, minutes: Int): LauncherData {
+        val nearest = WEATHER_INTERVAL_CHOICES.minBy { kotlin.math.abs(it - minutes) }
+        return d.copy(settings = d.settings.copy(weatherRefreshMinutes = nearest))
+    }
+
     fun setHaptics(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(haptics = on))
 

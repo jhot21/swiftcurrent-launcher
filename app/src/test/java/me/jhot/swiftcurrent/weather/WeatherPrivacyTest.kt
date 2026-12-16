@@ -23,4 +23,14 @@ class WeatherPrivacyTest {
         assertTrue(privacy.contains("off until", ignoreCase = true))
         assertTrue(privacy.contains("switched on", ignoreCase = true))
     }
+
+    @Test
+    fun the_settings_text_names_the_host_says_the_location_is_rounded_and_off_means_nothing_is_sent() {
+        val strings = File("src/main/res/values/strings.xml").readText()
+        val text = Regex("""<string name="settings_weather_show_desc">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .find(strings)?.groupValues?.get(1) ?: error("settings_weather_show_desc is missing")
+        assertTrue(text.contains("api.weather.gov"))
+        assertTrue(text.contains("rounded", ignoreCase = true))
+        assertTrue(text.contains("Nothing is sent while this is off"))
+    }
 }

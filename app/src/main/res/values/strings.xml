@@ -326,6 +326,22 @@
     <string name="settings_home_calendar_access">Allow calendar access</string>
     <string name="settings_home_calendar_access_desc">Needed to show your next event on Home</string>
 
+    <string name="settings_weather_section">Weather</string>
+    <string name="settings_weather_show">Show weather</string>
+    <string name="settings_weather_show_desc">Shows today\'s forecast beside the clock on Home and on each day in the agenda. Sends your location, rounded to about 1 km, to api.weather.gov (the US National Weather Service). Nothing is sent while this is off.</string>
+    <string name="settings_weather_denied">Location permission was denied, so weather is off.</string>
+    <string name="settings_weather_open_settings">Open the app\'s settings to allow location</string>
+    <string name="settings_weather_no_coverage">Weather isn\'t available at your location.</string>
+    <string name="settings_weather_interval">Refresh every</string>
+    <plurals name="settings_weather_interval_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="settings_weather_interval_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+
     <string name="settings_apps_list_section">App list</string>
     <string name="settings_apps_sort">Sort app list by usage</string>
     <string name="settings_apps_sort_desc">Your most used apps first within each letter</string>
