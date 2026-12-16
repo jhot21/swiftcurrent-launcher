@@ -30,6 +30,8 @@
     <!-- Web search suggestions: off unless switched on in Search settings, and then only text typed under a web
          search's pill is sent, to that engine. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Weather only: used only when weather is switched on, and rounded to about 1 km before anything is sent. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Favorites can depend on which Bluetooth devices are connected. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Favorites can depend on which Meld modes are active; Meld defines this permission. -->
