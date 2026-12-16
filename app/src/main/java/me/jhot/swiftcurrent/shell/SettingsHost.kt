@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -55,6 +56,14 @@ import me.jhot.swiftcurrent.ui.settings.SettingsEdits
 import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoot
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
+import me.jhot.swiftcurrent.ui.settings.weatherStatus
+
+private class SettingsRead(
+    val calendarGranted: Boolean,
+    val lockOn: Boolean,
+    val shortcutsWork: Boolean,
+    val weatherGranted: Boolean,
+)
 
 /**
  * The one restore path (a picked document and the recovery offer both end here). After a restore the
@@ -104,6 +113,7 @@ fun SettingsHost(
     model: ShellData,
     io: CoroutineDispatcher,
     nav: SettingsNav,
+    permissions: PermissionRequesterFactory,
     onExit: () -> Unit,
     onFavorites: () -> Unit,
     onSetup: () -> Unit,
@@ -114,6 +124,7 @@ fun SettingsHost(
     val route by nav.current.collectAsState()
     val data by model.data.collectAsState()
     val apps by model.namedApps.collectAsState()
+    val weatherState by model.weather.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -131,16 +142,54 @@ fun SettingsHost(
     var calendarGranted by remember { mutableStateOf(deps.permissions.calendarGranted()) }
     var shortcutsWork by remember { mutableStateOf<Boolean?>(null) }
     var lockOn by remember { mutableStateOf(deps.permissions.lockServiceOn()) }
+    val weatherPermission = Manifest.permission.ACCESS_COARSE_LOCATION
+    var weatherGranted by remember { mutableStateOf(deps.permissions.permissionGranted(weatherPermission)) }
+    var weatherCanAskAgain by remember { mutableStateOf(false) }
+    var weatherAskedAndDenied by remember { mutableStateOf(model.weatherAskedAndDenied) }
+    val weatherRequesterRef = remember { arrayOfNulls<PermissionRequester>(1) }
+    val weatherRequester = permissions { permission, granted ->
+        if (permission == weatherPermission) {
+            weatherGranted = granted
+            if (granted) {
+                scope.launch {
+                    model.update { SettingsEdits.setWeatherEnabled(it, true) }
+                    model.refreshWeather()
+                }
+            } else {
+                weatherAskedAndDenied = true
+                weatherCanAskAgain = weatherRequesterRef[0]?.shouldShowRationale(permission) == true
+                model.weatherAskedAndDenied = true
+            }
+        }
+    }
+    weatherRequesterRef[0] = weatherRequester
     WhileStarted(deps) {
         // Read off the main thread, written here: Compose state is not assigned from the io dispatcher.
         // A failed read keeps what was shown rather than closing Settings.
         val read = orElse(null) {
-            withContext(io) { Triple(deps.permissions.calendarGranted(), deps.permissions.lockServiceOn(), deps.shortcuts.access() == ShortcutAccess.Granted) }
+            withContext(io) {
+                SettingsRead(
+                    calendarGranted = deps.permissions.calendarGranted(),
+                    lockOn = deps.permissions.lockServiceOn(),
+                    shortcutsWork = deps.shortcuts.access() == ShortcutAccess.Granted,
+                    weatherGranted = deps.permissions.permissionGranted(weatherPermission),
+                )
+            }
         } ?: return@WhileStarted
-        calendarGranted = read.first
-        lockOn = read.second
-        shortcutsWork = read.third
+        calendarGranted = read.calendarGranted
+        lockOn = read.lockOn
+        shortcutsWork = read.shortcutsWork
+        weatherGranted = read.weatherGranted
+        weatherCanAskAgain = weatherRequester.shouldShowRationale(weatherPermission)
+        if (!read.weatherGranted) model.clearWeather()
     }
+    val weatherDisplayStatus = weatherStatus(
+        enabled = data.settings.weatherEnabled || weatherAskedAndDenied,
+        permissionGranted = weatherGranted,
+        askedAndDenied = weatherAskedAndDenied,
+        canAskAgain = weatherCanAskAgain,
+        state = weatherState,
+    )
 
     // Backup and restore. The controller does the file and store work off the main thread.
     val controller = remember(deps, io) { BackupController(deps.store, deps.usage, io) }
@@ -208,6 +257,26 @@ fun SettingsHost(
                 onGrantCalendar = {
                     start(appDetailsIntent(packageName))
                 },
+                weatherEnabled = data.settings.weatherEnabled,
+                weatherStatus = weatherDisplayStatus,
+                weatherRefreshMinutes = data.settings.weatherRefreshMinutes,
+                onWeatherToggle = { on ->
+                    if (on) {
+                        if (weatherGranted) {
+                            scope.launch {
+                                model.update { SettingsEdits.setWeatherEnabled(it, true) }
+                                model.refreshWeather()
+                            }
+                        } else {
+                            weatherRequester.request(weatherPermission)
+                        }
+                    } else {
+                        model.clearWeather()
+                        edit { SettingsEdits.setWeatherEnabled(it, false) }
+                    }
+                },
+                onWeatherInterval = { minutes -> edit { SettingsEdits.setWeatherRefreshMinutes(it, minutes) } },
+                onWeatherSystemSettings = { start(appDetailsIntent(packageName)) },
             )
             SettingsRoute.Calendars -> {
                 val calendars by produceIo(emptyList<CalendarInfo>(), io) { deps.calendar.calendars() }

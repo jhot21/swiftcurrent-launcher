@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -148,7 +149,11 @@ import me.jhot.swiftcurrent.ui.search.labelOf
 import me.jhot.swiftcurrent.ui.settings.SettingsEdits
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 import me.jhot.swiftcurrent.ui.settings.SetupChecklist
+import me.jhot.swiftcurrent.weather.Units
+import me.jhot.swiftcurrent.weather.WeatherState
+import me.jhot.swiftcurrent.weather.homeWeather
 import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -327,6 +332,18 @@ private fun ShellContent(
     val enabledCalendars = data.settings.enabledCalendars
     WhileStarted(deps, enabledCalendars) { agendaController.refreshOnTicks(enabledCalendars) }
     LaunchedEffect(agendaController) { agendaController.followAlarms() }
+    val weatherState by model.weather.collectAsState()
+    // On every start, read the stored choice and the permission again: both can change in system settings while stopped.
+    WhileStarted(deps) {
+        val (enabled, granted) = orElse(false to false) {
+            withContext(io) {
+                val enabled = deps.store.load().settings.weatherEnabled
+                val granted = deps.permissions.permissionGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+                enabled to granted
+            }
+        }
+        if (enabled && granted) model.refreshWeather() else model.clearWeather()
+    }
     // Plain locals, so a callback keeps the values of the composition it was made in.
     // Filtered here, not in the controller, so a hide shows at once instead of at the next tick.
     val hiddenEvents = data.settings.hiddenEvents
@@ -336,6 +353,12 @@ private fun ShellContent(
     val alarmRows = agenda.alarmRows
     val agendaFormatter = rememberAgendaFormatter()
     val locale = LocalLocale.current.platformLocale
+    // Read every minute tick (the agenda state changes) and remembered on the date, so midnight updates Home.
+    val weatherToday = (weatherState as? WeatherState.Showing)?.let { LocalDate.now(it.forecast.zone) }
+    val weatherForHome = remember(weatherState, locale, weatherToday) {
+        val showing = weatherState as? WeatherState.Showing
+        if (showing != null && weatherToday != null) homeWeather(showing, weatherToday, Units.of(locale)) else null
+    }
     val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
     val marks = remember(alarmRows, agendaZone, alarmTimeFormat) { alarmMarks(alarmRows, agendaZone, alarmTimeFormat) }
     // One pass gives the whole line and the part after the title, so Home can cut only the title.
@@ -476,7 +499,7 @@ private fun ShellContent(
                 onShade = { deps.expandNotifications() },
             ) {
                 HomeScreen(
-                    state = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail),
+                    state = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail, weather = weatherForHome),
                     // Without the alarm logic (a fake with none) there is no list to open.
                     onClock = { if (deps.alarms != null) state.openAlarms() },
                     onClockHold = {
@@ -580,12 +603,12 @@ private fun ShellContent(
             Screen.Settings -> Layer {
                 val nav = remember { state.settingsNav() }
                 SettingsHost(
-                    deps = deps, model = model, io = io, nav = nav,
+                    deps = deps, model = model, io = io, nav = nav, permissions = permissions,
                     onExit = { session.navigate(state.settingsExit()) },
                     onFavorites = { openEditor(EditorTarget.Favorites) },
                     onSetup = { state.openSettings(SettingsRoute.Advanced); session.openSetup(SetupOrigin.Settings) },
                     onMessage = state::showMessage,
-                    homePreview = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail),
+                    homePreview = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail, weather = weatherForHome),
                 )
             }
         }

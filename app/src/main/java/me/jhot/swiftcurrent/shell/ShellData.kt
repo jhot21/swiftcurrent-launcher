@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import android.Manifest
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,6 +21,7 @@ import me.jhot.swiftcurrent.agenda.EventSnapshot
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Renames
+import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.search.IndexStatus
 import me.jhot.swiftcurrent.search.LazyIndex
 import me.jhot.swiftcurrent.search.SearchIndex
@@ -30,6 +32,7 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.readShortcuts
 import me.jhot.swiftcurrent.ui.search.HintCursor
+import me.jhot.swiftcurrent.weather.WeatherState
 import java.time.Instant
 
 /** How far ahead search looks for events. */
@@ -85,6 +88,44 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
 
     // The permission as last seen. The change flow closes itself without it, so it is followed again after a grant.
     private val calendarAccess = MutableStateFlow(false)
+
+    private val _weather = MutableStateFlow<WeatherState?>(null)
+
+    /** The weather currently shown; null until the first refresh, and whenever weather is off or not permitted. */
+    val weather: StateFlow<WeatherState?> = _weather.asStateFlow()
+
+    /** Set when the switch was refused; kept in memory only, so a new process costs one extra tap before blocked shows. */
+    var weatherAskedAndDenied: Boolean = false
+
+    private val weatherLock = Any()
+    private var weatherGeneration = 0L
+
+    /** Hides weather at once and invalidates any refresh in flight (turned off, revoked, or a new foreground). */
+    fun clearWeather() {
+        synchronized(weatherLock) {
+            weatherGeneration++
+            _weather.value = null
+        }
+    }
+
+    /**
+     * Reads weather off the main thread if it is still enabled and permitted when the read returns, so a
+     * refresh overtaken by a switch-off, a revoke or another foreground publishes null rather than a stale forecast.
+     */
+    suspend fun refreshWeather() {
+        val generation = synchronized(weatherLock) { ++weatherGeneration }
+        val result = withContext(io) { deps.weather.refreshIfStale() }
+        val stillWanted = orElse(false) {
+            withContext(io) {
+                val enabled = deps.store.load().settings.weatherEnabled
+                val granted = deps.permissions.permissionGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+                enabled && granted
+            }
+        }
+        synchronized(weatherLock) {
+            _weather.value = if (stillWanted && weatherGeneration == generation) result else null
+        }
+    }
 
     private fun invalidateOutdatedEvents() {
         val last = eventIndex.peek() ?: return
