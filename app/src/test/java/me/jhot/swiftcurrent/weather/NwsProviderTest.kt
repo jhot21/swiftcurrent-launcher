@@ -83,6 +83,27 @@ class NwsProviderTest {
     }
 
     @Test
+    fun forecast_carries_periods_with_gridpoint_upgraded_over_each_periods_own_window() = runBlocking {
+        // Smoke is valid only for the first period's hour (23:00Z to 00:00Z).
+        val narrow = """{"properties":{"weather":{"values":[{"validTime":"2026-12-15T23:00:00+00:00/PT1H","value":[{"weather":"smoke","attributes":[]}]}]}}}"""
+        val result = provider(happyHttp(narrow)).forecast(39.7456, -97.0892) as WeatherResult.Available
+        val periods = result.forecast.periods
+        assertEquals(6, periods.size)
+        assertEquals(Condition.SMOKE, periods[0].condition)
+        assertEquals(Condition.PARTLY_CLOUDY_NIGHT, periods[1].condition)
+        assertEquals("Mostly clear, with a low around 25. South wind around 5 mph.", periods[1].text)
+    }
+
+    @Test
+    fun forecast_without_gridpoint_has_base_conditions_in_periods() = runBlocking {
+        val http = happyHttp()
+        http.outcomes[GRIDPOINT_URL] = HttpOutcome.Failed
+        val result = provider(http).forecast(39.7456, -97.0892) as WeatherResult.Available
+        assertEquals(Condition.CLEAR_DAY, result.forecast.periods[0].condition)
+        assertEquals(6, result.forecast.periods.size)
+    }
+
+    @Test
     fun points_not_found_is_out_of_coverage() = runBlocking {
         val http = FakeHttp(mapOf(POINTS_URL to HttpOutcome.NotFound))
         assertEquals(WeatherResult.OutOfCoverage, provider(http).forecast(39.7456, -97.0892))

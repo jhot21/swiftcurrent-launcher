@@ -50,7 +50,26 @@ data class Day(
 )
 
 @Serializable
-data class Forecast(val current: Current, val days: List<Day>, val zone: ZoneId, val fetchedAt: Instant)
+data class Period(
+    val start: Instant,
+    val end: Instant,
+    val isDaytime: Boolean,
+    val temperatureC: Double,
+    val condition: Condition,
+    val text: String?,
+    val precipChancePercent: Int?,
+    val windKmh: Double?,
+    val windFromDegrees: Double?,
+)
+
+@Serializable
+data class Forecast(
+    val current: Current,
+    val days: List<Day>,
+    val zone: ZoneId,
+    val fetchedAt: Instant,
+    val periods: List<Period> = emptyList(),
+)
 
 sealed interface WeatherResult {
     data class Available(val forecast: Forecast) : WeatherResult

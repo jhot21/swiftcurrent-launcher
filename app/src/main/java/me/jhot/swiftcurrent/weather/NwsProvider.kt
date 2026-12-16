@@ -129,7 +129,10 @@ class NwsProvider(
         val baseCondition = conditionOf(period.shortForecast, period.isDaytime)
         val condition = gridpoint?.upgrade(baseCondition, now, now.plus(Duration.ofHours(1))) ?: baseCondition
         val current = Current(condition, period.temperatureC, period.windKmh)
-        return WeatherResult.Available(Forecast(current, days, zone, now))
+        val periods = toPeriods(forecastPeriods, now).map { p ->
+            if (gridpoint == null) p else p.copy(condition = gridpoint.upgrade(p.condition, p.start, p.end))
+        }
+        return WeatherResult.Available(Forecast(current, days, zone, now, periods))
     }
 
     private suspend fun fail(key: String): WeatherResult {

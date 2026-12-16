@@ -169,4 +169,43 @@ class NwsForecastTest {
         val before = Instant.parse("2026-12-15T22:00:00Z")
         assertNull(currentFrom(hourly, before))
     }
+
+    @Test
+    fun parsePeriods_keeps_detailed_text() {
+        val periods = parsePeriods(forecastJson)!!
+        assertEquals("Sunny, with a high near 41. South wind around 5 mph.", periods[0].text)
+    }
+
+    @Test
+    fun parsePeriods_blank_or_absent_text_is_null() {
+        assertNull(parsePeriods(hourlyJson)!!.first().text)
+        assertNull(parsePeriods(periodJson(windDirection = null))!!.single().text)
+    }
+
+    @Test
+    fun toPeriods_drops_periods_that_ended_before_now() {
+        val periods = parsePeriods(forecastJson)!!
+        val atEnd = Instant.parse("2026-12-16T00:00:00Z")
+        val kept = toPeriods(periods, atEnd)
+        assertEquals(5, kept.size)
+        assertEquals(Instant.parse("2026-12-16T00:00:00Z"), kept.first().start)
+        assertEquals(6, toPeriods(periods, Instant.parse("2026-12-15T23:59:59Z")).size)
+    }
+
+    @Test
+    fun toPeriods_keeps_order_and_maps_condition_from_short_forecast_and_isDaytime() {
+        val periods = parsePeriods(forecastJson)!!
+        val mapped = toPeriods(periods, Instant.parse("2026-12-15T23:30:00Z"))
+        assertEquals(periods.map { it.start.toInstant() }, mapped.map { it.start })
+        assertEquals(periods.map { it.end.toInstant() }, mapped.map { it.end })
+        assertEquals(Condition.CLEAR_DAY, mapped[0].condition)
+        assertEquals(true, mapped[0].isDaytime)
+        assertEquals(Condition.PARTLY_CLOUDY_NIGHT, mapped[1].condition)
+        assertEquals(false, mapped[1].isDaytime)
+        assertEquals(5.0, mapped[0].temperatureC, 0.001)
+        assertEquals("Sunny, with a high near 41. South wind around 5 mph.", mapped[0].text)
+        assertEquals(0, mapped[0].precipChancePercent)
+        assertEquals(180.0, mapped[0].windFromDegrees!!, 0.0)
+        assertEquals(8.04672, mapped[0].windKmh!!, 0.001)
+    }
 }

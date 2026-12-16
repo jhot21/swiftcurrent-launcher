@@ -98,7 +98,11 @@ private fun forecast(
     days: List<Day> = listOf(day()),
     zone: ZoneId = CHICAGO,
     fetchedAt: Instant = NOW,
-) = Forecast(Current(Condition.CLEAR_DAY, 10.0, 5.0), days, zone, fetchedAt)
+    periods: List<Period> = emptyList(),
+) = Forecast(Current(Condition.CLEAR_DAY, 10.0, 5.0), days, zone, fetchedAt, periods)
+
+private fun period(start: Instant, end: Instant) =
+    Period(start, end, true, 5.0, Condition.CLEAR_DAY, null, null, null, null)
 
 private fun cacheEntry(
     providerId: String = "nws",
@@ -198,6 +202,22 @@ class WeatherRepositoryTest {
         assertEquals(0, location.calls)
         assertEquals(0, provider.calls)
         assertEquals(0, cache.writes)
+    }
+
+    @Test
+    fun serving_a_cached_forecast_drops_periods_that_have_ended() = runBlocking {
+        val ended = period(NOW.minus(Duration.ofHours(12)), NOW)
+        val current = period(NOW.minusSeconds(60), NOW.plus(Duration.ofHours(6)))
+        val later = period(NOW.plus(Duration.ofHours(6)), NOW.plus(Duration.ofHours(18)))
+        val cached = forecast(periods = listOf(ended, current, later))
+        val expected = cached.copy(periods = listOf(current, later))
+
+        val fresh = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofMinutes(10))))
+        assertEquals(WeatherState.Showing(expected, stale = false), repository(cache = fresh).refreshIfStale())
+
+        val stale = InMemoryCache(cacheEntry(forecast = cached, storedAt = NOW.minus(Duration.ofHours(3))))
+        val state = repository(location = FakeLocation(fix = null), cache = stale).refreshIfStale()
+        assertEquals(WeatherState.Showing(expected, stale = true), state)
     }
 
     @Test

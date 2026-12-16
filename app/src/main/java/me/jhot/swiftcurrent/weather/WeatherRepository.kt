@@ -141,7 +141,12 @@ class WeatherRepository(
     private fun rebase(forecast: Forecast, now: Instant): Forecast {
         val today = now.atZone(forecast.zone).toLocalDate()
         val days = forecast.days.filter { !it.date.isBefore(today) }
-        return if (days.size == forecast.days.size) forecast else forecast.copy(days = days)
+        val periods = forecast.periods.filter { it.end > now }
+        return if (days.size == forecast.days.size && periods.size == forecast.periods.size) {
+            forecast
+        } else {
+            forecast.copy(days = days, periods = periods)
+        }
     }
 
     private fun carryForward(forecast: Forecast, previous: Forecast?, now: Instant): Forecast {

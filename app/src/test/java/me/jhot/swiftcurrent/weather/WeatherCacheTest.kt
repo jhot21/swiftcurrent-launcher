@@ -40,6 +40,30 @@ class WeatherCacheTest {
             ),
             zone = ZoneId.of("America/Chicago"),
             fetchedAt = Instant.parse("2026-12-15T23:50:00Z"),
+            periods = listOf(
+                Period(
+                    start = Instant.parse("2026-12-15T23:00:00Z"),
+                    end = Instant.parse("2026-12-16T00:00:00Z"),
+                    isDaytime = true,
+                    temperatureC = 5.0,
+                    condition = Condition.CLEAR_DAY,
+                    text = "Sunny.",
+                    precipChancePercent = 0,
+                    windKmh = 8.0,
+                    windFromDegrees = 180.0,
+                ),
+                Period(
+                    start = Instant.parse("2026-12-16T00:00:00Z"),
+                    end = Instant.parse("2026-12-16T12:00:00Z"),
+                    isDaytime = false,
+                    temperatureC = -3.9,
+                    condition = Condition.CLEAR_NIGHT,
+                    text = null,
+                    precipChancePercent = null,
+                    windKmh = null,
+                    windFromDegrees = null,
+                ),
+            ),
         ),
         outOfCoverage = false,
         storedAt = Instant.parse("2026-12-15T23:50:00Z"),
@@ -104,6 +128,30 @@ class WeatherCacheTest {
 
         val entry = FileWeatherCache(file).read()!!
         assertNull(entry.forecast!!.days.single().windFromDegrees)
+    }
+
+    @Test
+    fun a_cache_file_without_periods_still_decodes() = runBlocking {
+        val file = tmp.newFile("weather.json")
+        file.writeText(
+            """
+            {
+              "providerId": "nws",
+              "lat": 39.75,
+              "lon": -97.09,
+              "forecast": {
+                "current": {"condition": "CLEAR_DAY", "temperatureC": 10.0, "windKmh": 5.0},
+                "days": [],
+                "zone": "America/Chicago",
+                "fetchedAt": "2026-12-15T23:50:00Z"
+              },
+              "outOfCoverage": false,
+              "storedAt": "2026-12-15T23:50:00Z"
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(emptyList<Period>(), FileWeatherCache(file).read()!!.forecast!!.periods)
     }
 
     @Test

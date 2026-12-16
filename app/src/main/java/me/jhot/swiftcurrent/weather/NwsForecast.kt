@@ -24,6 +24,7 @@ data class NwsPeriod(
     val precipChancePercent: Int?,
     val shortForecast: String,
     val windFromDegrees: Double?,
+    val text: String? = null,
 )
 
 fun parsePeriods(json: String): List<NwsPeriod>? = try {
@@ -58,6 +59,7 @@ private fun parsePeriod(period: JsonObject): NwsPeriod {
         precipChancePercent = precip,
         shortForecast = period.string("shortForecast"),
         windFromDegrees = windFromDegrees,
+        text = period.stringOrNull("detailedForecast")?.takeIf { it.isNotBlank() },
     )
 }
 
@@ -111,6 +113,21 @@ fun reduceDays(periods: List<NwsPeriod>, zone: ZoneId): List<Day> =
                 windFromDegrees = primary?.windFromDegrees,
             )
         }
+
+fun toPeriods(periods: List<NwsPeriod>, now: Instant): List<Period> =
+    periods.filter { it.end.toInstant() > now }.map {
+        Period(
+            start = it.start.toInstant(),
+            end = it.end.toInstant(),
+            isDaytime = it.isDaytime,
+            temperatureC = it.temperatureC,
+            condition = conditionOf(it.shortForecast, it.isDaytime),
+            text = it.text,
+            precipChancePercent = it.precipChancePercent,
+            windKmh = it.windKmh,
+            windFromDegrees = it.windFromDegrees,
+        )
+    }
 
 fun currentFrom(hourly: List<NwsPeriod>, now: Instant): NwsPeriod? = hourly.firstOrNull { period ->
     val start = period.start.toInstant()
