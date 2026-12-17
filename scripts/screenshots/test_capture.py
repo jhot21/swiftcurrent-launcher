@@ -18,6 +18,15 @@ class SetupTest(unittest.TestCase):
             self.assertGreater(event.start, late + dt.timedelta(minutes=30), event.title)
             self.assertGreater(event.end, event.start, event.title)
 
+    def test_events_fall_in_waking_hours_whenever_it_runs(self):
+        for minutes in range(0, 24 * 60, 10):
+            now = dt.datetime(2026, 3, 2, tzinfo=ZONE) + dt.timedelta(minutes=minutes)
+            events = capture.events(now)
+            for event in events:
+                self.assertTrue(8 <= event.start.hour <= 20, f"{now:%H:%M}: {event.title} at {event.start:%H:%M}")
+                self.assertGreater(event.start, now + dt.timedelta(minutes=30), f"{now:%H:%M}: {event.title}")
+            self.assertEqual(capture.ALARM_EVENT, min(events, key=lambda e: e.start).title, f"{now:%H:%M}")
+
     def test_events_cover_three_calendars_a_location_and_the_alarm(self):
         events = capture.events(dt.datetime(2026, 3, 2, 9, 0, tzinfo=ZONE))
         self.assertEqual(set(capture.CALENDARS), {e.calendar for e in events})

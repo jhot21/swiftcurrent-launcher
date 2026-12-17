@@ -64,7 +64,8 @@ Swiftcurrent needs Android 14 or newer. There is no store listing.
 
 **From GitHub:** download `swiftcurrent-<version>.apk` from the
 [latest release](https://github.com/jhot21/swiftcurrent-launcher/releases/latest) and install it. Skip the
-`-debug.apk`, which is for development.
+`-debug.apk`, which is for development: the two are signed with different keys, so switching between them
+means uninstalling first, which erases your setup.
 
 **With [Obtainium](https://github.com/ImranR98/Obtainium)**, to get updates automatically:
 
@@ -125,7 +126,8 @@ goes away if it is deleted). Silence-after, snooze length, volume, gradual volum
 week are under the list's menu, **Settings**.
 
 Tasker and similar apps can use it too, with `SET_ALARM`, `DISMISS_ALARM` and `SNOOZE_ALARM`, and
-`SHOW_ALARMS` opens the list. If Google Clock is installed, Android shows a chooser for `SET_ALARM`; in
+`SHOW_ALARMS` opens the list. Android only lets the first three through for apps that hold Clock's
+`com.android.alarm.permission.SET_ALARM` permission. If Google Clock is installed, Android shows a chooser for `SET_ALARM`; in
 Tasker use **Send Intent** with package `me.jhot.swiftcurrent` to skip it.
 
 Allow notifications so that ringing, snoozed and missed alarms can tell you about themselves. A banner on
@@ -149,7 +151,7 @@ and weather, and both are off until you switch them on.
   forecast is missing or older than 30 minutes by default. A failed request is not retried for about five
   minutes.
 - **Web search suggestions**, switched on in Search settings, send what you type after a web bang (such as
-  `!ddg`) to that engine as you type.
+  `!k` for Kagi or `!ddg` for DuckDuckGo) to that engine as you type.
 
 Contacts and calendar data are read on the device, only when you grant the permission, and are never sent.
 Neither are your other searches. A web search hands what you typed to your browser and the engine you

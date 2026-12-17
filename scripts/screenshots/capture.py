@@ -65,27 +65,32 @@ class Event:
 
 
 def events(now: dt.datetime) -> list[Event]:
-    """Events around [now], all far enough ahead that none has started while the shots are taken."""
-    soon = now.replace(second=0, microsecond=0)
-    soon += dt.timedelta(minutes=30 - soon.minute % 30)
+    """Events after [now], in waking hours and none started while the shots are taken."""
 
-    def later(hours: int) -> dt.datetime:
-        return soon + dt.timedelta(hours=hours)
-
-    def on(days: int, hour: int, minute: int = 0) -> dt.datetime:
-        day = now.date() + dt.timedelta(days=days)
+    def on(day: dt.date, hour: int, minute: int = 0) -> dt.datetime:
         return dt.datetime(day.year, day.month, day.day, hour, minute, tzinfo=now.tzinfo)
+
+    # The first two are a few hours from now; late in the evening or at night they wait for the morning.
+    soon = now.replace(second=0, microsecond=0)
+    first = soon + dt.timedelta(minutes=30 - soon.minute % 30, hours=2)
+    second = first + dt.timedelta(hours=2)
+    if not (first.hour >= 8 and second.hour <= 20 and second.date() == now.date()):
+        morning = now.date() if now.hour < 8 else now.date() + dt.timedelta(days=1)
+        first, second = on(morning, 10), on(morning, 14)
+
+    def after(days: int) -> dt.date:
+        return first.date() + dt.timedelta(days=days)
 
     def event(title, calendar, start, location=None):
         return Event(title, calendar, start, start + dt.timedelta(hours=1), location)
 
     return [
-        event(ALARM_EVENT, "Work", later(2)),
-        event("Dentist", "Personal", later(4), "123 Example Street"),
-        event("Team standup", "Work", on(1, 9)),
-        event("Dinner with Alex", "Family", on(1, 18, 30), "National Mall"),
-        event("Farmers market", "Family", on(2, 10), "Eastern Market"),
-        event("Library books due", "Personal", on(2, 17)),
+        event(ALARM_EVENT, "Work", first),
+        event("Dentist", "Personal", second, "123 Example Street"),
+        event("Team standup", "Work", on(after(1), 9)),
+        event("Dinner with Alex", "Family", on(after(1), 18, 30), "National Mall"),
+        event("Farmers market", "Family", on(after(2), 10), "Eastern Market"),
+        event("Library books due", "Personal", on(after(2), 17)),
     ]
 
 
