@@ -151,7 +151,8 @@ class ConditionsSectionTest {
         compose.waitUntil(5_000) { !exists("bt-any") }
         click("condition-add")
         click("condition-add-bluetooth")
-        waitForTag("bt-any")
+        // "Any" is there before the list and moves up when it arrives, which can swallow the tap.
+        waitForTag("bt-device-AA:BB:CC:DD:EE:03")
         click("bt-any")
         save()
         assertEquals(
