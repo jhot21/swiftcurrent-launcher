@@ -42,9 +42,12 @@ class SettingsNavTest {
     }
 
     @Test
-    fun the_topics_are_home_apps_search_gestures_advanced_in_order() {
+    fun the_topics_are_home_apps_search_gestures_alarms_advanced_in_order() {
         assertEquals(
-            listOf(SettingsRoute.Home, SettingsRoute.Apps, SettingsRoute.Search, SettingsRoute.Gestures, SettingsRoute.Advanced),
+            listOf(
+                SettingsRoute.Home, SettingsRoute.Apps, SettingsRoute.Search,
+                SettingsRoute.Gestures, SettingsRoute.Alarms, SettingsRoute.Advanced,
+            ),
             SETTINGS_TOPICS,
         )
         SETTINGS_TOPICS.forEach { assertEquals(SettingsRoute.Root, it.parent) }

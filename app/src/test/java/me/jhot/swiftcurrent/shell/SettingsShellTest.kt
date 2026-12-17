@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,10 +17,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.clock.VolumeButtons
 import me.jhot.swiftcurrent.core.Backup
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.LauncherData
@@ -37,6 +41,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.DayOfWeek
+import java.time.Duration
 import me.jhot.swiftcurrent.core.Settings as AppSettings
 
 @RunWith(AndroidJUnit4::class)
@@ -333,6 +339,53 @@ class SettingsShellTest {
         compose.onNodeWithTag("toggle-haptics").assertIsOn()
         compose.onNodeWithTag("toggle-haptics").performClick()
         compose.waitUntil(5_000) { !deps.fakeStore.data.settings.haptics }
+    }
+
+    private fun alarmSettings(deps: FakeDependencies) = kotlinx.coroutines.runBlocking { deps.alarmStore.settings.first() }
+
+    private fun choose(row: String, index: Int) {
+        compose.onNodeWithTag(row).performScrollTo().performClick()
+        waitForTag("choice-$index")
+        compose.onNodeWithTag("choice-$index").performScrollTo().performClick()
+        compose.waitUntil(5_000) { !exists("choice-$index") }
+    }
+
+    private fun waitForValue(row: String, value: String) = compose.waitUntil(5_000) {
+        compose.onAllNodes(hasTestTag("$row-value") and hasText(value), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun every_alarm_choice_is_stored_and_shown() {
+        val deps = start()
+        open(R.string.settings_alarms, "settings-alarms")
+        choose("setting-silence", 3)
+        compose.waitUntil(5_000) { alarmSettings(deps).silenceAfter == Duration.ofMinutes(15) }
+        waitForValue("setting-silence", "15 minutes")
+        choose("setting-snooze", 0)
+        compose.waitUntil(5_000) { alarmSettings(deps).snooze == Duration.ofMinutes(1) }
+        waitForValue("setting-snooze", "1 minute")
+        choose("setting-crescendo", 0)
+        compose.waitUntil(5_000) { alarmSettings(deps).crescendo == Duration.ZERO }
+        waitForValue("setting-crescendo", res(R.string.alarm_never))
+        choose("setting-volume-buttons", 2)
+        compose.waitUntil(5_000) { alarmSettings(deps).volumeButtons == VolumeButtons.STOP }
+        waitForValue("setting-volume-buttons", res(R.string.alarm_volume_dismiss))
+        choose("setting-week-start", 2)
+        compose.waitUntil(5_000) { alarmSettings(deps).weekStart == DayOfWeek.MONDAY }
+        waitForValue("setting-week-start", "Monday")
+    }
+
+    @Test
+    fun an_alarm_choice_is_stored_even_when_settings_is_left_at_once() {
+        val deps = start()
+        open(R.string.settings_alarms, "settings-alarms")
+        choose("setting-snooze", 0)
+        compose.runOnUiThread {
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        waitForTag("applist")
+        compose.waitUntil(5_000) { alarmSettings(deps).snooze == Duration.ofMinutes(1) }
     }
 
     @Test

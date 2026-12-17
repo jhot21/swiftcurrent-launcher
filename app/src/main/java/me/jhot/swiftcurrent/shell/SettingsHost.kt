@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.R
@@ -40,6 +42,7 @@ import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.ui.home.HomeUiState
 import me.jhot.swiftcurrent.ui.settings.AdvancedSettings
+import me.jhot.swiftcurrent.ui.settings.AlarmsSettings
 import me.jhot.swiftcurrent.ui.settings.AppsSettings
 import me.jhot.swiftcurrent.ui.settings.BackupController
 import me.jhot.swiftcurrent.ui.settings.BackupOutcome
@@ -58,6 +61,7 @@ import me.jhot.swiftcurrent.ui.settings.SettingsNav
 import me.jhot.swiftcurrent.ui.settings.SettingsRoot
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 import me.jhot.swiftcurrent.ui.settings.weatherStatus
+import me.jhot.swiftcurrent.clock.Settings as AlarmSettings
 
 private class SettingsRead(
     val calendarGranted: Boolean,
@@ -251,7 +255,7 @@ fun SettingsHost(
 
     Box(Modifier.fillMaxSize()) {
         when (route) {
-            SettingsRoute.Root -> SettingsRoot(nav)
+            SettingsRoute.Root -> SettingsRoot(nav, alarms = deps.alarms != null)
             SettingsRoute.Spacing -> HomeSpacingPage(
                 preview = homePreview,
                 gapDp = HomeSpacing.clamp(data.settings.bottomGapDp),
@@ -394,6 +398,17 @@ fun SettingsHost(
                 onGestureStrength = { s -> edit { SettingsEdits.setGestureHaptic(it, s) }; deps.haptics.gesture(s) },
                 onOpenAccessibility = { start(accessibilitySettingsIntent()) },
             )
+            SettingsRoute.Alarms -> deps.alarms?.let { presenter ->
+                val alarmSettings by produceState(AlarmSettings(), presenter, io) {
+                    presenter.settings.flowOn(io).collect { value = it }
+                }
+                AlarmsSettings(
+                    settings = alarmSettings,
+                    volume = deps.alarmSystem?.volume,
+                    // NonCancellable on the launch itself: leaving Settings before it starts must not drop the choice.
+                    onChange = { change -> scope.launch(NonCancellable + io) { presenter.changeSettings(change) } },
+                )
+            }
             SettingsRoute.Advanced -> AdvancedSettings(
                 hasUnreadable = unreadable != null,
                 onSetup = onSetup,

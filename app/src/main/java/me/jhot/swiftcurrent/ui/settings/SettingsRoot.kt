@@ -9,14 +9,15 @@ import androidx.compose.ui.res.stringResource
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.ui.design.SettingsPage
 
-/** The settings front page: the five topics, nothing else. */
+/** The settings front page: the topics, nothing else. [alarms] false leaves out Alarms, on a build with none to set up. */
 @Composable
-fun SettingsRoot(nav: SettingsNav) {
+fun SettingsRoot(nav: SettingsNav, alarms: Boolean = true) {
     val titles = mapOf(
         SettingsRoute.Home to stringResource(R.string.settings_home),
         SettingsRoute.Apps to stringResource(R.string.settings_apps),
         SettingsRoute.Search to stringResource(R.string.settings_search),
         SettingsRoute.Gestures to stringResource(R.string.settings_gestures),
+        SettingsRoute.Alarms to stringResource(R.string.settings_alarms),
         SettingsRoute.Advanced to stringResource(R.string.settings_advanced),
     )
     val descriptions = mapOf(
@@ -24,11 +25,12 @@ fun SettingsRoot(nav: SettingsNav) {
         SettingsRoute.Apps to stringResource(R.string.settings_apps_desc),
         SettingsRoute.Search to stringResource(R.string.settings_search_desc),
         SettingsRoute.Gestures to stringResource(R.string.settings_gestures_desc),
+        SettingsRoute.Alarms to stringResource(R.string.settings_alarms_desc),
         SettingsRoute.Advanced to stringResource(R.string.settings_advanced_desc),
     )
     Box(Modifier.fillMaxSize().testTag("settings-root")) {
         SettingsPage(title = stringResource(R.string.settings_title)) {
-            SETTINGS_TOPICS.forEach { topic ->
+            SETTINGS_TOPICS.filter { alarms || it != SettingsRoute.Alarms }.forEach { topic ->
                 row(icon = {}, title = titles.getValue(topic), description = descriptions.getValue(topic), onClick = { nav.open(topic) })
             }
         }
