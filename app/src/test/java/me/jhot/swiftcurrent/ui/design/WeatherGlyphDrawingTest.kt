@@ -111,6 +111,24 @@ class WeatherGlyphDrawingTest {
     }
 
     @Test
+    fun cold_is_a_thermometer_with_its_mercury_low() {
+        compose.setContent {
+            Row {
+                listOf(WeatherGlyph.HOT, WeatherGlyph.COLD).forEach {
+                    Box(Modifier.testTag(it.name).size(96.dp).background(Color.Black).weatherGlyph(it, Color.White, 2.dp))
+                }
+            }
+        }
+        val hot = compose.onNodeWithTag("HOT").captureToImage().asAndroidBitmap()
+        val cold = compose.onNodeWithTag("COLD").captureToImage().asAndroidBitmap()
+        // The stem's centre line (0.40 across the frame), high up and just above the bulb.
+        val x = 116
+        assertTrue("hot's mercury reaches high", hot.getPixel(x, 130).isInk())
+        assertTrue("cold's mercury does not", !cold.getPixel(x, 130).isInk())
+        assertTrue("cold has some mercury above the bulb", cold.getPixel(x, 194).isInk())
+    }
+
+    @Test
     fun all_glyphs_look_different() {
         val shots = renderAll().filterKeys { it.startsWith("32-") }
         val keys = shots.keys.toList()

@@ -157,8 +157,8 @@ private class Drawing {
                 front.windLine(f, 0.08f, 0.84f, 0.52f, 0.12f, curlUp = true)
                 front.windLine(f, 0.08f, 0.50f, 0.74f, 0.09f, curlUp = false)
             }
-            WeatherGlyph.HOT -> front.thermometer(f, 0.40f)
-            WeatherGlyph.COLD -> front.flake(f, 0.5f, 0.5f, 0.42f, ticks = true)
+            WeatherGlyph.HOT -> front.thermometer(f, 0.40f, mercuryTop = 0.36f)
+            WeatherGlyph.COLD -> front.thermometer(f, 0.40f, mercuryTop = 0.62f)
         }
     }
 
@@ -274,22 +274,14 @@ private fun Path.line(f: Frame, x0: Float, y0: Float, x1: Float, y1: Float) {
 /** A short slanted rain stroke from [y0] down to [y1] around [x]. */
 private fun Path.streak(f: Frame, x: Float, y0: Float, y1: Float) = line(f, x + 0.035f, y0, x - 0.035f, y1)
 
-/** A flake: three lines through the centre, and with [ticks] a small V on each arm. */
-private fun Path.flake(f: Frame, cx: Float, cy: Float, r: Float, ticks: Boolean = false) {
+/** A flake: three lines through the centre. */
+private fun Path.flake(f: Frame, cx: Float, cy: Float, r: Float) {
     val c = f.at(cx, cy)
     val radius = f.len(r)
     for (i in 0 until 3) {
         val a = PI.toFloat() / 2f + PI.toFloat() * i / 3f
         moveTo(c.x - cos(a) * radius, c.y - sin(a) * radius)
         lineTo(c.x + cos(a) * radius, c.y + sin(a) * radius)
-        if (!ticks) continue
-        for (arm in listOf(a, a + PI.toFloat())) {
-            val q = Offset(c.x + cos(arm) * radius * 0.62f, c.y + sin(arm) * radius * 0.62f)
-            for (turn in listOf(-0.75f, 0.75f)) {
-                moveTo(q.x, q.y)
-                lineTo(q.x + cos(arm + turn) * radius * 0.3f, q.y + sin(arm + turn) * radius * 0.3f)
-            }
-        }
     }
 }
 
@@ -305,8 +297,8 @@ private fun Path.windLine(f: Frame, x0: Float, x1: Float, y: Float, r: Float, cu
     }
 }
 
-/** A thermometer with its mercury up, and three marks on its right: the stem outline runs into the bulb's. */
-private fun Path.thermometer(f: Frame, cx: Float) {
+/** A thermometer with its mercury up to [mercuryTop], and three marks on its right: the stem outline runs into the bulb's. */
+private fun Path.thermometer(f: Frame, cx: Float, mercuryTop: Float) {
     val half = 0.09f
     val bulb = Disc(f.at(cx, 0.77f), f.len(0.19f))
     val cap = Disc(f.at(cx, 0.17f), f.len(half))
@@ -322,7 +314,7 @@ private fun Path.thermometer(f: Frame, cx: Float) {
     lineTo(right.x, cap.c.y)
     arcTo(cap.rect, 0f, -180f, false)
     close()
-    line(f, cx, 0.36f, cx, 0.74f)
+    line(f, cx, mercuryTop, cx, 0.74f)
     line(f, cx + 0.19f, 0.20f, cx + 0.34f, 0.20f)
     line(f, cx + 0.19f, 0.34f, cx + 0.29f, 0.34f)
     line(f, cx + 0.19f, 0.48f, cx + 0.34f, 0.48f)

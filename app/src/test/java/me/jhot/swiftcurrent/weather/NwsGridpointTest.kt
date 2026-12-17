@@ -251,6 +251,30 @@ class NwsGridpointTest {
         assertEquals(Condition.WIND, windy.upgrade(Condition.CLEAR_DAY, from, to))
     }
 
+    private fun chilled(validTime: String) =
+        parseGridpoint(grid(windChill = numberSeries("wmoUnit:degC", validTime to "-15.0")))!!
+
+    @Test
+    fun cold_needs_at_least_half_of_the_window() {
+        val fourHours = from.plusSeconds(4 * 3600)
+        assertEquals(
+            Condition.CLEAR_DAY,
+            chilled("2026-12-16T17:00:00+00:00/PT1H").upgrade(Condition.CLEAR_DAY, from, fourHours),
+        )
+        assertEquals(
+            Condition.COLD,
+            chilled("2026-12-16T17:00:00+00:00/PT2H").upgrade(Condition.CLEAR_DAY, from, fourHours),
+        )
+    }
+
+    @Test
+    fun cold_counts_only_the_hours_still_ahead() {
+        val gridpoint = chilled("2026-12-16T17:00:00+00:00/PT2H")
+        val fourHours = from.plusSeconds(4 * 3600)
+        val twoHoursIn = from.plusSeconds(2 * 3600)
+        assertEquals(Condition.CLEAR_DAY, gridpoint.upgrade(Condition.CLEAR_DAY, from, fourHours, coldFrom = twoHoursIn))
+    }
+
     @Test
     fun null_series_and_unknown_units_are_skipped() {
         val gridpoint = parseGridpoint(

@@ -112,23 +112,35 @@ private fun parseInstant(text: String): Instant? = try {
     null
 }
 
-fun Gridpoint.upgrade(base: Condition, from: Instant, to: Instant): Condition {
+/**
+ * [base] with what the grid adds between [from] and [to]. Cold is judged from [coldFrom] on, so a frosty hour already
+ * gone does not label what is left of a mild day.
+ */
+fun Gridpoint.upgrade(base: Condition, from: Instant, to: Instant, coldFrom: Instant = from): Condition {
     val maxWind = windSpeed.maxValueIn(from, to)
     val maxGust = windGust.maxValueIn(from, to)
     val maxHeat = heatIndex.maxValueIn(from, to)
-    val minChill = windChill.minValueIn(from, to)
+    val cold = windChill.coldChill(maxOf(from, coldFrom), to)
 
     val candidate = weatherCandidate(from, to, windGust)
     val upgraded = if (candidate != null && replaces(base, candidate)) candidate else base
-    val feelsLike = if (maxHeat != null && maxHeat >= HOT_HEAT_INDEX_C) maxHeat else minChill
+    val feelsLike = if (maxHeat != null && maxHeat >= HOT_HEAT_INDEX_C) maxHeat else cold
     return deriveSpecials(upgraded, feelsLike, maxWind, maxGust)
 }
 
 private fun List<GridInterval<Double>>.maxValueIn(from: Instant, to: Instant): Double? =
     filter { it.overlaps(from, to) }.maxOfOrNull { it.value }
 
-private fun List<GridInterval<Double>>.minValueIn(from: Instant, to: Instant): Double? =
-    filter { it.overlaps(from, to) }.minOfOrNull { it.value }
+/**
+ * The lowest wind chill, if it is at cold level for at least half of [from] to [to]; one bitter hour does not make a
+ * day cold. Measured against the whole window: the grid leaves out hours too mild to have a wind chill.
+ */
+private fun List<GridInterval<Double>>.coldChill(from: Instant, to: Instant): Double? {
+    val cold = filter { it.value <= COLD_WIND_CHILL_C && it.overlaps(from, to) }
+    val coldMillis = cold.sumOf { Duration.between(maxOf(it.start, from), minOf(it.end, to)).toMillis() }
+    if (coldMillis * 2 < Duration.between(from, to).toMillis()) return null
+    return cold.minOfOrNull { it.value }
+}
 
 private fun GridInterval<*>.overlaps(from: Instant, to: Instant): Boolean = start < to && end > from
 

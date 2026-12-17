@@ -96,6 +96,14 @@ class NwsProviderTest {
     }
 
     @Test
+    fun a_periods_past_hours_do_not_make_it_cold() = runBlocking {
+        // Bitterly cold until now (23:30Z), nothing after: the first period (from 23:00Z) is half over.
+        val past = """{"properties":{"windChill":{"uom":"wmoUnit:degC","values":[{"validTime":"2026-12-15T22:00:00+00:00/PT1H30M","value":-20.0}]}}}"""
+        val result = provider(happyHttp(past)).forecast(39.7456, -97.0892) as WeatherResult.Available
+        assertEquals(Condition.CLEAR_DAY, result.forecast.periods[0].condition)
+    }
+
+    @Test
     fun available_result_carries_a_series_stamped_with_the_forecasts_fetchedAt() = runBlocking {
         val result = provider(happyHttp()).forecast(39.7456, -97.0892) as WeatherResult.Available
 

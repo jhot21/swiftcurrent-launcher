@@ -122,7 +122,7 @@ class NwsProvider(
             baseDays.map { day ->
                 val from = day.date.atStartOfDay(zone).toInstant()
                 val to = day.date.plusDays(1).atStartOfDay(zone).toInstant()
-                day.copy(condition = gridpoint.upgrade(day.condition, from, to))
+                day.copy(condition = gridpoint.upgrade(day.condition, from, to, coldFrom = now))
             }
         }
 
@@ -130,7 +130,7 @@ class NwsProvider(
         val condition = gridpoint?.upgrade(baseCondition, now, now.plus(Duration.ofHours(1))) ?: baseCondition
         val current = Current(condition, period.temperatureC, period.windKmh)
         val periods = toPeriods(forecastPeriods, now).map { p ->
-            if (gridpoint == null) p else p.copy(condition = gridpoint.upgrade(p.condition, p.start, p.end))
+            if (gridpoint == null) p else p.copy(condition = gridpoint.upgrade(p.condition, p.start, p.end, coldFrom = now))
         }
         return WeatherResult.Available(
             Forecast(current, days, zone, now, periods),
