@@ -42,13 +42,16 @@ import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
+import me.jhot.swiftcurrent.ui.design.LocalSheetPush
 import me.jhot.swiftcurrent.ui.design.RowBounds
 import me.jhot.swiftcurrent.ui.design.SheetHandle
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.dragSheet
 import me.jhot.swiftcurrent.ui.design.rememberSheetDrag
+import me.jhot.swiftcurrent.ui.design.reportSheetTop
 import me.jhot.swiftcurrent.ui.design.sheetOffset
 import me.jhot.swiftcurrent.ui.design.swipeRight
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 data class ShortcutRowModel(val id: String, val label: String)
@@ -93,7 +96,11 @@ fun PopupHost(
     val label: (Entry) -> String = labelOf ?: { e -> e.customLabel ?: resources.getString(neutralLabelRes(e)) }
     val rows = entry.popup?.rows ?: packageOf(entry)?.let { listOf(PopupRow.OwnShortcuts(it)) } ?: emptyList()
     val density = LocalDensity.current
-    val topPx = WindowInsets.statusBars.getTop(density) + with(density) { Tokens.popupTopOffset.roundToPx() / 2 }
+    // Also no higher than the pushed-up clock allows.
+    val topPx = maxOf(
+        WindowInsets.statusBars.getTop(density) + with(density) { Tokens.popupTopOffset.roundToPx() / 2 },
+        ceil(LocalSheetPush.current?.ceilingPx ?: 0f).toInt(),
+    )
     val navInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     // Resolved here so an empty sheet can be told apart from one that has rows.
     val lines = rows.mapIndexed { index, row ->
@@ -115,6 +122,7 @@ fun PopupHost(
                 // Swallow taps so touches on the sheet never reach the scrim.
                 Box(
                     Modifier.fillMaxSize().testTag("popup-sheet").onSizeChanged { drag.height = it.height.toFloat() }
+                        .reportSheetTop(drag)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                         .background(Tokens.sheet, Tokens.sheetShape),
                 )

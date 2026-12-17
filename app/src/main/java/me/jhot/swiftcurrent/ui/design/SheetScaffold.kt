@@ -32,10 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 private const val SCRIM_ALPHA = 0.6f
+private val SHEET_MAX_HEIGHT = 640.dp
 
 /**
  * Bottom sheet with a scrim: large top radius, large light title, content below. Tapping the
@@ -97,6 +99,15 @@ private fun SheetFrame(
 ) {
     BackHandler(onBack = onDismiss)
     val drag = rememberSheetDrag(onDismiss)
+    // Under a pushed-up clock the sheet may not reach as high. Taken from the whole window, not from the room
+    // left here, so the keyboard still lifts the sheet rather than shrinking it.
+    val push = LocalSheetPush.current
+    val ceiling = push?.ceilingPx ?: 0f
+    val tallest = if (push == null || ceiling <= 0f) {
+        SHEET_MAX_HEIGHT
+    } else {
+        with(LocalDensity.current) { minOf(SHEET_MAX_HEIGHT, (push.windowHeightPx - ceiling).toDp()) }
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -111,8 +122,10 @@ private fun SheetFrame(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 640.dp)
+                .heightIn(max = tallest)
                 .sheetOffset(drag)
+                .reportSheetTop(drag)
+                .testTag("sheet-surface")
                 .onSizeChanged { drag.height = it.height.toFloat() }
                 // Swallow taps so touches on the sheet itself never reach the scrim.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})

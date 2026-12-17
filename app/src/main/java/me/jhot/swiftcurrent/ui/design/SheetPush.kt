@@ -1,11 +1,18 @@
 package me.jhot.swiftcurrent.ui.design
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import kotlin.math.roundToInt
 
 /** The least room, in dp, a sheet keeps under the pushed-up block; with less the block is not pushed at all. */
 const val MIN_SHEET_ROOM_DP = 400f
@@ -67,3 +74,17 @@ class SheetPush(private val gapPx: Float, private val minRoomPx: Float) {
 
 /** Null where sheets push nothing. */
 val LocalSheetPush = staticCompositionLocalOf<SheetPush?> { null }
+
+/**
+ * Tells the [LocalSheetPush] where this sheet is while it is composed. Goes after the sheet's offset: what is
+ * reported is the resting top, and [drag] is read separately, since positions are known only after layout and
+ * would leave the block a frame behind.
+ */
+fun Modifier.reportSheetTop(drag: SheetDrag): Modifier = composed {
+    val push = LocalSheetPush.current ?: return@composed Modifier
+    val key = remember { Any() }
+    DisposableEffect(push, drag) { onDispose { push.remove(key) } }
+    Modifier.onGloballyPositioned {
+        push.report(key, it.positionInRoot().y - drag.offset.roundToInt()) { drag.offset }
+    }
+}
