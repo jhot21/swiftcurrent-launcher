@@ -112,6 +112,22 @@ class RecreationTest {
     }
 
     @Test
+    fun recreating_on_alarm_settings_from_the_list_keeps_the_return_to_it() {
+        val scenario = launch()
+        compose.runOnUiThread {
+            app.shellState.openSettings(SettingsRoute.Alarms, fromAlarms = true)
+            app.session.navigate(Screen.Settings)
+        }
+        waitForTag("settings-alarms")
+        scenario.recreate()
+        waitForTag("settings-alarms")
+        back(scenario)
+        waitForTag("alarms")
+        assertEquals(Screen.Home, app.session.screen.value)
+        scenario.close()
+    }
+
+    @Test
     fun recreating_does_not_show_a_black_frame_or_run_first_run_again() {
         val scenario = launch()
         val before = app.shellData

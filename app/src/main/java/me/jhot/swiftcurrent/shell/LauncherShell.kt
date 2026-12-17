@@ -610,7 +610,7 @@ private fun ShellContent(
                 val nav = remember { state.settingsNav() }
                 SettingsHost(
                     deps = deps, model = model, io = io, nav = nav, permissions = permissions,
-                    onExit = { session.navigate(state.settingsExit()) },
+                    onExit = { state.leaveSettings(session) },
                     onFavorites = { openEditor(EditorTarget.Favorites) },
                     onSetup = { state.openSettings(SettingsRoute.Advanced); session.openSetup(SetupOrigin.Settings) },
                     onMessage = state::showMessage,
@@ -719,6 +719,10 @@ private fun ShellContent(
                     onMessage = { state.showMessage(ShellMessage.Notice(it)) },
                     onDismiss = state::dismissOverlay,
                     onEditorClosed = { state.openAlarms() },
+                    onSettings = {
+                        state.openSettings(SettingsRoute.Alarms, fromAlarms = true)
+                        session.navigate(Screen.Settings)
+                    },
                     system = deps.alarmSystem,
                     notifications = notificationAsk,
                     openSettings = openSettingsPage,

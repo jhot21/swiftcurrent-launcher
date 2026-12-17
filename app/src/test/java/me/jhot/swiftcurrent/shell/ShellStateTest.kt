@@ -294,4 +294,47 @@ class ShellStateTest {
         s.attach(session)
         assertEquals(Overlay.Alarms(), s.overlay.value)
     }
+
+    @Test
+    fun settings_from_the_alarm_list_leaves_at_its_first_page_back_to_the_list() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.attach(session)
+        s.openSettings(SettingsRoute.Alarms, fromAlarms = true)
+        session.navigate(Screen.Settings)
+        assertFalse(s.settingsNav().back())
+        s.leaveSettings(session)
+        assertEquals(Screen.Home, session.screen.value)
+        assertEquals(Overlay.Alarms(), s.overlay.value)
+    }
+
+    @Test
+    fun a_lock_drops_the_return_to_the_alarm_list() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.attach(session)
+        s.openSettings(SettingsRoute.Alarms, fromAlarms = true)
+        session.navigate(Screen.Settings)
+        s.resetTokenChanged(session.resetToken.value + 1)
+        s.leaveSettings(session)
+        assertEquals(Screen.AppList, session.screen.value)
+        assertEquals(Overlay.None, s.overlay.value)
+    }
+
+    @Test
+    fun a_later_settings_visit_has_no_leftover_return_to_the_alarm_list() {
+        val s = ShellState()
+        val session = LauncherSession()
+        s.attach(session)
+        s.openSettings(SettingsRoute.Alarms, fromAlarms = true)
+        session.navigate(Screen.Settings)
+        // SHOW_ALARMS while on the page: the list opens without the page having been left by Back.
+        s.requestAlarms(session)
+        assertEquals(Overlay.Alarms(), s.overlay.value)
+        s.openSettings(SettingsRoute.Root)
+        session.navigate(Screen.Settings)
+        s.leaveSettings(session)
+        assertEquals(Screen.AppList, session.screen.value)
+        assertEquals(Overlay.None, s.overlay.value)
+    }
 }

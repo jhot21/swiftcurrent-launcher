@@ -45,7 +45,7 @@ import java.util.Locale
  * every ring at its silence deadline and arms a backstop for it, and a ring with no end is not designed. Clock's
  * "Dismiss alarm with" is left out too: only Tap exists here.
  */
-internal object AlarmSettingChoices {
+internal object AlarmChoices {
     val silenceAfter: List<Duration> = listOf(1L, 5, 10, 15, 20, 25).map(Duration::ofMinutes)
     val snooze: List<Duration> = (1L..30).map(Duration::ofMinutes)
 
@@ -86,24 +86,24 @@ fun AlarmsSettings(settings: Settings, volume: AlarmVolume?, onChange: ((Setting
         val close = { open = null }
         when (open) {
             AlarmChoice.SILENCE -> ChoiceSheet(
-                silenceTitle, AlarmSettingChoices.silenceAfter.map { minutes(res, it) },
-                AlarmSettingChoices.silenceAfter.indexOf(settings.silenceAfter), close,
-            ) { i -> onChange { it.copy(silenceAfter = AlarmSettingChoices.silenceAfter[i]) } }
+                silenceTitle, AlarmChoices.silenceAfter.map { minutes(res, it) },
+                AlarmChoices.silenceAfter.indexOf(settings.silenceAfter), close,
+            ) { i -> onChange { it.copy(silenceAfter = AlarmChoices.silenceAfter[i]) } }
             AlarmChoice.SNOOZE -> ChoiceSheet(
-                snoozeTitle, AlarmSettingChoices.snooze.map { minutes(res, it) }, AlarmSettingChoices.snooze.indexOf(settings.snooze), close,
-            ) { i -> onChange { it.copy(snooze = AlarmSettingChoices.snooze[i]) } }
+                snoozeTitle, AlarmChoices.snooze.map { minutes(res, it) }, AlarmChoices.snooze.indexOf(settings.snooze), close,
+            ) { i -> onChange { it.copy(snooze = AlarmChoices.snooze[i]) } }
             AlarmChoice.CRESCENDO -> ChoiceSheet(
-                crescendoTitle, AlarmSettingChoices.crescendo.map { seconds(res, it) },
-                AlarmSettingChoices.crescendo.indexOf(settings.crescendo), close,
-            ) { i -> onChange { it.copy(crescendo = AlarmSettingChoices.crescendo[i]) } }
+                crescendoTitle, AlarmChoices.crescendo.map { seconds(res, it) },
+                AlarmChoices.crescendo.indexOf(settings.crescendo), close,
+            ) { i -> onChange { it.copy(crescendo = AlarmChoices.crescendo[i]) } }
             AlarmChoice.VOLUME_BUTTONS -> ChoiceSheet(
-                buttonsTitle, AlarmSettingChoices.volumeButtons.map { res.getString(buttonsLabel(it)) },
-                AlarmSettingChoices.volumeButtons.indexOf(settings.volumeButtons), close,
-            ) { i -> onChange { it.copy(volumeButtons = AlarmSettingChoices.volumeButtons[i]) } }
+                buttonsTitle, AlarmChoices.volumeButtons.map { res.getString(buttonsLabel(it)) },
+                AlarmChoices.volumeButtons.indexOf(settings.volumeButtons), close,
+            ) { i -> onChange { it.copy(volumeButtons = AlarmChoices.volumeButtons[i]) } }
             AlarmChoice.WEEK_START -> ChoiceSheet(
-                weekTitle, AlarmSettingChoices.weekStart.map { dayName(it, locale) },
-                AlarmSettingChoices.weekStart.indexOf(settings.weekStart), close,
-            ) { i -> onChange { it.copy(weekStart = AlarmSettingChoices.weekStart[i]) } }
+                weekTitle, AlarmChoices.weekStart.map { dayName(it, locale) },
+                AlarmChoices.weekStart.indexOf(settings.weekStart), close,
+            ) { i -> onChange { it.copy(weekStart = AlarmChoices.weekStart[i]) } }
             null -> Unit
         }
     }

@@ -501,6 +501,55 @@ class LauncherShellTest {
         waitForTag("alarm-card-${linked.single().id}")
     }
 
+    /** As a user gets there: the clock, the list's menu, Settings. */
+    private fun openAlarmSettingsFromTheList(): FakeDependencies {
+        val deps = start()
+        compose.onNodeWithTag("clock").performClick()
+        waitForTag("alarms")
+        compose.onNodeWithTag("alarm-menu", useUnmergedTree = true).performClick()
+        waitForTag("alarm-menu-settings")
+        compose.onNodeWithTag("alarm-menu-settings", useUnmergedTree = true).performClick()
+        waitForTag("settings-alarms")
+        return deps
+    }
+
+    @Test
+    fun alarm_settings_from_the_list_go_back_to_the_list_and_then_home() {
+        val deps = openAlarmSettingsFromTheList()
+        assertEquals(Screen.Settings, deps.session.screen.value)
+        back()
+        waitForTag("alarms")
+        waitForNoTag("settings-alarms")
+        assertEquals(Screen.Home, deps.session.screen.value)
+        back()
+        waitForNoTag("alarms")
+        compose.onNodeWithTag("clock").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_choice_made_just_before_back_to_the_list_is_stored() {
+        val deps = openAlarmSettingsFromTheList()
+        compose.onNodeWithTag("setting-snooze").performClick()
+        waitForTag("choice-0")
+        compose.onNodeWithTag("choice-0").performClick()
+        waitForNoTag("choice-0")
+        back()
+        waitForTag("alarms")
+        compose.waitUntil(5_000) {
+            kotlinx.coroutines.runBlocking { deps.alarmStore.settings.first() }.snooze == java.time.Duration.ofMinutes(1)
+        }
+    }
+
+    @Test
+    fun home_on_alarm_settings_does_not_reopen_the_list() {
+        val deps = openAlarmSettingsFromTheList()
+        compose.runOnUiThread { deps.session.onHomePressed() }
+        waitForNoTag("settings-alarms")
+        compose.waitForIdle()
+        assertEquals(Screen.Home, deps.session.screen.value)
+        assertTrue(!exists("alarms"))
+    }
+
     @Test
     fun back_from_the_menu_leaves_the_agenda_open() {
         holdTeamSync()

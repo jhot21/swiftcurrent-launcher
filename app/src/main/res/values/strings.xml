@@ -638,9 +638,7 @@
     <string name="health_channel_text">A ringing alarm may not show its screen or its Stop button.</string>
     <string name="health_full_screen_title">Full-screen alarms are off</string>
     <string name="health_full_screen_text">A ringing alarm cannot open over the lock screen.</string>
-    <!-- The alarm settings page, laid out as Clock's. -->
-    <string name="alarm_settings_section">Alarms</string>
-    <string name="alarm_settings_back">Back</string>
+    <!-- The alarm settings page. -->
     <string name="alarm_silence_after">Silence after</string>
     <string name="alarm_snooze_length">Snooze length</string>
     <string name="alarm_volume">Alarm volume</string>

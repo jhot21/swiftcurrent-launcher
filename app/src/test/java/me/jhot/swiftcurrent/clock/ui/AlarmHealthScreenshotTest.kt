@@ -15,6 +15,7 @@ import me.jhot.swiftcurrent.clock.Problem
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.ui.ScreenshotBackdrop
+import me.jhot.swiftcurrent.ui.settings.AlarmsSettings
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -29,7 +30,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.junit.Rule as JUnitRule
 
-/** Baselines of the list's warning card and the alarm settings page with its dialogs (ref 14b-14f). Look-and-verify. */
+/** Baselines of the list's warning card and the alarm settings page with its choice sheets. Look-and-verify. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi", sdk = [34])
@@ -96,7 +97,7 @@ class AlarmHealthScreenshotTest {
     }
 
     private fun settings(name: String, open: String? = null) {
-        setUp { AlarmSettingsPage(Settings(), volume, onChange = {}, onBack = {}) }
+        setUp { AlarmsSettings(Settings(), volume, onChange = {}) }
         if (open == null) {
             compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
             return
@@ -110,17 +111,17 @@ class AlarmHealthScreenshotTest {
     fun settings_page() = settings("alarmSettings_page")
 
     @Test
-    fun settings_silenceAfterDialog() = settings("alarmSettings_silence_after", "setting-silence")
+    fun settings_silenceAfterSheet() = settings("alarmSettings_silence_after", "setting-silence")
 
     @Test
-    fun settings_snoozeLengthDialog() = settings("alarmSettings_snooze_length", "setting-snooze")
+    fun settings_snoozeLengthSheet() = settings("alarmSettings_snooze_length", "setting-snooze")
 
     @Test
-    fun settings_crescendoDialog() = settings("alarmSettings_crescendo", "setting-crescendo")
+    fun settings_crescendoSheet() = settings("alarmSettings_crescendo", "setting-crescendo")
 
     @Test
-    fun settings_volumeButtonsDialog() = settings("alarmSettings_volume_buttons", "setting-volume-buttons")
+    fun settings_volumeButtonsSheet() = settings("alarmSettings_volume_buttons", "setting-volume-buttons")
 
     @Test
-    fun settings_weekStartDialog() = settings("alarmSettings_week_start", "setting-week-start")
+    fun settings_weekStartSheet() = settings("alarmSettings_week_start", "setting-week-start")
 }

@@ -80,15 +80,22 @@ class ShellState : SessionListener {
     // Kept here, not in composition, so an activity recreation does not drop the owner's place in Settings.
     private var settingsNav by mutableStateOf(SettingsNav(SettingsRoute.Root, exitAtStart = false))
     private var settingsFromSearch = false
+    private var settingsFromAlarms = false
 
     /** Where Settings opens next: its front page from the app list, a deeper page when something sends the owner there. */
-    fun openSettings(start: SettingsRoute, fromSearch: Boolean = false) {
+    fun openSettings(start: SettingsRoute, fromSearch: Boolean = false, fromAlarms: Boolean = false) {
         settingsFromSearch = fromSearch
-        settingsNav = SettingsNav(start, exitAtStart = fromSearch)
+        settingsFromAlarms = fromAlarms
+        settingsNav = SettingsNav(start, exitAtStart = fromSearch || fromAlarms)
     }
 
     /** Where leaving Settings goes: Home when it was opened from search, else the app list. */
     fun settingsExit(): Screen = if (settingsFromSearch) Screen.Home else Screen.AppList
+
+    /** Leaves Settings by Back: to the alarm list it was opened from, else to [settingsExit]. */
+    fun leaveSettings(session: LauncherSession) {
+        if (settingsFromAlarms) requestAlarms(session) else session.navigate(settingsExit())
+    }
 
     /** The page stack of the Settings visit in progress. */
     fun settingsNav(): SettingsNav = settingsNav
@@ -150,9 +157,9 @@ class ShellState : SessionListener {
     private var pendingAlarms: Overlay.Alarms? = null
 
     /**
-     * The alarm list, asked for by another app (`SHOW_ALARMS`, or `SET_ALARM` for the owner to confirm, as [draft]). It
-     * opens over Home: at once if Home is already showing, else as soon as the shell shows Home, so the change of
-     * screen does not close it again.
+     * The alarm list, asked for by another app (`SHOW_ALARMS`, or `SET_ALARM` for the owner to confirm, as [draft]) or
+     * by [leaveSettings]. It opens over Home: at once if Home is already showing, else as soon as the shell shows Home,
+     * so the change of screen does not close it again.
      */
     fun requestAlarms(session: LauncherSession, draft: AlarmDraft? = null) {
         session.clearListReturn()
@@ -217,6 +224,7 @@ class ShellState : SessionListener {
             pendingAlarms = null
             _message.value = null
             _editorTarget.value = null
+            settingsFromAlarms = false
             settingsNav = SettingsNav(SettingsRoute.Root, exitAtStart = settingsFromSearch)
             listVisit = 0
         }
