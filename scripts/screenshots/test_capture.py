@@ -26,7 +26,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(capture.ALARM_EVENT, min(events, key=lambda e: e.start).title)
 
     def test_refuses_non_emulator_serial(self):
-        for serial in ("192.168.0.2:5555", "ABC123", ""):
+        for serial in ("192.168.X.X:5555", "ABC123", ""):
             with self.assertRaises(ValueError):
                 capture.Device(serial)
 
