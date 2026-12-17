@@ -305,6 +305,8 @@
     <string name="settings_search_desc">What search can find</string>
     <string name="settings_gestures">Gestures</string>
     <string name="settings_gestures_desc">Locking, haptics and how to move around</string>
+    <string name="settings_alarms">Alarms</string>
+    <string name="settings_alarms_desc">Snooze, volume and week start</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_desc">Back up and restore</string>
 

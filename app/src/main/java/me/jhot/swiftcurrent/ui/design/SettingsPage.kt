@@ -42,6 +42,8 @@ interface SettingsScope {
         modifierTag: String? = null,
         /** Marks a row whose control does one thing and a tap elsewhere on it opens more. */
         opensMore: Boolean = false,
+        /** Tags the description alone, for a row whose description is its current value. */
+        descriptionTag: String? = null,
     )
 }
 
@@ -60,8 +62,9 @@ private class SettingsEntries : SettingsScope {
         onClick: (() -> Unit)?,
         modifierTag: String?,
         opensMore: Boolean,
+        descriptionTag: String?,
     ) {
-        entries += { SettingsRow(icon, title, description, trailing, onClick, modifierTag, opensMore) }
+        entries += { SettingsRow(icon, title, description, trailing, onClick, modifierTag, opensMore, descriptionTag) }
     }
 }
 
@@ -137,6 +140,7 @@ private fun SettingsRow(
     onClick: (() -> Unit)?,
     tag: String? = null,
     opensMore: Boolean = false,
+    descriptionTag: String? = null,
 ) {
     Row(
         Modifier
@@ -150,7 +154,13 @@ private fun SettingsRow(
         Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { icon() }
         Column(Modifier.weight(1f)) {
             AppText(title, AppType.body)
-            if (description != null) AppText(description, AppType.label, color = Tokens.dimText)
+            if (description != null) {
+                AppText(
+                    description, AppType.label,
+                    if (descriptionTag != null) Modifier.testTag(descriptionTag) else Modifier,
+                    color = Tokens.dimText,
+                )
+            }
         }
         if (opensMore) OpensMore(Modifier.testTag("more-$tag"))
         if (trailing != null) trailing()
