@@ -182,6 +182,22 @@ class HomeWeatherBlockTest {
     private fun blockBounds() = compose.onNodeWithTag("home-weather").getBoundsInRoot()
 
     @Test
+    fun the_glyph_takes_the_room_the_text_leaves_between_32_and_48_dp() {
+        var between = 0
+        for ((index, width) in (340..440 step 4).withIndex()) {
+            if (index == 0) show(weather(), widthDp = width, clock = "10:42") else recompose(weather(), widthDp = width)
+            if (tagCount("home-weather-wind") == 0) continue
+            val block = blockBounds().width
+            val wind = compose.onNodeWithTag("home-weather-wind", useUnmergedTree = true).getBoundsInRoot().width
+            val glyph = compose.onNodeWithTag("home-weather-glyph", useUnmergedTree = true).getBoundsInRoot().width
+            val expected = minOf(48.dp, block - 8.dp - wind)
+            assert(glyph >= 31.5.dp && glyph > expected - 1.dp && glyph < expected + 0.5.dp) { "$width: glyph $glyph, room $expected" }
+            if (glyph > 33.dp && glyph < 47.dp) between++
+        }
+        assert(between > 0) { "no width gave an in-between size" }
+    }
+
+    @Test
     fun tapping_the_readout_calls_onClick() {
         show(weather())
         val node = compose.onNodeWithTag("home-weather")

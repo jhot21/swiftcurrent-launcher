@@ -33,26 +33,34 @@ import me.jhot.swiftcurrent.weather.HomeWind
 import me.jhot.swiftcurrent.weather.WindUnit
 import me.jhot.swiftcurrent.weather.windArrow
 
-private val GLYPH_DP = 48.dp
-private val SMALL_GLYPH_DP = 32.dp
-private val GLYPH_STROKE = 2.dp
-private val SMALL_GLYPH_STROKE = 1.5.dp
+private val MAX_GLYPH_DP = 48.dp
+private val MIN_GLYPH_DP = 32.dp
+private val MAX_GLYPH_STROKE = 2.dp
+private val MIN_GLYPH_STROKE = 1.5.dp
 private val GLYPH_GAP = 8.dp
 
 // Two lines of text are 48 dp at font scale 1; a smaller scale must not shrink the tap target below it.
 private val MIN_TAP_DP = 48.dp
 
-/** What fits: the wind and glyph shed in this order, so the readout never competes with the clock. */
-private data class Tier(val wind: Boolean, val glyph: Dp?, val stroke: Dp)
+/** What fits: whether the wind stays, and the glyph's side and stroke before the font scale. A null glyph draws none. */
+private data class Fit(val wind: Boolean, val glyph: Dp?, val stroke: Dp)
 
-private val TIERS = listOf(
-    Tier(wind = true, glyph = GLYPH_DP, stroke = GLYPH_STROKE),
-    // A smaller glyph keeps the wind on screen a little longer; the wind is the first thing dropped after that.
-    Tier(wind = true, glyph = SMALL_GLYPH_DP, stroke = SMALL_GLYPH_STROKE),
-    Tier(wind = false, glyph = GLYPH_DP, stroke = GLYPH_STROKE),
-    Tier(wind = false, glyph = SMALL_GLYPH_DP, stroke = SMALL_GLYPH_STROKE),
-    Tier(wind = false, glyph = null, stroke = 0.dp),
-)
+/**
+ * The glyph takes whatever the text leaves, between its two sizes, so the readout never competes with the clock. Below
+ * the small size the wind goes first, then the glyph; null when even the temperature does not fit.
+ */
+private fun fit(room: Dp, tempWidth: Dp, windWidth: Dp?, fontScale: Float): Fit? {
+    fun sized(wind: Boolean, textWidth: Dp): Fit? {
+        val side = (room - textWidth - GLYPH_GAP) / fontScale
+        if (side < MIN_GLYPH_DP) return null
+        val glyph = minOf(side, MAX_GLYPH_DP)
+        val grown = (glyph - MIN_GLYPH_DP) / (MAX_GLYPH_DP - MIN_GLYPH_DP)
+        return Fit(wind, glyph, MIN_GLYPH_STROKE + (MAX_GLYPH_STROKE - MIN_GLYPH_STROKE) * grown)
+    }
+    return windWidth?.let { sized(wind = true, maxOf(tempWidth, it)) }
+        ?: sized(wind = false, tempWidth)
+        ?: Fit(wind = false, glyph = null, stroke = 0.dp).takeIf { tempWidth <= room }
+}
 
 /**
  * The weather to the right of the clock: a glyph, the current temperature and the wind under it, always two lines
@@ -73,13 +81,10 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onClic
     BoxWithConstraints(modifier.height(maxOf(lineHeight * 2, MIN_TAP_DP)), contentAlignment = Alignment.CenterStart) {
         fun textWidth(text: String?): Dp = text?.let { with(density) { measurer.measure(it, AppType.body).size.width.toDp() } } ?: 0.dp
 
-        val tier = TIERS.firstOrNull { tier ->
-            val widest = if (tier.wind) maxOf(textWidth(tempText), textWidth(windText)) else textWidth(tempText)
-            val glyph = tier.glyph?.let { it * density.fontScale + GLYPH_GAP } ?: 0.dp
-            widest + glyph <= maxWidth
-        } ?: return@BoxWithConstraints
-        val showWind = tier.wind && windText != null
-        // Only what is drawn is announced: a wind line the tier dropped is not read out.
+        val fit = fit(maxWidth, textWidth(tempText), windText?.let { textWidth(it) }, density.fontScale)
+            ?: return@BoxWithConstraints
+        val showWind = fit.wind && windText != null
+        // Only what is drawn is announced: a wind line that did not fit is not read out.
         val spoken = spokenFormat.replace("%s", listOfNotNull(tempText, windText.takeIf { showWind }).joinToString(", "))
 
         Row(
@@ -88,9 +93,9 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onClic
                 .semantics(mergeDescendants = true) { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tier.glyph?.let { glyph ->
+            fit.glyph?.let { glyph ->
                 val side = glyph * density.fontScale
-                Box(Modifier.size(side).weatherGlyph(weather.glyph, textColor, tier.stroke * density.fontScale))
+                Box(Modifier.size(side).testTag("home-weather-glyph").weatherGlyph(weather.glyph, textColor, fit.stroke * density.fontScale))
                 Spacer(Modifier.width(GLYPH_GAP))
             }
             Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
