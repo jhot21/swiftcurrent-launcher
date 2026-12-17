@@ -331,8 +331,22 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         clock::zone,
     )
 
+    /** Set to hold the list's and settings page's write of the alarm settings until completed. */
+    @Volatile var alarmSettingsGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** A write of the alarm settings has reached the store, held or not. */
+    @Volatile var alarmSettingsWriteStarted = false
+
+    private val gatedAlarmStore = object : me.jhot.swiftcurrent.clock.store.AlarmStore by alarmStore {
+        override suspend fun saveSettings(s: me.jhot.swiftcurrent.clock.Settings) {
+            alarmSettingsWriteStarted = true
+            alarmSettingsGate?.await()
+            alarmStore.saveSettings(s)
+        }
+    }
+
     override val alarms = me.jhot.swiftcurrent.clock.ui.AlarmsPresenter(
-        alarmStore,
+        gatedAlarmStore,
         { alarmReconciles.incrementAndGet() },
         { java.time.Instant.ofEpochMilli(nowMillis) },
         clock::zone,

@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -125,7 +127,10 @@ private fun ChoiceSheet(title: String, options: List<String>, selected: Int, onD
                     onPick(i)
                     onDismiss()
                 },
-                modifier = Modifier.testTag("choice-$i").semantics { this.selected = i == selected },
+                modifier = Modifier.testTag("choice-$i").semantics {
+                    this.selected = i == selected
+                    role = Role.RadioButton
+                },
                 trailing = if (i == selected) ({ Box(Modifier.size(20.dp).checkGlyph(Tokens.text, 2.dp)) }) else null,
             )
         }

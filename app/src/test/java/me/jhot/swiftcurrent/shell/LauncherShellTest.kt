@@ -529,15 +529,22 @@ class LauncherShellTest {
     @Test
     fun a_choice_made_just_before_back_to_the_list_is_stored() {
         val deps = openAlarmSettingsFromTheList()
+        fun snooze() = kotlinx.coroutines.runBlocking { deps.alarmStore.settings.first() }.snooze
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        deps.alarmSettingsGate = gate
         compose.onNodeWithTag("setting-snooze").performClick()
         waitForTag("choice-0")
         compose.onNodeWithTag("choice-0").performClick()
         waitForNoTag("choice-0")
+        compose.waitUntil(5_000) { deps.alarmSettingsWriteStarted }
         back()
         waitForTag("alarms")
-        compose.waitUntil(5_000) {
-            kotlinx.coroutines.runBlocking { deps.alarmStore.settings.first() }.snooze == java.time.Duration.ofMinutes(1)
-        }
+        // Settings must be gone, its scope with it, while the write is still held.
+        waitForNoTag("settings-alarms")
+        compose.waitForIdle()
+        assertEquals(java.time.Duration.ofMinutes(10), snooze())
+        gate.complete(Unit)
+        compose.waitUntil(5_000) { snooze() == java.time.Duration.ofMinutes(1) }
     }
 
     @Test

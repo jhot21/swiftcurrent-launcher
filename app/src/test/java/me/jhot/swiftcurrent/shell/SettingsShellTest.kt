@@ -379,12 +379,20 @@ class SettingsShellTest {
     fun an_alarm_choice_is_stored_even_when_settings_is_left_at_once() {
         val deps = start()
         open(R.string.settings_alarms, "settings-alarms")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        deps.alarmSettingsGate = gate
         choose("setting-snooze", 0)
+        compose.waitUntil(5_000) { deps.alarmSettingsWriteStarted }
         compose.runOnUiThread {
             compose.activity.onBackPressedDispatcher.onBackPressed()
             compose.activity.onBackPressedDispatcher.onBackPressed()
         }
         waitForTag("applist")
+        // Settings must be gone, its scope with it, while the write is still held.
+        compose.waitUntil(5_000) { !exists("settings-root") && !exists("settings-alarms") }
+        compose.waitForIdle()
+        assertEquals(Duration.ofMinutes(10), alarmSettings(deps).snooze)
+        gate.complete(Unit)
         compose.waitUntil(5_000) { alarmSettings(deps).snooze == Duration.ofMinutes(1) }
     }
 

@@ -4,7 +4,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -52,7 +56,7 @@ class AlarmsSettingsTest {
     }
 
     private fun level() = node("setting-volume").fetchSemanticsNode()
-        .config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].current
+        .config[SemanticsProperties.ProgressBarRangeInfo].current
 
     @Test
     fun showsTheDefaults() {
@@ -79,6 +83,17 @@ class AlarmsSettingsTest {
         value("setting-crescendo").assertTextEquals("Never")
         value("setting-volume-buttons").assertTextEquals("Dismiss")
         value("setting-week-start").assertTextEquals("Monday")
+    }
+
+    @Test
+    fun choices_areRadioButtons_withTheCurrentOneSelected() {
+        show()
+        node("setting-silence").performClick()
+        AlarmChoices.silenceAfter.indices.forEach { i ->
+            node("choice-$i")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, i == 1))
+        }
     }
 
     @Test
