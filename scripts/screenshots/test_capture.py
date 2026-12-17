@@ -1,5 +1,8 @@
 import datetime as dt
+import re
+import tempfile
 import unittest
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import capture
@@ -26,6 +29,22 @@ class SetupTest(unittest.TestCase):
         for serial in ("192.168.0.2:5555", "ABC123", ""):
             with self.assertRaises(ValueError):
                 capture.Device(serial)
+
+    def test_missing_text_keeps_old_image(self):
+        class Blank:
+            def dump(self):
+                return "<hierarchy/>"
+
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "home.png"
+            image.write_bytes(b"old")
+            with self.assertRaisesRegex(RuntimeError, "home.*Camera"):
+                capture.shoot(Blank(), image, ["Camera"], timeout=0)
+            self.assertEqual(b"old", image.read_bytes())
+
+    def test_the_opened_day_is_never_today(self):
+        rows = ["Today · high 45°", "Tonight · low 31°", "Friday Night · low 30°", "Friday · high 50°"]
+        self.assertEqual(["Friday · high 50°"], [r for r in rows if re.search(capture.LATER_DAY, r)])
 
 
 if __name__ == "__main__":

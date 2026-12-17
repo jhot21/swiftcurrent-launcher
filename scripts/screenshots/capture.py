@@ -9,14 +9,25 @@ It wipes the launcher's data on the emulator and never talks to anything but an 
 
 import base64
 import datetime as dt
+import os
+import re
 import subprocess
 import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent
 APP = "me.jhot.swiftcurrent"
+OUTPUT = HERE.parents[1] / "docs" / "images"
+# The emulator stays on three-button navigation (gesture navigation crashes it headless); its bar is cut off.
+NAV_BAR_PX = 126
+WIDTH_PX = 540
+# A day's forecast row after today's, whose graphs start only at the current hour.
+LATER_DAY = r"^(?!Today)\w+day · high "
 RECEIVER = f"{APP}/.debug.ScreenshotSeedReceiver"
 ZONE = "America/New_York"
 # The Washington Monument: a public place with NWS coverage.
@@ -71,10 +82,10 @@ def events(now: dt.datetime) -> list[Event]:
     return [
         event(ALARM_EVENT, "Work", later(2)),
         event("Dentist", "Personal", later(4), "123 Example Street"),
-        event("Team standup", "Work", on(2, 9)),
-        event("Dinner with Alex", "Family", on(2, 18, 30), "National Mall"),
-        event("Farmers market", "Family", on(3, 10), "Eastern Market"),
-        event("Library books due", "Personal", on(3, 17)),
+        event("Team standup", "Work", on(1, 9)),
+        event("Dinner with Alex", "Family", on(1, 18, 30), "National Mall"),
+        event("Farmers market", "Family", on(2, 10), "Eastern Market"),
+        event("Library books due", "Personal", on(2, 17)),
     ]
 
 
@@ -89,6 +100,121 @@ class Device:
 
     def shell(self, command: str) -> str:
         return self.adb("shell", command)
+
+    def dump(self) -> str:
+        self.shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        return self.shell("cat /sdcard/ui.xml 2>/dev/null || true")
+
+    def png(self) -> bytes:
+        return subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"], check=True, capture_output=True).stdout
+
+
+def nodes(xml: str) -> list[tuple[str, int, int]]:
+    """Every labelled node as (text or description, centre x, centre y)."""
+    if not xml.strip():
+        return []
+    found = []
+    for node in ElementTree.fromstring(xml).iter("node"):
+        label = node.get("text") or node.get("content-desc")
+        if label:
+            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+            found.append((label, (left + right) // 2, (top + bottom) // 2))
+    return found
+
+
+def wait_for(device, patterns: list[str], name: str, timeout: float) -> list[tuple[str, int, int]]:
+    """The screen's nodes once every pattern matches one of them."""
+    deadline = time.monotonic() + timeout
+    while True:
+        screen = nodes(device.dump())
+        missing = [p for p in patterns if not any(re.search(p, label) for label, _, _ in screen)]
+        if not missing:
+            return screen
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"{name}: never saw {', '.join(missing)}")
+        time.sleep(1)
+
+
+def tap(device: Device, pattern: str, timeout: float = 30) -> tuple[int, int]:
+    screen = wait_for(device, [pattern], "tap", timeout)
+    x, y = next((x, y) for label, x, y in screen if re.search(pattern, label))
+    device.shell(f"input tap {x} {y}")
+    return x, y
+
+
+def shoot(device, path: Path, expect: list[str], timeout: float = 30) -> None:
+    """Saves the screen once it shows [expect]; the old image stays if it never does."""
+    wait_for(device, expect, path.stem, timeout)
+    time.sleep(2)  # let sheets and lists finish moving
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        cut = Path(directory) / path.name
+        subprocess.run(
+            ["magick", "png:-", "-gravity", "South", "-chop", f"0x{NAV_BAR_PX}", "-resize", f"{WIDTH_PX}x",
+             "-strip", str(cut)],
+            input=device.png(), check=True,
+        )
+        os.replace(cut, path)
+
+
+def tidy_status_bar(device: Device, on: bool) -> None:
+    send = "am broadcast -a com.android.systemui.demo -e command"
+    if not on:
+        device.shell(f"{send} exit")
+        return
+    device.shell("settings put global sysui_demo_allowed 1")
+    device.shell(f"{send} enter")
+    device.shell(f"{send} notifications -e visible false")
+    device.shell(f"{send} battery -e level 100 -e plugged false")
+    device.shell(f"{send} network -e wifi show -e level 4 -e fully true -e mobile hide")
+
+
+def home(device: Device) -> None:
+    # Back closes whatever is open and does nothing on Home; the HOME key would open search there.
+    for _ in range(3):
+        device.shell("input keyevent BACK")
+        time.sleep(1)
+    wait_for(device, ["^Camera$", "^Media$"], "home", 15)
+
+
+def capture(device: Device) -> None:
+    image = lambda name: OUTPUT / f"{name}.png"
+    alarm_line = f"^{ALARM_EVENT} ·"
+
+    # A first fetch of the forecast can take a while.
+    shoot(device, image("home"), [alarm_line, "^Camera$", "mph"], timeout=90)
+
+    screen = wait_for(device, ["^Media$"], "folder", 15)
+    y = next(y for label, _, y in screen if label == "Media")
+    device.shell(f"input swipe 300 {y} 850 {y} 200")
+    shoot(device, image("folder"), ["^Symfonium$", "^YT Music$"])
+
+    home(device)
+    # A touch on the letter strip at the right edge opens the list there.
+    device.shell("input motionevent DOWN 1000 1510; sleep 0.3; input motionevent UP 1000 1510")
+    shoot(device, image("app-list"), ["^Calendar$", "^Home Assistant$"])
+
+    home(device)
+    device.shell("input swipe 500 1900 500 900 200")
+    wait_for(device, ["^Search settings$"], "search", 15)
+    device.shell(f"input text {CONTACT.split()[0].lower()}")
+    tap(device, "^More$")
+    shoot(device, image("search"), [f"^{CONTACT}$", "^Call$", "^Signal Message$", "^WhatsApp Video$"])
+
+    home(device)
+    tap(device, alarm_line)
+    shoot(device, image("agenda"), ["^Your agenda$", "^Alarm$", "^Location$"])
+
+    home(device)
+    tap(device, "^Weather:")
+    shoot(device, image("weather"), ["^Weather$", "· high "], timeout=60)
+
+    _, row = tap(device, LATER_DAY)
+    wait_for(device, ["^Temperature "], "weather-day", 15)
+    # Scroll the opened day to the top of the sheet, slowly enough not to fling.
+    device.shell(f"input swipe 500 {row} 500 {max(row - 500, 200)} 1000")
+    shoot(device, image("weather-day"), ["^Temperature "])
+    home(device)
 
 
 def quote(value: str) -> str:
@@ -188,6 +314,11 @@ def setup(device: Device) -> None:
 def main(argv: list[str]) -> int:
     device = Device(argv[1] if len(argv) > 1 else "emulator-5554")
     setup(device)
+    tidy_status_bar(device, True)
+    try:
+        capture(device)
+    finally:
+        tidy_status_bar(device, False)
     return 0
 
 
