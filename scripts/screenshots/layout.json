@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "favorites": [
+    {
+      "id": "media",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.Folder"
+      },
+      "customLabel": "Media",
+      "popup": {
+        "rows": [
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-sonos",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.sonos/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-symfonium",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.symfonium/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-lissen",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.lissen/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-jellyfin",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.jellyfin/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-plex",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.plex/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-ytmusic",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.ytmusic/android.app.Activity"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "maps",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.App",
+        "component": "com.google.android.apps.maps/com.google.android.maps.MapsActivity"
+      }
+    },
+    {
+      "id": "messages",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.App",
+        "component": "com.google.android.apps.messaging/com.google.android.apps.messaging.ui.ConversationListActivity"
+      }
+    },
+    {
+      "id": "browser",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.App",
+        "component": "com.android.chrome/com.google.android.apps.chrome.Main"
+      }
+    },
+    {
+      "id": "homeassistant",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.App",
+        "component": "shots.stub.homeassistant/android.app.Activity"
+      }
+    },
+    {
+      "id": "memos",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.App",
+        "component": "shots.stub.memos/android.app.Activity"
+      }
+    },
+    {
+      "id": "camera",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.App",
+        "component": "com.android.camera2/com.android.camera.CameraLauncher"
+      }
+    }
+  ],
+  "folders": [
+    {
+      "id": "media",
+      "target": {
+        "type": "me.jhot.swiftcurrent.core.Target.Folder"
+      },
+      "customLabel": "Media",
+      "popup": {
+        "rows": [
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-sonos",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.sonos/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-symfonium",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.symfonium/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-lissen",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.lissen/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-jellyfin",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.jellyfin/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-plex",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.plex/android.app.Activity"
+              }
+            }
+          },
+          {
+            "type": "me.jhot.swiftcurrent.core.PopupRow.Item",
+            "entry": {
+              "id": "media-ytmusic",
+              "target": {
+                "type": "me.jhot.swiftcurrent.core.Target.App",
+                "component": "shots.stub.ytmusic/android.app.Activity"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "appNames": {
+    "com.android.chrome/com.google.android.apps.chrome.Main": "Browser"
+  },
+  "hiddenApps": [
+    "me.jhot.meld/me.jhot.meld.MainActivity",
+    "moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity",
+    "com.android.stk/com.android.stk.StkMain",
+    "com.google.android.apps.safetyhub/com.google.android.apps.safetyhub.LauncherActivity",
+    "com.google.android.documentsui/com.android.documentsui.LauncherActivity",
+    "com.google.android.googlequicksearchbox/com.google.android.googlequicksearchbox.VoiceSearchActivity",
+    "com.google.android.apps.youtube.music/com.google.android.apps.youtube.music.activities.MusicActivity"
+  ],
+  "settings": {
+    "setupSeen": true,
+    "weatherEnabled": true
+  }
+}

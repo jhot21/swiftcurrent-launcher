@@ -18,5 +18,10 @@
                 <data android:mimeType="vnd.android.cursor.item/vnd.swiftcurrent.fake.video" />
             </intent-filter>
         </activity>
+        <!-- Loads the README screenshot data. DUMP is held by the adb shell and no app. -->
+        <receiver
+            android:name="me.jhot.swiftcurrent.debug.ScreenshotSeedReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>
