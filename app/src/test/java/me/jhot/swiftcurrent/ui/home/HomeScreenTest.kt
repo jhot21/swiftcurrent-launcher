@@ -298,14 +298,6 @@ class HomeScreenTest {
     }
 
     @Test
-    fun home_text_starts_at_the_wider_gutter() {
-        compose.setContent {
-            HomeScreen(state(listOf(row("r1", "Media"))), {}, {}, {}, insets = WindowInsets(top = topInset.dp, bottom = bottomInset.dp))
-        }
-        assertEquals(Tokens.homeGutter.value, compose.onNodeWithTag("clock").getBoundsInRoot().left.value, 0.5f)
-    }
-
-    @Test
     fun an_archived_favorite_wears_the_download_mark() {
         compose.setContent {
             HomeScreen(

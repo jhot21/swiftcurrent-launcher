@@ -117,6 +117,7 @@ fun HomeScreen(
                     AppText(
                         state.clock, AppType.clock,
                         Modifier.padding(start = Tokens.homeGutter, end = if (weather == null) Tokens.homeGutter else 0.dp)
+                            .flushStart(state.clock, AppType.clock)
                             .testTag("clock").combinedClickable(
                                 onClickLabel = stringResource(R.string.home_clock_alarms),
                                 onLongClickLabel = stringResource(R.string.home_clock_open_app),
