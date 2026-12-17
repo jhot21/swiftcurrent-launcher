@@ -1,7 +1,7 @@
 package me.jhot.swiftcurrent.ui.design
 
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
 import org.junit.Test

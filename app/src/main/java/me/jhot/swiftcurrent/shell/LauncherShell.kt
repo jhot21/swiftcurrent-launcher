@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -127,6 +129,9 @@ import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
+import me.jhot.swiftcurrent.ui.design.LocalSheetPush
+import me.jhot.swiftcurrent.ui.design.MIN_SHEET_ROOM_DP
+import me.jhot.swiftcurrent.ui.design.SheetPush
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.editor.Candidates
 import me.jhot.swiftcurrent.ui.editor.CreatorPicker
@@ -186,7 +191,16 @@ fun LauncherShell(
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.black))
     } else {
-        key(token) { ShellContent(deps, model, state, ioDispatcher, permissions, onStartChecked) }
+        key(token) {
+            // One instance for the life of the content, so a sheet stays known to it across screens.
+            val density = LocalDensity.current
+            val sheetPush = remember(density) {
+                with(density) { SheetPush(SHEET_PUSH_GAP.toPx(), MIN_SHEET_ROOM_DP.dp.toPx()) }
+            }
+            CompositionLocalProvider(LocalSheetPush provides sheetPush) {
+                ShellContent(deps, model, state, ioDispatcher, permissions, onStartChecked, sheetPush)
+            }
+        }
     }
 }
 
@@ -270,10 +284,13 @@ private fun ShellContent(
     io: CoroutineDispatcher,
     permissions: PermissionRequesterFactory,
     onStartChecked: (Boolean) -> Unit,
+    sheetPush: SheetPush,
 ) {
     val session = deps.session
     val screen by session.screen.collectAsState()
     val overlay by state.overlay.collectAsState()
+    // The alarm list is a page of its own; only sheets over Home push the clock.
+    SideEffect { sheetPush.enabled = screen == Screen.Home && overlay !is Overlay.Alarms }
     val message by state.message.collectAsState()
     val serial by state.messageSerial.collectAsState()
     val data by model.data.collectAsState()
@@ -517,6 +534,7 @@ private fun ShellContent(
                     onItem = ::activate,
                     onAddFavorites = { openEditor(EditorTarget.Favorites) },
                     bottomGapDp = HomeSpacing.clamp(data.settings.bottomGapDp).toFloat(),
+                    sheetPush = sheetPush,
                 )
             }
         }
@@ -790,6 +808,7 @@ private fun Layer(enter: Boolean = false, content: @Composable () -> Unit) {
     }
 }
 
+private val SHEET_PUSH_GAP = 8.dp
 private const val LAYER_ENTER_MS = 180
 private val LAYER_RISE = 32.dp
 

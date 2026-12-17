@@ -21,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,6 +38,7 @@ import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
+import me.jhot.swiftcurrent.ui.design.SheetPush
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.weather.HomeWeather
 
@@ -82,6 +86,8 @@ fun HomeScreen(
     onCapacity: (Int) -> Unit = {},
     // Space under the last favorite beyond the system bar, in dp: the owner's setting.
     bottomGapDp: Float = HomeLayoutDefaults.BOTTOM_GAP_DP,
+    // Lets sheets over Home push the clock row up. Null, as in the settings preview, keeps it where it is.
+    sheetPush: SheetPush? = null,
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Tokens.black)) {
@@ -113,7 +119,21 @@ fun HomeScreen(
                 // The clock keeps one node and one set of handlers whether or not weather is beside it. Its end gutter is
                 // only layout (the padding sits outside the tag), so with weather it gives that width to the readout.
                 val weather = state.weather
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        // Before the layer, so what is measured is where the row rests, not where it was pushed to.
+                        .onGloballyPositioned {
+                            val top = it.positionInRoot().y
+                            sheetPush?.placeBlock(
+                                top = top,
+                                bottom = top + it.size.height,
+                                statusTop = with(density) { topInset.toPx() },
+                                windowHeight = this@BoxWithConstraints.constraints.maxHeight.toFloat(),
+                            )
+                        }
+                        .graphicsLayer { translationY = -(sheetPush?.shiftPx ?: 0f) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     AppText(
                         state.clock, AppType.clock,
                         Modifier.padding(start = Tokens.homeGutter, end = if (weather == null) Tokens.homeGutter else 0.dp)
