@@ -33,6 +33,14 @@ built from tags; see [releasing.md](releasing.md).
 To use the launcher, install the APK and pick Swiftcurrent under
 Settings → Apps → Default apps → Home app.
 
+## README screenshots
+
+`task screenshots` regenerates the images in `docs/images/`. It boots the emulator, installs the debug
+build and a few empty placeholder apps, **wipes the launcher's data on the emulator**, loads made-up
+contacts, calendars and a home layout (`scripts/screenshots/layout.json`), and saves each screen. It needs
+`uv` and ImageMagick, and an emulator image with Google Maps, Messages and Chrome. Weather is live, so it
+needs network access. Look at the images before committing them.
+
 ## Code style
 
 ktlint enforces the style, configured in `.editorconfig` (`task ktlint` to check, `task format` to

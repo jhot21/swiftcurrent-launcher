@@ -1,144 +1,179 @@
 # Swiftcurrent
 
-A minimal, list-based Android home screen. Your favorites, the next thing on your
-calendar, and nothing else; everything beyond that is a swipe away.
+A minimal Android launcher built around efficiency and quick access to the things you need.
+
+## Features
+
+- **Favorites list**
+
+  Add apps, shortcuts and folders to the home screen for quick access.
+
+- **Conditional favorites**
+
+  Show favorites based upon connection to specific Bluetooth devices or the status of
+  [Meld](https://github.com/jhot21/meld) modes.
+
+- **App list with quick and intuitive alphabetic scroll**
+
+  Quickly jump to the letter of the app you're looking for. Hide apps you don't care about.
+
+- **Agenda widget**
+
+  See your next event at a glance and tap to open a sheet with all your upcoming events. Long-press an
+  event to create an alarm, a Tasks.org task or a memo, open its link or location, share it or hide it.
+
+- **Alarms**
+
+  Tap the clock to jump to alarms managed by Swiftcurrent. Set them relative to a calendar event (from
+  the agenda sheet), and they update if the event changes; schedule them for a date; or create recurring
+  alarms like you're used to.
+
+- **Weather widget** (US only)
+
+  See the current conditions on the home screen and tap for day and night forecasts that expand to show
+  informative graphs.
+
+- **Powerful search**
+
+  Search your apps, contacts, calendar and even the web. App shortcuts are indexed so you can discover
+  them and search them quickly. All of a contact's contact methods are gathered together, so you can get
+  in touch way faster than tapping through various messaging and calling apps. Results are ranked by how
+  often you use them.
+
+## Screenshots
+
+<p>
+  <img src="docs/images/home.png" width="240" alt="Home: clock, weather, the next event and seven favorites">
+  <img src="docs/images/folder.png" width="240" alt="A Media folder opened from Home">
+  <img src="docs/images/app-list.png" width="240" alt="The app list with the alphabet along the right edge">
+</p>
+<p>
+  <img src="docs/images/search.png" width="240" alt="Search showing a contact with calling and messaging methods">
+  <img src="docs/images/agenda.png" width="240" alt="The agenda sheet with several calendars, locations and an alarm">
+</p>
+<p>
+  <img src="docs/images/weather.png" width="240" alt="The weather sheet's day and night forecasts">
+  <img src="docs/images/weather-day.png" width="240" alt="A day expanded into temperature, wind, precipitation and sky graphs">
+</p>
+
+The people, events and addresses shown are made up.
 
 ## Install
 
-Prebuilt APKs are attached to [Releases](../../releases); there is no store listing.
-Or build it from source (see [Build](#build)), then install the APK and pick
-Swiftcurrent under **Settings → Apps → Default apps → Home app**. Being the
-default home app is what lets Android show the launcher its app shortcuts.
+Swiftcurrent needs Android 14 or newer. There is no store listing.
 
-Requires Android 14 (API 34) or newer.
+**From GitHub:** download `swiftcurrent-<version>.apk` from the
+[latest release](https://github.com/jhot21/swiftcurrent-launcher/releases/latest) and install it. Skip the
+`-debug.apk`, which is for development.
+
+**With [Obtainium](https://github.com/ImranR98/Obtainium)**, to get updates automatically:
+
+1. Add an app with the URL `https://github.com/jhot21/swiftcurrent-launcher`.
+2. Set **Filter APKs by regular expression** to
+   `^swiftcurrent-[0-9.]+(-(beta|rc)\.[0-9]+)?\.apk$` so that it picks the right file.
+3. Turn on **Include prereleases** only if you want betas.
+
+Then pick Swiftcurrent under **Settings → Apps → Default apps → Home app**. Being the default home app is
+also what lets Android show the launcher its app shortcuts.
 
 ## Getting started
 
-The home screen holds a clock, the date, the next thing on your calendar, and a
-short list of favorites — nothing you did not put there.
+The home screen holds a clock, the date, the next thing on your calendar and a short list of favorites:
+nothing you did not put there.
 
 - **Swipe up** to search apps, app shortcuts and contacts.
-- **Swipe up from the right edge** to open the A–Z app list, then slide along the
-  letters to jump to one. The star at the top of the strip goes to favorites and
-  the ring at the bottom opens Settings.
-- **Swipe right on an item** for its pop-up: an app's own shortcuts, a folder's
-  contents, or the actions you can take on it.
-- **Long-press an item** to rename it, pick its shortcuts, add it to favorites or
-  hide it.
+- **Swipe up from the right edge** to open the A–Z app list, then slide along the letters to jump to one.
+  The star at the top of the strip goes to favorites and the ring at the bottom opens Settings.
+- **Swipe right on an item** for its pop-up: an app's own shortcuts, a folder's contents, or the actions
+  you can take on it.
+- **Long-press an item** to rename it, pick its shortcuts, add it to favorites or hide it.
 - **Swipe down** to open the notification shade.
-- **Double-tap the alphabet** to lock the screen. That needs the accessibility
-  service, which Android may hide behind "allow restricted settings" in App info
-  for anything installed outside a store.
+- **Double-tap the alphabet** to lock the screen. That needs the accessibility service, which Android may
+  hide behind "allow restricted settings" in App info for anything installed outside a store.
 
-Favorites can be apps, app shortcuts or folders, and the list has its own editor
-for order and contents. Settings covers Home spacing, hidden apps, pop-up
-folders, which shortcuts search shows, gesture and haptic options, and backup and
-restore of your setup.
+Favorites can be apps, app shortcuts or folders, and the list has its own editor for order and contents.
+Settings covers home spacing, hidden apps, pop-up folders, which shortcuts search shows, gesture and
+haptic options, and backup and restore of your setup.
 
 ## Context favorites
 
-A favorite can be shown only in some situations. Open its edit sheet (long-press
-it on Home, or the pencil in the favorites editor) and add conditions under
-**Show when…**:
+A favorite can be shown only in some situations. Open its edit sheet (long-press it on Home, or tap the
+pencil in the favorites editor) and add conditions under **Show when…**:
 
-- **Bluetooth**: a particular paired device, or any device, is connected or not
-  connected (for example, show a podcast app while `My Earbuds` is connected).
-- **Meld mode**: a [Meld](https://github.com/jhot21/meld) mode, such as `Work`,
-  is active or inactive. Needs Meld 1.3.0 or newer.
+- **Bluetooth:** a particular paired device, or any device, is connected or not connected (for example,
+  show a podcast app while your earbuds are connected).
+- **Meld mode:** a [Meld](https://github.com/jhot21/meld) mode, such as `Work`, is active or inactive.
+  Needs Meld 1.3.0 or newer.
 
-All of a favorite's conditions must hold for it to appear. The rows below it move
-up while it is hidden; Home never scrolls, so when everything does not fit, the
-bottom gap shrinks first and then rows drop off the bottom.
+All of a favorite's conditions must hold for it to appear. The rows below it move up while it is hidden.
+Home never scrolls, so when everything does not fit, the bottom gap shrinks first and then rows drop off
+the bottom.
 
-Swiftcurrent asks for `BLUETOOTH_CONNECT` the first time you add a Bluetooth
-condition, and for Meld's `me.jhot.meld.permission.READ_MODES` the first time you
-add a Meld condition; nothing is requested before that. When the state cannot be
-read (permission denied, Meld not installed or not responding), the last known
-state is kept, and if there is none yet the favorite stays hidden.
+Swiftcurrent asks for Bluetooth or Meld access only when you first add a condition that needs it. When the
+state cannot be read, the last known state is kept, and if there is none the favorite stays hidden. A
+condition on a device or mode that no longer exists never matches, and the editor outlines it in red.
 
-Install Meld before Swiftcurrent asks for `READ_MODES`: Android only grants a
-permission an installed app defines. If Swiftcurrent was installed first, relaunch
-or reinstall it after installing Meld.
-
-A condition on a device that is no longer paired, or on a Meld mode that no
-longer exists, never matches; the editor outlines it in red.
+Install Meld before Swiftcurrent asks for access to it: Android only grants a permission that an installed
+app defines. If Swiftcurrent was installed first, relaunch or reinstall it after installing Meld.
 
 ## Alarms
 
-Swiftcurrent has its own alarm clock. Tap the time on Home to open the list. An
-alarm can ring once, on a date, on chosen weekdays, or a set time before a
-calendar event (from the agenda sheet, hold an event and choose Create alarm; it
-follows the event if it moves and goes away if it is deleted). The list, editor
-and ring screen follow Google Clock's layout, with Snooze and Stop. Long-press the
-time to open Google Clock instead. Silence-after, snooze length, volume, gradual
-volume and the first day of the week are under the list's menu, Settings.
+Swiftcurrent has its own alarm clock. Tap the time on Home to open the list; long-press it to open Google
+Clock instead. An alarm can ring once, on a date, on chosen weekdays, or a set time before a calendar event
+(hold the event in the agenda sheet and choose **Create alarm**; the alarm follows the event if it moves and
+goes away if it is deleted). Silence-after, snooze length, volume, gradual volume and the first day of the
+week are under the list's menu, **Settings**.
 
-Other apps can use it too. Tasker and similar apps can send `SET_ALARM`,
-`DISMISS_ALARM` and `SNOOZE_ALARM`, which Android only lets through for apps
-holding Clock's `com.android.alarm.permission.SET_ALARM`; `SHOW_ALARMS` opens the
-list. If Google Clock is installed, Android shows a chooser for an implicit
-`SET_ALARM`; in Tasker use **Send Intent** with package `me.jhot.swiftcurrent` to
-skip it.
+Tasker and similar apps can use it too, with `SET_ALARM`, `DISMISS_ALARM` and `SNOOZE_ALARM`, and
+`SHOW_ALARMS` opens the list. If Google Clock is installed, Android shows a chooser for `SET_ALARM`; in
+Tasker use **Send Intent** with package `me.jhot.swiftcurrent` to skip it.
 
-Permissions, all for alarms:
+Allow notifications so that ringing, snoozed and missed alarms can tell you about themselves. A banner on
+the alarm list says when something would stop alarms working.
 
-- `USE_EXACT_ALARM`: ring at the exact minute.
-- `USE_FULL_SCREEN_INTENT`: show the ring screen over the lock screen.
-- `POST_NOTIFICATIONS`: the ringing, snoozed and missed notices. Swiftcurrent asks
-  at runtime, and a banner on the alarm list tells you when alarms are not
-  healthy (notifications off, for example). The ring screen still opens without it
-  while Swiftcurrent is the home app.
-- `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`: keep the ring playing.
-- `RECEIVE_BOOT_COMPLETED`: set alarms again after a restart, update or clock change.
-- `WAKE_LOCK` and `VIBRATE`: wake the device and vibrate.
+Limits:
 
-Limits: force-stopping the app cancels its alarms until it next starts. Do Not
-Disturb on "Total silence" mutes alarms; "Alarms only" does not. Before the first
-unlock after a restart an alarm still rings, with the bundled tone, but requests
-from other apps are not handled. There is no power-off alarm. There are no
-timers, stopwatch, world clock or Bedtime; use Clock for those.
+- Force-stopping the app cancels its alarms until it next starts.
+- Do Not Disturb on "Total silence" mutes alarms; "Alarms only" does not.
+- Before the first unlock after a restart an alarm still rings, with the bundled tone, but requests from
+  other apps are not handled.
+- There is no power-off alarm, and no timers, stopwatch, world clock or Bedtime. Use Clock for those.
 
 ## Privacy
 
-No ads and no tracking. The only things the app itself sends over the network
-are web search suggestions and weather, both off until switched on. Web search
-suggestions, switched on in Search settings, send what you type after a web bang
-to that engine as you type. When switched on, weather sends the phone's coarse
-location, rounded to about 1 km, to api.weather.gov (the US National Weather
-Service) only when Home is opened and the forecast is missing or older than 30
-minutes by default, with no account or device information. A failed request is
-not retried for about five minutes and is tried again the next time Home is
-opened after that. Contacts, calendar data and other searches are never sent.
-Contacts and calendar data are read on the device, only when a permission is
-granted. The backup file is the only way your setup leaves the app, and
-Android's own backup deliberately skips it. A web search (`!k`, `!ddg`) hands
-what you typed to your browser and the engine you chose. You can add engines of
-your own, or switch these two off, in Search settings, where each engine can
-also be given a browser of its own.
+No ads and no tracking. The only things the app itself sends over the network are web search suggestions
+and weather, and both are off until you switch them on.
 
-## Build
+- **Weather** sends the phone's coarse location, rounded to about 1 km, to api.weather.gov (the US National
+  Weather Service), with no account or device information. It only does so when Home is opened and the
+  forecast is missing or older than 30 minutes by default. A failed request is not retried for about five
+  minutes.
+- **Web search suggestions**, switched on in Search settings, send what you type after a web bang (such as
+  `!ddg`) to that engine as you type.
 
-You need JDK 17 and an Android SDK with platform 37.1.
+Contacts and calendar data are read on the device, only when you grant the permission, and are never sent.
+Neither are your other searches. A web search hands what you typed to your browser and the engine you
+chose; you can add your own engines, switch the built-in ones off, and give each its own browser.
 
-```sh
-./gradlew assembleDebug
-```
+The backup file is the only way your setup leaves the app, and Android's own backup deliberately skips it.
 
-See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full build and contribution
-notes and [ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together.
+## Contributing
+
+See [CONTRIBUTING.md](docs/CONTRIBUTING.md) to build and contribute, and
+[ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together.
 
 ## Credits
 
-Swiftcurrent started as a fork of
-[Victoria Launcher](https://github.com/adelmonte/victoria-launcher) by adelmonte and
-has since been rebuilt. Its design owes a lot to
-[Niagara Launcher](https://niagaralauncher.app), which set the bar for a list-based
-home screen. Parts of search were inspired by
-[Sesame Shortcuts](https://play.google.com/store/apps/details?id=ninja.sesame.app.edge). The alarm ring's volume ramp and
-call handling are derived in part from [BlackyHawky/Clock](https://github.com/BlackyHawky/Clock) (GPL-3.0) and the Android
-Open Source Project's DeskClock it builds on (Apache-2.0); the notice is in `Klaxon.kt`. None of these projects is
-affiliated with this one.
+Swiftcurrent started as a fork of [Victoria Launcher](https://github.com/adelmonte/victoria-launcher) by
+adelmonte and has since been rebuilt. Its design owes a lot to
+[Niagara Launcher](https://niagaralauncher.app), which set the bar for a list-based home screen. Parts of
+search were inspired by
+[Sesame Shortcuts](https://play.google.com/store/apps/details?id=ninja.sesame.app.edge). The alarm ring's
+volume ramp and call handling are derived in part from
+[BlackyHawky/Clock](https://github.com/BlackyHawky/Clock) (GPL-3.0) and the Android Open Source Project's
+DeskClock it builds on (Apache-2.0); the notice is in `Klaxon.kt`. None of these projects is affiliated
+with this one.
 
 ## License
 
-GPL-3.0-or-later — see [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE).
