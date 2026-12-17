@@ -82,14 +82,17 @@ class ShellState : SessionListener {
     private var settingsFromSearch = false
     private var settingsFromAlarms = false
 
-    /** Where Settings opens next: its front page from the app list, a deeper page when something sends the owner there. */
+    /**
+     * Where Settings opens next: its front page from the app list, a deeper page when something sends the owner there.
+     * With [fromAlarms], opened from the alarm list's menu, Back from that first page returns to the list.
+     */
     fun openSettings(start: SettingsRoute, fromSearch: Boolean = false, fromAlarms: Boolean = false) {
         settingsFromSearch = fromSearch
         settingsFromAlarms = fromAlarms
         settingsNav = SettingsNav(start, exitAtStart = fromSearch || fromAlarms)
     }
 
-    /** Where leaving Settings goes: Home when it was opened from search, else the app list. */
+    /** Where leaving Settings goes when it was not opened from the alarm list: Home if from search, else the app list. */
     fun settingsExit(): Screen = if (settingsFromSearch) Screen.Home else Screen.AppList
 
     /** Leaves Settings by Back: to the alarm list it was opened from, else to [settingsExit]. */

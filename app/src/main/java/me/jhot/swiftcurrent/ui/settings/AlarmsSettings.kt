@@ -119,7 +119,7 @@ private fun ChoiceSheet(title: String, options: List<String>, selected: Int, onD
     SheetScaffold(title = title, onDismiss = onDismiss) {
         options.forEachIndexed { i, option ->
             SheetCard(
-                icon = {},
+                icon = null,
                 title = option,
                 onClick = {
                     onPick(i)
