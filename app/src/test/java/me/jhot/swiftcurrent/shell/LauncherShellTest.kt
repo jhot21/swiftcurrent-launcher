@@ -2554,7 +2554,8 @@ class LauncherShellTest {
         val (deps, _) = startWithCreator({ madeResult() })
         openAddShortcutPicker()
         compose.onNodeWithTag("creator-${mapsCreator.component}").performClick()
-        compose.waitUntil(5_000) { deps.fakeStore.data.userShortcuts.size == 1 }
+        // The new row moves the action row when it appears, which can swallow a tap made before then.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Friend Dave").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("action-AddShortcut").performClick()
         waitForTag("creator-${mapsCreator.component}")
         compose.onNodeWithTag("creator-${mapsCreator.component}").performClick()
