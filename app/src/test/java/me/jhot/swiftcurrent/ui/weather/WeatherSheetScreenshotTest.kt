@@ -48,7 +48,7 @@ class WeatherSheetScreenshotTest {
 
     private val zone = ZoneId.of("America/Chicago")
 
-    private class Scene(val label: String, val graph: PeriodGraph, val fontScale: Float = 1f)
+    private class Scene(val label: String, val graph: PeriodGraph, val fontScale: Float = 1f, val selection: Float? = null)
 
     private fun graph(
         hours: Int,
@@ -168,6 +168,21 @@ class WeatherSheetScreenshotTest {
         Scene("font scale 2.0", night, fontScale = 2f),
     )
 
+    // A picked point: the dots, the bright rain bar and the readouts, with the long metric captions and the largest font.
+    @Test
+    fun weatherGraph_gallery_picked() = gallery(
+        "weatherGraph_gallery_picked",
+        Scene("picked, mph", night, selection = 0.45f),
+        Scene("picked at the start, metric", metric, selection = 0f),
+        Scene("picked in a clipped window", inProgress, selection = 0.97f),
+    )
+
+    @Test
+    fun weatherGraph_gallery_picked_large() = gallery(
+        "weatherGraph_gallery_picked_large",
+        Scene("font scale 2.0, km/h", metric, fontScale = 2f, selection = 0.6f),
+    )
+
     private val now = Instant.parse("2026-12-16T15:00:00Z")
     private val fahrenheit = Units(TempUnit.F, WindUnit.MPH)
     private val celsius = Units(TempUnit.C, WindUnit.KMH)
@@ -241,7 +256,7 @@ class WeatherSheetScreenshotTest {
                     AppText(scene.label, AppType.caption, color = Tokens.dimText)
                     val density = LocalDensity.current
                     CompositionLocalProvider(LocalDensity provides Density(density.density, scene.fontScale)) {
-                        PeriodGraphView(scene.graph, zone)
+                        PeriodGraphView(scene.graph, zone, selection = scene.selection)
                     }
                 }
             }

@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -28,6 +27,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -185,6 +185,9 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
 private val PanelHeight = 56.dp
 private val LabelWidth = 48.dp
 
+/** From this font scale the readout goes under its caption instead of beside it. */
+private const val READOUT_OWN_LINE_FONT_SCALE = 1.3f
+
 /**
  * One period's graph: a stack of panels on a shared time axis. The canvases are decorative; the root speaks for them.
  * [selection] is the picked point as a share of the window's width, or null; the caller keeps it so it outlives this
@@ -215,18 +218,26 @@ fun PeriodGraphView(
     val time = at?.let { scrubTime(graph, it, timeFormat) }
     Column(modifier.testTag("period-graph").clearAndSetSemantics { contentDescription = spoken }) {
         panels.forEach { panel ->
-            Row(Modifier.fillMaxWidth().padding(start = LabelWidth * fontScale), verticalAlignment = Alignment.Bottom) {
-                AppText(
-                    stringResource(panel.caption), AppType.label, Modifier.weight(1f, fill = false),
-                    color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (at != null && time != null) {
-                    Spacer(Modifier.width(12.dp))
-                    // The readout is never the part that gives way: the caption above ellipsizes first.
-                    AppText(
-                        readoutText(panel, at, time, gap, pattern), AppType.label, Modifier.testTag("graph-readout-${tagFor(panel.kind)}"),
-                        maxLines = 1,
-                    )
+            val caption = stringResource(panel.caption)
+            val captionIndent = Modifier.fillMaxWidth().padding(start = LabelWidth * fontScale)
+            if (at == null || time == null) {
+                AppText(caption, AppType.label, captionIndent, color = Tokens.dimText)
+            } else {
+                val readout = readoutText(panel, at, time, gap, pattern)
+                val readoutTag = Modifier.testTag("graph-readout-${tagFor(panel.kind)}")
+                if (fontScale >= READOUT_OWN_LINE_FONT_SCALE) {
+                    // Too big for both on one line: the caption keeps its words and the readout sits under it.
+                    Column(captionIndent) {
+                        AppText(caption, AppType.label, color = Tokens.dimText)
+                        AppText(readout, AppType.label, readoutTag, maxLines = 1)
+                    }
+                } else {
+                    Row(captionIndent, verticalAlignment = Alignment.Bottom) {
+                        // The readout is never the part that gives way: the caption ellipsizes first.
+                        AppText(caption, AppType.label, Modifier.weight(1f, fill = false), color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(12.dp))
+                        AppText(readout, AppType.label, readoutTag, maxLines = 1)
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -239,7 +250,7 @@ fun PeriodGraphView(
                 }
                 PanelCanvas(
                     panel, at,
-                    Modifier.weight(1f).height(PanelHeight * fontScale).clipToBounds()
+                    Modifier.weight(1f).height(PanelHeight * fontScale)
                         .scrubGesture { onSelect(clampScrub(it, panel.slots)) }
                         .testTag(tagFor(panel.kind)),
                 )
@@ -320,11 +331,14 @@ private fun BoxWithTicks(ticks: List<GraphTick>, modifier: Modifier) {
 private fun PanelCanvas(panel: GraphPanel, selection: Float?, modifier: Modifier) {
     Canvas(modifier) {
         val strokeWidth = 2.dp.toPx()
-        // Faint baseline and tick marks, so the time axis reads without gridlines competing with the data.
-        drawLine(Tokens.dimText, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-        panel.ticks.forEach { tick ->
-            val x = tick.fraction * size.width
-            drawLine(Tokens.dimText, Offset(x, size.height - 4.dp.toPx()), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+        // Faint baseline and tick marks, so the time axis reads without gridlines competing with the data. Clipped to
+        // the canvas so the baseline keeps its half-thickness look; the picked dots, drawn later, may overflow.
+        clipRect {
+            drawLine(Tokens.dimText, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+            panel.ticks.forEach { tick ->
+                val x = tick.fraction * size.width
+                drawLine(Tokens.dimText, Offset(x, size.height - 4.dp.toPx()), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+            }
         }
         fun y(value: Double): Float {
             val range = panel.rangeMax - panel.rangeMin
@@ -353,8 +367,8 @@ private fun PanelCanvas(panel: GraphPanel, selection: Float?, modifier: Modifier
 
 /** A dot on a line, ringed in the sheet's colour so it reads where lines cross or run close. */
 private fun DrawScope.drawPoint(center: Offset, color: Color, strokeWidth: Float) {
-    drawCircle(Tokens.sheet, strokeWidth * 3.5f, center)
-    drawCircle(color, strokeWidth * 2.5f, center)
+    drawCircle(Tokens.sheet, strokeWidth * 3f, center)
+    drawCircle(color, strokeWidth * 2.25f, center)
 }
 
 private fun DrawScope.drawSeries(line: GraphLine, slots: List<GraphSlot>, strokeWidth: Float, y: (Double) -> Float) {
