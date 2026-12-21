@@ -1,7 +1,11 @@
 package me.jhot.swiftcurrent.ui.weather
 
+import me.jhot.swiftcurrent.weather.PeriodGraph
+import java.time.Duration
+import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * Keeps a selected position inside the part of the window that has samples: nothing is drawn before the first
@@ -54,3 +58,30 @@ internal fun scrubDecision(dx: Float, dy: Float, slop: Float): ScrubDecision = w
     abs(dx) > SCRUB_HORIZONTAL_RATIO * abs(dy) -> ScrubDecision.Claim
     else -> ScrubDecision.Yield
 }
+
+/** The wall-clock time at [fraction] of the graph's window, in whatever zone and clock style [format] carries. */
+internal fun scrubTime(graph: PeriodGraph, fraction: Float, format: DateTimeFormatter): String {
+    val span = Duration.between(graph.from, graph.to).toMillis()
+    return format.format(graph.from.plusMillis((span * fraction.toDouble()).toLong()))
+}
+
+/**
+ * The panel's values at [fraction]: each line interpolated, or for the rain bars the bar under the cursor. A
+ * missing value reads as [gap]. Whole numbers, as the axis labels are.
+ */
+internal fun readoutValues(panel: GraphPanel, fraction: Float, gap: String): String {
+    val values: List<Double?> = if (panel.kind == PanelKind.PRECIPITATION) {
+        listOf(panel.bars.getOrNull(slotAt(panel.slots, fraction))?.toDouble())
+    } else {
+        panel.lines.map { interpolateAt(it.values, panel.slots, fraction) }
+    }
+    return if (panel.kind == PanelKind.WIND) {
+        values.joinToString(" / ") { it?.roundToInt()?.toString() ?: gap } + " " + panel.unit
+    } else {
+        values.joinToString(" / ") { it?.let { v -> "${v.roundToInt()}${panel.unit}" } ?: gap }
+    }
+}
+
+/** The line shown beside a panel's caption: the time, then the values. [pattern] takes the time as %1$s and the values as %2$s. */
+internal fun readoutText(panel: GraphPanel, fraction: Float, time: String, gap: String, pattern: String): String =
+    pattern.format(time, readoutValues(panel, fraction, gap))

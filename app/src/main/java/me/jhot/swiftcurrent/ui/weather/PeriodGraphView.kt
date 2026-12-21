@@ -73,6 +73,8 @@ class GraphPanel(
     val ticks: List<GraphTick>,
     @StringRes val caption: Int,
     val slots: List<GraphSlot>,
+    /** What follows a value in the readout: `°` and `%` after each, `mph` or `km/h` once after the last. */
+    val unit: String,
 )
 
 /**
@@ -128,7 +130,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
             PanelKind.TEMPERATURE, lines, emptyList(), low, high,
             "${low.roundToInt()}°", "${high.roundToInt()}°", ticks,
             if (graph.feelsLike.has() && graph.temperature.has()) R.string.weather_graph_caption_temperature_feels else R.string.weather_graph_caption_temperature,
-            slots,
+            slots, "°",
         )
     }
 
@@ -147,13 +149,13 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
         panels += GraphPanel(
             PanelKind.WIND, lines, emptyList(), 0.0, high, "0 $unit", "${high.roundToInt()} $unit", ticks,
             if (graph.gust.has()) R.string.weather_graph_caption_wind_gusts else R.string.weather_graph_caption_wind,
-            slots,
+            slots, unit,
         )
     }
 
     // Bars and two lines on one 0-100 scale read as crowded, so the chance of rain has a panel of its own.
     if (graph.precip.any { it != null }) {
-        panels += GraphPanel(PanelKind.PRECIPITATION, emptyList(), graph.precip, 0.0, 100.0, "0%", "100%", ticks, R.string.weather_graph_caption_precip, slots)
+        panels += GraphPanel(PanelKind.PRECIPITATION, emptyList(), graph.precip, 0.0, 100.0, "0%", "100%", ticks, R.string.weather_graph_caption_precip, slots, "%")
     }
     val sky = graph.sky.map { it?.toDouble() }
     val humidity = graph.humidity.map { it?.toDouble() }
@@ -167,7 +169,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
             sky.has() -> R.string.weather_graph_caption_sky
             else -> R.string.weather_graph_caption_humidity
         }
-        panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks, caption, slots)
+        panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks, caption, slots, "%")
     }
     return panels
 }

@@ -504,6 +504,9 @@
     <string name="weather_graph_spoken_wind_mph">wind up to %1$d mph</string>
     <string name="weather_graph_spoken_wind_kmh">wind up to %1$d km/h</string>
     <string name="weather_graph_spoken_precip">precipitation chance up to %1$d%%</string>
+    <!-- The point picked on a graph: the time, then its values; a dash stands for a value the forecast lacks. -->
+    <string name="weather_graph_readout">%1$s · %2$s</string>
+    <string name="weather_graph_gap">–</string>
     <string name="weather_row_action_expand">Expand forecast</string>
     <string name="weather_row_action_collapse">Collapse forecast</string>
     <string name="weather_graph_caption_temperature">Temperature</string>
