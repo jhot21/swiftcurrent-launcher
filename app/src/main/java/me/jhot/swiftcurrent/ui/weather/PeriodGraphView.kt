@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
 
 enum class PanelKind { TEMPERATURE, WIND, PRECIPITATION, SKY }
 
-enum class LineStyle { SOLID, DASHED, DOTTED }
+enum class LineStyle { SOLID, DOTTED }
 
 /** One drawn series. [dim] picks `Tokens.dimText` over `Tokens.text`; values are in the panel's display unit. */
 class GraphLine(val style: LineStyle, val dim: Boolean, val values: List<Double?>)
@@ -129,7 +129,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
     if (graph.temperature.has() || graph.feelsLike.has()) {
         val lines = buildList {
             if (graph.temperature.has()) add(GraphLine(LineStyle.SOLID, dim = false, graph.temperature))
-            if (graph.feelsLike.has()) add(GraphLine(LineStyle.DASHED, dim = true, graph.feelsLike))
+            if (graph.feelsLike.has()) add(GraphLine(LineStyle.DOTTED, dim = true, graph.feelsLike))
         }
         val all = lines.flatMap { it.values }.filterNotNull()
         val low = all.min()
@@ -170,7 +170,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
     if (sky.has() || humidity.has()) {
         val lines = buildList {
             if (sky.has()) add(GraphLine(LineStyle.SOLID, dim = false, sky))
-            if (humidity.has()) add(GraphLine(LineStyle.DASHED, dim = true, humidity))
+            if (humidity.has()) add(GraphLine(LineStyle.DOTTED, dim = true, humidity))
         }
         val caption = when {
             sky.has() && humidity.has() -> R.string.weather_graph_caption_sky_humidity
@@ -374,7 +374,6 @@ private fun DrawScope.drawPoint(center: Offset, color: Color, strokeWidth: Float
 private fun DrawScope.drawSeries(line: GraphLine, slots: List<GraphSlot>, strokeWidth: Float, y: (Double) -> Float) {
     val effect = when (line.style) {
         LineStyle.SOLID -> null
-        LineStyle.DASHED -> PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
         LineStyle.DOTTED -> PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx()))
     }
     val stroke = Stroke(strokeWidth, cap = if (line.style == LineStyle.DOTTED) StrokeCap.Round else StrokeCap.Butt, pathEffect = effect)

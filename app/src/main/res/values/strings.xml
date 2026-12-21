@@ -513,13 +513,13 @@
     <string name="weather_row_action_expand">Expand forecast</string>
     <string name="weather_row_action_collapse">Collapse forecast</string>
     <string name="weather_graph_caption_temperature">Temperature</string>
-    <string name="weather_graph_caption_temperature_feels">Temperature, feels like dashed</string>
+    <string name="weather_graph_caption_temperature_feels">Temperature, feels like dotted</string>
     <string name="weather_graph_caption_wind">Wind</string>
     <string name="weather_graph_caption_wind_gusts">Wind, gusts dotted</string>
     <string name="weather_graph_caption_precip">Chance of precipitation</string>
     <string name="weather_graph_caption_sky">Sky cover</string>
     <string name="weather_graph_caption_humidity">Humidity</string>
-    <string name="weather_graph_caption_sky_humidity">Sky cover, humidity dashed</string>
+    <string name="weather_graph_caption_sky_humidity">Sky cover, humidity dotted</string>
     <!-- The forecast sheet. -->
     <string name="weather_title">Weather</string>
     <string name="weather_updated">Last updated %1$s</string>

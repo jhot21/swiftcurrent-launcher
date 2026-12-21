@@ -81,7 +81,7 @@ class PeriodGraphViewTest {
         assertEquals(20, precip.bars[5])
         assertTrue(precip.lines.isEmpty())
         val sky = panels.single { it.kind == PanelKind.SKY }
-        assertEquals(listOf(LineStyle.SOLID, LineStyle.DASHED), sky.lines.map { it.style })
+        assertEquals(listOf(LineStyle.SOLID, LineStyle.DOTTED), sky.lines.map { it.style })
         assertEquals(listOf(false, true), sky.lines.map { it.dim })
         assertTrue(sky.bars.isEmpty())
         assertEquals("0%", sky.minLabel)
@@ -89,7 +89,7 @@ class PeriodGraphViewTest {
     }
 
     @Test
-    fun every_panel_has_a_caption_naming_its_dashed_and_dotted_series() {
+    fun every_panel_has_a_caption_naming_its_dotted_series() {
         val panels = graphPanels(full, chicago, Locale.US, use24h = false).associate { it.kind to it.caption }
         assertEquals(R.string.weather_graph_caption_temperature_feels, panels[PanelKind.TEMPERATURE])
         assertEquals(R.string.weather_graph_caption_wind_gusts, panels[PanelKind.WIND])
