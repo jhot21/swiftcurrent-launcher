@@ -498,6 +498,9 @@
     <string name="home_weather_temp">%1$d°</string>
     <string name="home_weather_wind_mph">%1$d mph</string>
     <string name="home_weather_wind_kmh">%1$d km/h</string>
+    <string name="home_weather_refreshes">Refreshes the weather</string>
+    <string name="home_weather_refreshing">Refreshing weather…</string>
+    <string name="home_weather_refresh_failed">Couldn\'t refresh weather</string>
     <string name="home_weather_spoken">Weather: %1$s</string>
     <!-- The forecast sheet's graph for one period; read as one sentence, the canvases are decorative. -->
     <string name="weather_graph_spoken_temperature">Temperature %1$d° to %2$d°</string>

@@ -61,6 +61,7 @@ class HomeWeatherBlockTest {
     private var taps = 0
     private var holds = 0
     private var weatherTaps = 0
+    private var weatherHolds = 0
     private var agendaTaps = 0
 
     private fun show(weather: HomeWeather?, widthDp: Int = 411, fontScale: Float = 1f, clock: String = "7:20") {
@@ -71,7 +72,7 @@ class HomeWeatherBlockTest {
                 Box(Modifier.width(scene.widthDp.dp)) {
                     HomeScreen(
                         HomeUiState(clock = scene.clock, date = "Sun, Nov 8", nextEvent = null, favorites = emptyList(), anyStored = false, weather = scene.weather),
-                        onClock = { taps++ }, onAgenda = { agendaTaps++ }, onItem = {}, onClockHold = { holds++ }, onWeather = { weatherTaps++ },
+                        onClock = { taps++ }, onAgenda = { agendaTaps++ }, onItem = {}, onClockHold = { holds++ }, onWeather = { weatherTaps++ }, onWeatherHold = { weatherHolds++ },
                         insets = WindowInsets(top = 0.dp, bottom = 0.dp),
                     )
                 }
@@ -177,6 +178,15 @@ class HomeWeatherBlockTest {
         compose.onNodeWithTag("clock").performTouchInput { longClick() }
         assertEquals(1, taps)
         assertEquals(1, holds)
+    }
+
+    @Test
+    fun holding_the_readout_calls_onWeatherHold_and_does_not_open_the_forecast() {
+        show(weather())
+        compose.onNodeWithTag("home-weather").performTouchInput { longClick() }
+        assertEquals(1, weatherHolds)
+        assertEquals(0, weatherTaps)
+        assertEquals(0, holds)
     }
 
     private fun blockBounds() = compose.onNodeWithTag("home-weather").getBoundsInRoot()

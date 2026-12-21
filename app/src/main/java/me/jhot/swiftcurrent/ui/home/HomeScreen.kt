@@ -79,6 +79,8 @@ fun HomeScreen(
     onAddFavorites: () -> Unit = {},
     // A tap on the weather beside the clock: the forecast sheet.
     onWeather: () -> Unit = {},
+    // Holding it: a forced refresh.
+    onWeatherHold: () -> Unit = {},
     // A long press on the time: the phone's own clock app.
     onClockHold: () -> Unit = {},
     insets: WindowInsets = WindowInsets.systemBars,
@@ -146,7 +148,7 @@ fun HomeScreen(
                             ),
                     )
                     if (weather != null) {
-                        HomeWeatherBlock(weather, Modifier.weight(1f).padding(start = 8.dp, end = Tokens.homeGutter), onClick = onWeather)
+                        HomeWeatherBlock(weather, Modifier.weight(1f).padding(start = 8.dp, end = Tokens.homeGutter), onLongClick = onWeatherHold, onClick = onWeather)
                     }
                 }
                 AppText(

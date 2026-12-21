@@ -299,6 +299,8 @@ private fun ShellContent(
     val scope = rememberCoroutineScope()
     val failedText = stringResource(R.string.search_launch_failed)
     val noClockApp = stringResource(R.string.home_clock_no_app)
+    val weatherRefreshing = stringResource(R.string.home_weather_refreshing)
+    val weatherRefreshFailed = stringResource(R.string.home_weather_refresh_failed)
     val packageName = LocalContext.current.packageName
     val openSettingsPage = rememberSettingsLauncher(deps, io, state::showMessage)
     val notificationAsk = rememberNotificationAsk(deps, permissions, openSettingsPage)
@@ -531,6 +533,16 @@ private fun ShellContent(
                     // Without calendar access there is no agenda to show, so the tap offers to grant it.
                     onAgenda = { if (agenda.calendarGranted) state.openAgenda() else state.showMessage(ShellMessage.CalendarNeedsAccess) },
                     onWeather = { if (weatherState is WeatherState.Showing) state.openWeather() },
+                    onWeatherHold = {
+                        gestureTick()
+                        state.showMessage(ShellMessage.Notice(weatherRefreshing))
+                        scope.launch {
+                            // Null: overtaken or switched off, so there is nothing to report. Stale is the old forecast served after a failed fetch.
+                            val result = model.refreshWeather(force = true)
+                            val failed = result is WeatherState.Unavailable || (result is WeatherState.Showing && result.stale)
+                            if (failed) state.showMessage(ShellMessage.Notice(weatherRefreshFailed))
+                        }
+                    },
                     onItem = ::activate,
                     onAddFavorites = { openEditor(EditorTarget.Favorites) },
                     bottomGapDp = HomeSpacing.clamp(data.settings.bottomGapDp).toFloat(),

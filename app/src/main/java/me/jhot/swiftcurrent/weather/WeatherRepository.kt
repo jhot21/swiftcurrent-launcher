@@ -23,6 +23,9 @@ sealed interface WeatherState {
 interface Weather {
     suspend fun refreshIfStale(): WeatherState
 
+    /** Fetches now, whatever the cache's age and any earlier failure; a failure still serves the old forecast, marked stale. */
+    suspend fun refresh(): WeatherState = refreshIfStale()
+
     suspend fun series(forecast: Forecast): ForecastSeries?
 }
 
@@ -47,7 +50,11 @@ class WeatherRepository(
     @Volatile
     private var failedAt: Instant? = null
 
-    override suspend fun refreshIfStale(): WeatherState =
+    override suspend fun refreshIfStale(): WeatherState = sync(force = false)
+
+    override suspend fun refresh(): WeatherState = sync(force = true)
+
+    private suspend fun sync(force: Boolean): WeatherState =
         try {
             if (!enabled()) {
                 WeatherState.Unavailable
@@ -55,7 +62,7 @@ class WeatherRepository(
                 val resolvedLocation = arrayOfNulls<Pair<Double, Double>>(1)
                 val cachedEntry = arrayOfNulls<CacheEntry>(1)
                 withTimeoutOrNull(limitMs) {
-                    mutex.withLock { refreshLocked(resolvedLocation, cachedEntry) }
+                    mutex.withLock { refreshLocked(force, resolvedLocation, cachedEntry) }
                 } ?: run {
                     failedAt = clock.instant()
                     timeoutFallback(cachedEntry[0], resolvedLocation[0])
@@ -79,6 +86,7 @@ class WeatherRepository(
         }
 
     private suspend fun refreshLocked(
+        force: Boolean,
         resolvedLocation: Array<Pair<Double, Double>?>,
         cachedEntry: Array<CacheEntry?>,
     ): WeatherState {
@@ -87,7 +95,7 @@ class WeatherRepository(
             ?.also { cachedEntry[0] = it }
             ?.takeIf { it.providerId == provider.id }
         val ageLimit = maxAge().coerceIn(MIN_MAX_AGE, MAX_MAX_AGE)
-        if (entry != null && !isOlderThan(entry.storedAt, now, ageLimit)) {
+        if (!force && entry != null && !isOlderThan(entry.storedAt, now, ageLimit)) {
             return if (entry.outOfCoverage) {
                 WeatherState.OutOfCoverage
             } else {
@@ -96,7 +104,7 @@ class WeatherRepository(
             }
         }
 
-        failedAt?.let { previousFailure ->
+        failedAt?.takeUnless { force }?.let { previousFailure ->
             if (now < previousFailure.plus(retryAfter)) return staleFallback(entry, now)
         }
 

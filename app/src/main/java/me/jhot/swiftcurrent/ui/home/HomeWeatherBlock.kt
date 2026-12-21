@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.home
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,10 +67,12 @@ private fun fit(room: Dp, tempWidth: Dp, windWidth: Dp?, fontScale: Float): Fit?
  * The weather to the right of the clock: a glyph, the current temperature and the wind under it, always two lines
  * tall so the clock block never changes height. It fills the width the clock leaves ([modifier] carries the weight)
  * and draws nothing when even the temperature does not fit. When it draws, the whole block is a button that calls
- * [onClick]; a plain click, so Home's swipes that start on it still reach the gesture handling.
+ * [onClick]; a plain click, so Home's swipes that start on it still reach the gesture handling. Holding it calls
+ * [onLongClick].
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onLongClick: () -> Unit = {}, onClick: () -> Unit = {}) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val lineHeight = with(density) { AppType.body.lineHeight.toDp() }
@@ -89,7 +92,13 @@ fun HomeWeatherBlock(weather: HomeWeather, modifier: Modifier = Modifier, onClic
 
         Row(
             Modifier.fillMaxSize().testTag("home-weather")
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.home_weather_opens_forecast), onClick = onClick)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.home_weather_opens_forecast),
+                    onLongClickLabel = stringResource(R.string.home_weather_refreshes),
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                )
                 .semantics(mergeDescendants = true) { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
         ) {

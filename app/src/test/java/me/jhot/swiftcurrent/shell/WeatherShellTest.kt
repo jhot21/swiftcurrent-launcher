@@ -5,11 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -77,9 +79,18 @@ private class FakeWeather(@Volatile var result: WeatherState, private val series
     val calls = AtomicInteger()
     val seriesCalls = AtomicInteger()
 
+    val forced = AtomicInteger()
+
+    @Volatile var forcedResult: WeatherState? = null
+
     override suspend fun refreshIfStale(): WeatherState {
         calls.incrementAndGet()
         return result
+    }
+
+    override suspend fun refresh(): WeatherState {
+        forced.incrementAndGet()
+        return forcedResult ?: result
     }
 
     override suspend fun series(forecast: Forecast): ForecastSeries? {
@@ -189,6 +200,27 @@ class WeatherShellTest {
         back()
         waitNoTag("weather-sheet")
         assertEquals(Overlay.None, state.overlay.value)
+    }
+
+    @Test
+    fun holding_the_weather_forces_a_refresh_and_says_so_without_opening_the_sheet() {
+        val weather = FakeWeather(weatherShowing())
+        show(makeDeps(weather, weatherOn, granted = true))
+        waitForTag("home-weather")
+        compose.onNodeWithTag("home-weather").performTouchInput { longClick() }
+        compose.waitUntil(5_000) { weather.forced.get() == 1 }
+        compose.waitUntil(5_000) { model.weather.value is WeatherState.Showing }
+        assertEquals(Overlay.None, state.overlay.value)
+        assertEquals(1, weather.calls.get())
+    }
+
+    @Test
+    fun a_failed_held_refresh_says_so() {
+        val weather = FakeWeather(weatherShowing()).apply { forcedResult = (result as WeatherState.Showing).copy(stale = true) }
+        show(makeDeps(weather, weatherOn, granted = true))
+        waitForTag("home-weather")
+        compose.onNodeWithTag("home-weather").performTouchInput { longClick() }
+        compose.waitUntil(5_000) { state.message.value == ShellMessage.Notice(res(R.string.home_weather_refresh_failed)) }
     }
 
     @Test

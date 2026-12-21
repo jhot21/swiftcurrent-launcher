@@ -482,6 +482,42 @@ class WeatherRepositoryTest {
     }
 
     @Test
+    fun a_forced_refresh_fetches_even_when_the_cache_is_fresh() = runBlocking {
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Available(forecast(), seriesFor())) }
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minusSeconds(60)))
+
+        val state = repository(provider, cache = cache).refresh()
+
+        assertEquals(1, provider.calls)
+        assertTrue(state is WeatherState.Showing && !state.stale)
+        assertEquals(1, cache.writes)
+    }
+
+    @Test
+    fun a_forced_refresh_ignores_the_failure_backoff() = runBlocking {
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable, WeatherResult.Available(forecast(), seriesFor())) }
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minus(Duration.ofHours(2))))
+        val repo = repository(provider, cache = cache)
+
+        repo.refreshIfStale()
+        val state = repo.refresh()
+
+        assertEquals(2, provider.calls)
+        assertTrue(state is WeatherState.Showing && !state.stale)
+    }
+
+    @Test
+    fun a_forced_refresh_that_fails_serves_the_old_forecast_as_stale() = runBlocking {
+        val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
+        val cache = InMemoryCache(cacheEntry(storedAt = NOW.minusSeconds(60)))
+
+        val state = repository(provider, cache = cache).refresh()
+
+        assertEquals(1, provider.calls)
+        assertTrue(state is WeatherState.Showing && state.stale)
+    }
+
+    @Test
     fun provider_unavailable_retries_after_backoff() = runBlocking {
         val provider = FakeProvider().apply { enqueue(WeatherResult.Unavailable) }
         val location = FakeLocation()

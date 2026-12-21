@@ -112,9 +112,9 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
      * Reads weather off the main thread if it is still enabled and permitted when the read returns, so a
      * refresh overtaken by a switch-off or a revoke leaves Home hidden, and one overtaken by a newer refresh leaves that one's result.
      */
-    suspend fun refreshWeather() {
+    suspend fun refreshWeather(force: Boolean = false): WeatherState? {
         val generation = synchronized(weatherLock) { ++weatherGeneration }
-        val result = withContext(io) { deps.weather.refreshIfStale() }
+        val result = withContext(io) { if (force) deps.weather.refresh() else deps.weather.refreshIfStale() }
         val stillWanted = orElse(false) {
             withContext(io) {
                 val enabled = deps.store.load().settings.weatherEnabled
@@ -124,8 +124,9 @@ class ShellData(private val deps: LauncherDependencies, private val io: Coroutin
         }
         synchronized(weatherLock) {
             // Overtaken: whoever overtook it (a newer refresh or clearWeather) has published or will publish.
-            if (weatherGeneration != generation) return
+            if (weatherGeneration != generation) return null
             _weather.value = if (stillWanted) result else null
+            return result.takeIf { stillWanted }
         }
     }
 
