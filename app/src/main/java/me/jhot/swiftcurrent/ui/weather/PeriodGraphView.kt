@@ -145,7 +145,7 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
     if (graph.wind.has() || graph.gust.has()) {
         val lines = buildList {
             if (graph.wind.has()) add(GraphLine(LineStyle.SOLID, dim = false, graph.wind))
-            if (graph.gust.has()) add(GraphLine(LineStyle.DOTTED, dim = false, graph.gust))
+            if (graph.gust.has()) add(GraphLine(LineStyle.DOTTED, dim = true, graph.gust))
         }
         // A floor under the scale, so an all-calm stretch sits on the baseline instead of at mid-height.
         val floor = if (graph.windUnit == WindUnit.MPH) 10.0 else 16.0

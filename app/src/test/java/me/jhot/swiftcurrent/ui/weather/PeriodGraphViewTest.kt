@@ -67,6 +67,7 @@ class PeriodGraphViewTest {
         assertEquals(listOf(LineStyle.SOLID), calmWind.lines.map { it.style })
         val gusty = graphPanels(calm.copyWithGust(), chicago, Locale.US, use24h = false).single()
         assertEquals(listOf(LineStyle.SOLID, LineStyle.DOTTED), gusty.lines.map { it.style })
+        assertEquals(listOf(false, true), gusty.lines.map { it.dim })
     }
 
     private fun PeriodGraph.copyWithGust() = PeriodGraph(
