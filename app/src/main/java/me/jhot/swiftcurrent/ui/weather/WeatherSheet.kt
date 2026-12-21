@@ -74,6 +74,9 @@ fun WeatherSheet(
     val locale = LocalLocale.current.platformLocale
     // The key, not the row, so a rotation keeps the open row.
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // The point picked on the open row's graph. It lives here, not in the graph, so scrolling the row off screen
+    // keeps it; any open or close of a row clears it.
+    var picked by rememberSaveable { mutableStateOf<Float?>(null) }
     val use24h = DateFormat.is24HourFormat(LocalContext.current)
     val timeFormat = remember(locale, zone, use24h) {
         DateTimeFormatter.ofPattern(timePattern(locale, use24h, minutes = true), locale).withZone(zone)
@@ -93,9 +96,13 @@ fun WeatherSheet(
             item(key = row.key) {
                 val open = openKey == row.key
                 ForecastRowItem(
-                    row, open, onClick = { openKey = if (open) null else row.key },
+                    row, open,
+                    onClick = {
+                        openKey = if (open) null else row.key
+                        picked = null
+                    },
                 ) {
-                    GraphArea(row, series, units, now, zone)
+                    GraphArea(row, series, units, now, zone, picked) { picked = it }
                 }
             }
         }
@@ -131,14 +138,14 @@ private fun ForecastRowItem(row: ForecastRow, open: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun GraphArea(row: ForecastRow, series: SeriesLoad, units: Units, now: Instant, zone: ZoneId) {
+private fun GraphArea(row: ForecastRow, series: SeriesLoad, units: Units, now: Instant, zone: ZoneId, picked: Float?, onPick: (Float) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("weather-graph-area"), contentAlignment = Alignment.CenterStart) {
         when (series) {
             SeriesLoad.Loading -> Unit
             SeriesLoad.Absent -> NoGraph()
             is SeriesLoad.Loaded -> {
                 val graph = remember(series, row, now, units) { periodGraph(series.series, row.period, now, units) }
-                if (graph == null) NoGraph() else PeriodGraphView(graph, zone)
+                if (graph == null) NoGraph() else PeriodGraphView(graph, zone, selection = picked, onSelect = onPick)
             }
         }
     }

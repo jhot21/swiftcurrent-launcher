@@ -4,10 +4,13 @@ import android.content.res.Resources
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,11 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -33,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
@@ -177,9 +185,19 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
 private val PanelHeight = 56.dp
 private val LabelWidth = 48.dp
 
-/** One period's graph: a stack of panels on a shared time axis. The canvases are decorative; the root speaks for them. */
+/**
+ * One period's graph: a stack of panels on a shared time axis. The canvases are decorative; the root speaks for them.
+ * [selection] is the picked point as a share of the window's width, or null; the caller keeps it so it outlives this
+ * view being scrolled off screen, and clears it when the row closes.
+ */
 @Composable
-fun PeriodGraphView(graph: PeriodGraph, zone: ZoneId, modifier: Modifier = Modifier) {
+fun PeriodGraphView(
+    graph: PeriodGraph,
+    zone: ZoneId,
+    modifier: Modifier = Modifier,
+    selection: Float? = null,
+    onSelect: (Float) -> Unit = {},
+) {
     val locale = LocalLocale.current.platformLocale
     val use24h = DateFormat.is24HourFormat(LocalContext.current)
     val panels = remember(graph, zone, locale, use24h) { graphPanels(graph, zone, locale, use24h) }
@@ -187,9 +205,30 @@ fun PeriodGraphView(graph: PeriodGraph, zone: ZoneId, modifier: Modifier = Modif
     val resources = LocalContext.current.resources
     val spoken = remember(graph, panels, resources) { spokenDescription(resources, graph, panels) }
     val fontScale = LocalDensity.current.fontScale
+    val timeFormat = remember(locale, zone, use24h) {
+        DateTimeFormatter.ofPattern(timePattern(locale, use24h, minutes = true), locale).withZone(zone)
+    }
+    val gap = stringResource(R.string.weather_graph_gap)
+    val pattern = stringResource(R.string.weather_graph_readout)
+    // Clamped here as well as when it is picked, so a window that changed under it cannot leave it off the data.
+    val at = selection?.let { clampScrub(it, panels.first().slots) }
+    val time = at?.let { scrubTime(graph, it, timeFormat) }
     Column(modifier.testTag("period-graph").clearAndSetSemantics { contentDescription = spoken }) {
         panels.forEach { panel ->
-            AppText(stringResource(panel.caption), AppType.label, color = Tokens.dimText, modifier = Modifier.padding(start = LabelWidth * fontScale))
+            Row(Modifier.fillMaxWidth().padding(start = LabelWidth * fontScale), verticalAlignment = Alignment.Bottom) {
+                AppText(
+                    stringResource(panel.caption), AppType.label, Modifier.weight(1f, fill = false),
+                    color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (at != null && time != null) {
+                    Spacer(Modifier.width(12.dp))
+                    // The readout is never the part that gives way: the caption above ellipsizes first.
+                    AppText(
+                        readoutText(panel, at, time, gap, pattern), AppType.label, Modifier.testTag("graph-readout-${tagFor(panel.kind)}"),
+                        maxLines = 1,
+                    )
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 Column(
                     Modifier.width(LabelWidth * fontScale).height(PanelHeight * fontScale),
@@ -198,13 +237,56 @@ fun PeriodGraphView(graph: PeriodGraph, zone: ZoneId, modifier: Modifier = Modif
                     AppText(panel.maxLabel, AppType.caption, color = Tokens.dimText, maxLines = 1)
                     AppText(panel.minLabel, AppType.caption, color = Tokens.dimText, maxLines = 1)
                 }
-                PanelCanvas(panel, Modifier.weight(1f).height(PanelHeight * fontScale).clipToBounds().testTag(tagFor(panel.kind)))
+                PanelCanvas(
+                    panel, at,
+                    Modifier.weight(1f).height(PanelHeight * fontScale).clipToBounds()
+                        .scrubGesture { onSelect(clampScrub(it, panel.slots)) }
+                        .testTag(tagFor(panel.kind)),
+                )
             }
         }
         val ticks = panels.first().ticks
         Row(Modifier.fillMaxWidth()) {
             Box(Modifier.width(LabelWidth * fontScale))
             BoxWithTicks(ticks, Modifier.weight(1f).height(20.dp * fontScale))
+        }
+    }
+}
+
+/**
+ * Picks a point by touch without taking scrolls from the sheet. Nothing is claimed on touch-down: until the finger
+ * has travelled [SCRUB_SLOP_DP] the gesture is undecided, then a clearly horizontal movement scrubs and anything
+ * else is left to the list. A lift that never moved far is a tap and picks that spot, unless the list took the
+ * gesture first.
+ */
+private fun Modifier.scrubGesture(onScrub: (Float) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = SCRUB_SLOP_DP.dp.toPx()
+        var claimed = false
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (change.changedToUp()) {
+                if (!claimed && !change.isConsumed) onScrub(change.position.x / size.width)
+                return@awaitEachGesture
+            }
+            if (!claimed) {
+                if (change.isConsumed) return@awaitEachGesture
+                val travel = change.position - down.position
+                when (scrubDecision(travel.x, travel.y, slop)) {
+                    ScrubDecision.Yield -> return@awaitEachGesture
+                    ScrubDecision.Claim -> claimed = true
+                    ScrubDecision.Undecided -> {
+                        // The list takes a scroll in this same pass, after this handler has run, so only the final
+                        // pass shows it. Without this check a short vertical drag would lift as a tap and pick.
+                        val after = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
+                        if (after == null || after.isConsumed) return@awaitEachGesture
+                        continue
+                    }
+                }
+            }
+            change.consume()
+            onScrub(change.position.x / size.width)
         }
     }
 }
@@ -235,7 +317,7 @@ private fun BoxWithTicks(ticks: List<GraphTick>, modifier: Modifier) {
 }
 
 @Composable
-private fun PanelCanvas(panel: GraphPanel, modifier: Modifier) {
+private fun PanelCanvas(panel: GraphPanel, selection: Float?, modifier: Modifier) {
     Canvas(modifier) {
         val strokeWidth = 2.dp.toPx()
         // Faint baseline and tick marks, so the time axis reads without gridlines competing with the data.
@@ -250,15 +332,29 @@ private fun PanelCanvas(panel: GraphPanel, modifier: Modifier) {
             val inset = strokeWidth
             return (size.height - inset - (size.height - 2 * inset) * unit.toFloat())
         }
+        // The picked bar is drawn in the bright line colour, so it stands out from the dim ones.
+        val picked = selection?.let { slotAt(panel.slots, it) }
         panel.bars.forEachIndexed { index, value ->
             if (value == null || value <= 0) return@forEachIndexed
             val top = y(value.toDouble())
             val slot = panel.slots[index]
             val width = slot.width * size.width * 0.6f
-            drawRect(Tokens.dimText, Offset(slot.center * size.width - width / 2, top), Size(width, size.height - top))
+            drawRect(if (index == picked) Tokens.text else Tokens.dimText, Offset(slot.center * size.width - width / 2, top), Size(width, size.height - top))
         }
         panel.lines.forEach { line -> drawSeries(line, panel.slots, strokeWidth, ::y) }
+        if (selection != null) {
+            panel.lines.forEach { line ->
+                val value = interpolateAt(line.values, panel.slots, selection) ?: return@forEach
+                drawPoint(Offset(selection * size.width, y(value)), if (line.dim) Tokens.dimText else Tokens.text, strokeWidth)
+            }
+        }
     }
+}
+
+/** A dot on a line, ringed in the sheet's colour so it reads where lines cross or run close. */
+private fun DrawScope.drawPoint(center: Offset, color: Color, strokeWidth: Float) {
+    drawCircle(Tokens.sheet, strokeWidth * 3.5f, center)
+    drawCircle(color, strokeWidth * 2.5f, center)
 }
 
 private fun DrawScope.drawSeries(line: GraphLine, slots: List<GraphSlot>, strokeWidth: Float, y: (Double) -> Float) {
