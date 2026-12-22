@@ -633,6 +633,43 @@ class SearchScreenTest {
     }
 
     @Test
+    fun a_menu_swipe_that_hooks_downward_leaves_the_page_alone() {
+        val menus = mutableListOf<String>()
+        showWithMenu(engineOf(app)) { menus += it.id }
+        type("bed")
+        val rest = headerTop()
+        compose.onNodeWithTag("result-app:bed").performTouchInput {
+            down(Offset(100f, centerY))
+            repeat(6) { moveBy(Offset(10.dp.toPx(), 0f)) }
+            repeat(10) { moveBy(Offset(0f, 15.dp.toPx())) }
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("app:bed"), menus)
+        assertEquals(rest, headerTop())
+        compose.onNodeWithTag("result-app:bed").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(0, closed)
+    }
+
+    // The hold has already meant something (the scope menu, or selecting text), so what follows is not a swipe.
+    @Test
+    fun a_drag_after_a_hold_on_the_bar_leaves_the_page_alone() {
+        show()
+        val rest = headerTop()
+        compose.onNodeWithTag("search-bar").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("search-bar").performTouchInput {
+            advanceEventTime(1_000)
+            dragBy(200.dp)
+        }
+        compose.waitForIdle()
+        assertEquals(rest, headerTop())
+        compose.onNodeWithTag("search-bar").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(0, closed)
+    }
+
+    @Test
     fun hidden_apps_carry_a_badge() {
         show(engineOf(hidden))
         type("bed")

@@ -36,7 +36,8 @@ private val SwipeThreshold = 48.dp
  * Calls [onSwipe] once, while the finger is still moving, when a drag to the right gets clearly past
  * touch slop. Only a rightward drag is claimed (and consumed, so the row's tap does not also fire on
  * release): a drag that turns out mostly vertical belongs to the list and one to the left is no one's,
- * and both are left alone. The rows sit inside the page gutter, clear of the system back gesture.
+ * and both are left alone. Once [onSwipe] has run, the finger stays claimed until it lifts, so a swipe that
+ * hooks downward cannot go on to scroll or close what is under the menu. The rows sit inside the page gutter, clear of the system back gesture.
  */
 fun Modifier.swipeRight(onSwipe: () -> Unit): Modifier = composed {
     // The gesture loop starts once, so it reads the callback through this, not the one it was started with.
@@ -56,6 +57,7 @@ fun Modifier.swipeRight(onSwipe: () -> Unit): Modifier = composed {
                 dx += moved.x
                 dy += moved.y
                 when {
+                    fired -> change.consume()
                     // Clearly rightward: ours from here on.
                     dx > slop && dx > kotlin.math.abs(dy) -> {
                         change.consume()

@@ -588,6 +588,8 @@ private suspend fun PointerInputScope.dragPage(drag: SheetDrag) = awaitEachGestu
             change.consume()
             continue
         }
+        // Held still this long it was a long press (the scope menu, or selecting text), and what follows is not a swipe.
+        if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
         total += moved
         if (abs(total.x) > slop && abs(total.x) >= abs(total.y)) break
         if (total.y > slop && total.y > abs(total.x)) {
