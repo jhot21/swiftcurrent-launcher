@@ -596,6 +596,7 @@ private fun ShellContent(
                         openAppMenu(Entry(component, Target.App(component)), bounds)
                     },
                     onClose = { session.navigate(Screen.Home) },
+                    onCloseArmed = { gestureTick() },
                     onOpenSettings = { launcher.intent(appDetails()) },
                     onSettings = { state.openSettings(SettingsRoute.Search, fromSearch = true); session.navigate(Screen.Settings) },
                     contactsDenied = !agenda.contactsGranted,
@@ -835,6 +836,7 @@ private fun SearchHost(
     onSettings: () -> Unit,
     contactsDenied: Boolean,
     onAppMenu: (component: String, bounds: Rect) -> Unit = { _, _ -> },
+    onCloseArmed: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
@@ -904,6 +906,7 @@ private fun SearchHost(
         hintCursor = model.hintCursor,
         access = access,
         onClose = onClose,
+        onCloseArmed = onCloseArmed,
         contactsDenied = contactsDenied,
         refresh = ::reload,
         dispatcher = io,

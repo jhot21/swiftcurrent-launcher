@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -49,6 +50,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -56,6 +58,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -139,6 +142,7 @@ class SearchScreenTest {
     private val tasker = arrayOf(shortcut("ExitNightMode"), shortcut("CreateAlarm"), shortcut("Bedtime"))
 
     private var closed = 0
+    private var armed = 0
     private var time = 0L
     private var rowBodies = 0
 
@@ -176,6 +180,7 @@ class SearchScreenTest {
                 contactsDenied = contactsDenied, refresh = refresh, dispatcher = dispatcher,
                 onOpenSettings = onOpenSettings, onSettings = onSettings, showCursor = showCursor, onHideAction = onHideAction,
                 loadingIndexes = loading, failedIndexes = failed, onRetryIndex = onRetry, now = { time },
+                onCloseArmed = { armed++ },
                 onPicked = { r, a, q ->
                     picked += "${r.id}|$q|closed=$closed"
                     pickedActions += "${a.label}|${a.recentId}"
@@ -570,8 +575,10 @@ class SearchScreenTest {
         val menus = mutableListOf<String>()
         showWithMenu(engineOf(app, shortcut("Bedtime"))) { menus += it.id }
         type("bed")
-        compose.onNodeWithTag("result-app:bed").performTouchInput { swipe(Offset(100f, centerY), Offset(600f, centerY)) }
+        val rest = headerTop()
+        compose.onNodeWithTag("result-app:bed").performTouchInput { swipe(Offset(100f, centerY), Offset(600f, centerY + 40f)) }
         compose.waitForIdle()
+        assertEquals(rest, headerTop())
         assertEquals(listOf("app:bed"), menus)
         // The row's tap did not also fire on release.
         assertTrue(launched.isEmpty())
@@ -617,10 +624,12 @@ class SearchScreenTest {
         val menus = mutableListOf<String>()
         showWithMenu(engineOf(app, shortcut("Bedtime"))) { menus += it.id }
         type("bed")
+        val rest = headerTop()
         compose.onNodeWithTag("result-shortcut:Bedtime").performTouchInput { swipe(Offset(100f, centerY), Offset(600f, centerY)) }
         compose.onNodeWithTag("result-app:bed").performTouchInput { swipe(Offset(300f, centerY + 80f), Offset(300f, centerY - 80f)) }
         compose.waitForIdle()
         assertTrue(menus.isEmpty())
+        assertEquals(rest, headerTop())
     }
 
     @Test
@@ -661,6 +670,164 @@ class SearchScreenTest {
         assertTrue(tops.toSet().size == 3)
     }
 
+    private fun headerTop() = top("search-header")
+
+    private val header = "search-header"
+    private val results = "search-results"
+
+    private fun touch(tag: String, block: TouchInjectionScope.() -> Unit) = compose.onNodeWithTag(tag).performTouchInput(block)
+
+    // Slow enough that only the distance can close.
+    private fun TouchInjectionScope.dragBy(distance: Dp, steps: Int = 20) =
+        repeat(steps) { moveBy(Offset(0f, distance.toPx() / steps), delayMillis = 30) }
+
+    private fun TouchInjectionScope.flickDown() =
+        swipe(Offset(centerX, 10f), Offset(centerX, 10f + 60.dp.toPx()), durationMillis = 50)
+
+    private fun followsAHeldDrag(tag: String) {
+        show()
+        val rest = headerTop()
+        touch(tag) { down(topCenter); moveBy(Offset(0f, 60.dp.toPx())) }
+        compose.waitForIdle()
+        assertTrue(headerTop() > rest)
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun the_page_follows_a_held_drag_from_the_header() = followsAHeldDrag(header)
+
+    @Test
+    fun the_page_follows_a_held_drag_on_the_results() = followsAHeldDrag(results)
+
+    private fun springsBack(tag: String, gesture: TouchInjectionScope.() -> Unit) {
+        show()
+        val rest = headerTop()
+        touch(tag, gesture)
+        compose.waitForIdle()
+        assertEquals(0, closed)
+        assertEquals(rest, headerTop())
+    }
+
+    @Test
+    fun a_short_slow_drag_on_the_header_springs_back() = springsBack(header) { down(topCenter); dragBy(60.dp); up() }
+
+    @Test
+    fun a_short_slow_drag_on_the_results_springs_back() = springsBack(results) { down(topCenter); dragBy(60.dp); up() }
+
+    @Test
+    fun dragging_back_up_cancels_on_the_header() = springsBack(header) { down(topCenter); dragBy(200.dp); dragBy((-180).dp); up() }
+
+    @Test
+    fun dragging_back_up_cancels_on_the_results() = springsBack(results) { down(topCenter); dragBy(200.dp); dragBy((-180).dp); up() }
+
+    @Test
+    fun a_flick_that_stops_before_lifting_springs_back_on_the_header() =
+        springsBack(header) { down(topCenter); dragBy(60.dp, steps = 3); advanceEventTime(300); up() }
+
+    @Test
+    fun a_flick_that_stops_before_lifting_springs_back_on_the_results() =
+        springsBack(results) { down(topCenter); dragBy(60.dp, steps = 3); advanceEventTime(300); up() }
+
+    @Test
+    fun a_cancelled_gesture_on_the_header_returns_to_rest() = springsBack(header) { down(topCenter); dragBy(200.dp); cancel() }
+
+    @Test
+    fun a_cancelled_gesture_on_the_results_returns_to_rest() = springsBack(results) { down(topCenter); dragBy(200.dp); cancel() }
+
+    private fun closesOnlyOnRelease(tag: String) {
+        show()
+        touch(tag) { down(topCenter); dragBy(200.dp) }
+        compose.waitForIdle()
+        assertEquals(0, closed)
+        assertEquals(1, armed)
+        touch(tag) { up() }
+        compose.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun a_long_drag_on_the_header_closes_only_on_release() = closesOnlyOnRelease(header)
+
+    @Test
+    fun a_long_drag_on_the_results_closes_only_on_release() = closesOnlyOnRelease(results)
+
+    private fun aQuickFlickCloses(tag: String) {
+        show()
+        touch(tag) { flickDown() }
+        compose.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun a_short_quick_flick_on_the_header_closes() = aQuickFlickCloses(header)
+
+    @Test
+    fun a_short_quick_flick_on_the_results_closes() = aQuickFlickCloses(results)
+
+    @Test
+    fun two_flicks_close_once() {
+        show()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        touch(results) { flickDown() }
+        compose.mainClock.advanceTimeBy(50)
+        touch(results) { flickDown() }
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun a_new_touch_takes_over_a_spring_back() {
+        show()
+        compose.waitForIdle()
+        val rest = headerTop()
+        compose.mainClock.autoAdvance = false
+        touch(header) { down(topCenter); dragBy(60.dp); up() }
+        compose.mainClock.advanceTimeBy(32)
+        touch(header) { down(topCenter); moveBy(Offset(0f, 20.dp.toPx())) }
+        compose.mainClock.advanceTimeBy(200)
+        val held = headerTop()
+        assertTrue(held > rest)
+        compose.mainClock.advanceTimeBy(200)
+        assertEquals(held, headerTop())
+    }
+
+    @Test
+    fun an_accessibility_scroll_never_moves_the_page() {
+        show(engineOf(*(1..40).map { shortcut("Item$it") }.toTypedArray()))
+        type("item")
+        val rest = headerTop()
+        compose.onNodeWithTag(results).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -500f) }
+        compose.waitForIdle()
+        assertEquals(rest, headerTop())
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun a_drag_from_mid_list_scrolls_and_leaves_the_page_alone() {
+        show(engineOf(*(1..40).map { shortcut("Item$it") }.toTypedArray()))
+        type("item")
+        compose.onNodeWithTag(results).performScrollToIndex(20)
+        compose.waitForIdle()
+        val rest = headerTop()
+        compose.mainClock.autoAdvance = false
+        touch(results) { down(center); dragBy(120.dp) }
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(rest, headerTop())
+        touch(results) { up() }
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun with_no_results_the_page_still_closes() {
+        show()
+        type("zzz")
+        touch(results) { swipeDown() }
+        compose.waitForIdle()
+        assertEquals(1, closed)
+    }
+
     @Test
     fun swipe_down_closes_search() {
         show()
@@ -684,7 +851,7 @@ class SearchScreenTest {
         show(engineOf(*many))
         type("item")
         // A touch drag on a scrollable list never goes idle in Robolectric, so the drag decision
-        // is covered on the JVM by PullToCloseTrackerTest; this checks the wiring does not close.
+        // is covered on the JVM by ListPullTest; this checks the wiring does not close.
         compose.onNodeWithTag("search-results").performScrollToIndex(30)
         compose.onNodeWithTag("result-shortcut:Item31").assertIsDisplayed()
         compose.waitForIdle()

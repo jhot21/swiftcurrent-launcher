@@ -56,21 +56,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -83,7 +86,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -107,10 +109,12 @@ import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.RowBounds
 import me.jhot.swiftcurrent.ui.design.SheetCard
+import me.jhot.swiftcurrent.ui.design.SheetDrag
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.gearGlyph
 import me.jhot.swiftcurrent.ui.design.swipeRight
+import kotlin.math.abs
 import kotlin.math.ceil
 
 private val CloseDragThreshold = 96.dp
@@ -124,9 +128,10 @@ private const val KEY_REPEAT_MS = 300L
 /**
  * Search over [engine]. Results arrive in the engine's rank order (apps, shortcuts, contacts).
  *
- * Closing: back, or a clear downward drag. The drag counts either on the field area, or on the
- * results only for the part the list could not scroll itself (the list is at the top), so
- * scrolling through results never closes the screen.
+ * Closing: back, or a downward drag the page follows, fading over what is behind it. It is decided
+ * on release: past [CloseDragThreshold] or flicked down closes, anything less springs back. The drag
+ * counts either on the field area, or on the results only for the part the list could not scroll
+ * itself (see [ListPull]), so scrolling through results never closes the screen.
  *
  * [Action.perform] is blocking IPC, so it runs on [dispatcher]; the outcome is handled on the
  * main thread: Launched reports the pick and closes, Failed shows the message here.
@@ -160,6 +165,8 @@ fun SearchScreen(
     now: () -> Long = SystemClock::uptimeMillis,
     // Every scope there is, in menu order: the built-in ones and the owner's.
     scopes: List<Scope> = Scopes.all,
+    // A swipe down just got far enough that letting go will close.
+    onCloseArmed: () -> Unit = {},
 ) {
     // The field holds its own text, so an edit to it (taking a bang out) is part of the keystroke that caused it and
     // the keyboard is never working from text the screen has since replaced.
@@ -338,27 +345,27 @@ fun SearchScreen(
         }
     }
 
-    val tracker = remember(threshold) { PullToCloseTracker(threshold) }
-    val listDrag = remember(tracker) {
-        object : NestedScrollConnection {
-            // Post-scroll: `available` is what the list left over, so it scrolled `consumed`.
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput &&
-                    tracker.onDrag(consumed.y + available.y, consumed.y)
-                ) {
-                    close()
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                tracker.onFlingEnd()
-                return Velocity.Zero
-            }
+    val flick = with(LocalDensity.current) { SheetDrag.FLICK.toPx() }
+    val armed by rememberUpdatedState(onCloseArmed)
+    val drag = remember(scope, threshold, flick) {
+        SheetDrag(scope, flick, threshold, onArmed = { armed() }) {
+            keyboard?.hide()
+            close()
         }
     }
+    val listPull = remember(drag) { ListPull(drag) }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { drag.height = it.height.toFloat() }
+            // Read here, in the layer, so a drag redraws without recomposing.
+            .graphicsLayer {
+                translationY = drag.offset
+                alpha = pageAlpha(drag.offset, threshold, drag.height)
+            }
+            .pointerInput(listPull) { watchFinger(listPull) },
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -369,23 +376,7 @@ fun SearchScreen(
             Column(
                 Modifier
                     .testTag("search-header")
-                    .pointerInput(threshold) {
-                        // Watches on the Initial pass without consuming, so the field keeps its own taps.
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            var total = 0f
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                total += change.position.y - change.previousPosition.y
-                                if (total >= threshold) {
-                                    close()
-                                    break
-                                }
-                            }
-                        }
-                    },
+                    .pointerInput(drag) { dragPage(drag) },
             ) {
                 Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
@@ -500,7 +491,7 @@ fun SearchScreen(
                 }
             }
             LazyColumn(
-                Modifier.fillMaxSize().padding(top = 8.dp).nestedScroll(listDrag).testTag("search-results"),
+                Modifier.fillMaxSize().padding(top = 8.dp).nestedScroll(listPull).testTag("search-results"),
                 verticalArrangement = Arrangement.Top,
             ) {
                 items(rows, key = { it.id }) { row -> ResultRow(row, onPrimary, onAction, onHold.takeIf { holdNow != null }, onMenu.takeIf { menuNow != null }) }
@@ -532,6 +523,61 @@ fun SearchScreen(
                 )
                 SheetCard(icon = null, title = stringResource(R.string.search_hide_no), modifier = Modifier.testTag("hide-no"), onClick = { pendingHide = null })
             }
+        }
+    }
+}
+
+/** A cancelled gesture arrives as a lift somebody has already taken. */
+private fun PointerInputChange.cancelled() = !pressed && isConsumed
+
+/** Tells [pull] when a finger is on the screen, without taking anything from whoever is under it. */
+private suspend fun PointerInputScope.watchFinger(pull: ListPull) = awaitEachGesture {
+    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    pull.onFingerDown()
+    var changes: List<PointerInputChange>
+    do {
+        changes = awaitPointerEvent(PointerEventPass.Initial).changes
+    } while (changes.any { it.pressed })
+    pull.onFingerUp(cancelled = changes.any { it.cancelled() })
+}
+
+/**
+ * Drags the page by the header. It watches on the Initial pass and takes nothing until the movement
+ * is clearly downward, so the field keeps its taps and its sideways drags.
+ */
+private suspend fun PointerInputScope.dragPage(drag: SheetDrag) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val velocity = VelocityTracker().apply { addPointerInputChange(down) }
+    val slop = viewConfiguration.touchSlop
+    var total = Offset.Zero
+    var ours = false
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+        if (change == null || change.cancelled()) {
+            if (ours) drag.cancel()
+            break
+        }
+        velocity.addPointerInputChange(change)
+        if (!change.pressed) {
+            if (ours) {
+                change.consume()
+                drag.release(velocity.calculateVelocity().y)
+            }
+            break
+        }
+        val moved = change.positionChange()
+        if (ours) {
+            drag.dragBy(moved.y)
+            change.consume()
+            continue
+        }
+        total += moved
+        if (abs(total.x) > slop && abs(total.x) >= abs(total.y)) break
+        if (total.y > slop && total.y > abs(total.x)) {
+            ours = true
+            drag.grab()
+            drag.dragBy(total.y)
+            change.consume()
         }
     }
 }
