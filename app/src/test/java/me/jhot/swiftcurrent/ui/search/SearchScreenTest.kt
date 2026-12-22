@@ -828,6 +828,78 @@ class SearchScreenTest {
         assertEquals(1, closed)
     }
 
+    private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun showStill() {
+        show()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    @Test
+    fun back_fades_the_page_down_before_closing() {
+        showStill()
+        val rest = headerTop()
+        back()
+        compose.mainClock.advanceTimeBy(90)
+        assertEquals(0, closed)
+        assertTrue(headerTop() > rest)
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun back_twice_closes_once() {
+        showStill()
+        back()
+        compose.mainClock.advanceTimeBy(30)
+        back()
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun back_during_a_swipe_close_closes_once() {
+        showStill()
+        touch(results) { flickDown() }
+        compose.mainClock.advanceTimeBy(30)
+        back()
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun a_swipe_during_the_back_animation_closes_once() {
+        showStill()
+        back()
+        compose.mainClock.advanceTimeBy(30)
+        touch(results) { flickDown() }
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun back_with_the_scope_menu_open_closes_only_the_menu() {
+        show()
+        longPressField()
+        menu().assertIsDisplayed()
+        back()
+        compose.waitForIdle()
+        menu().assertDoesNotExist()
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun launching_a_result_closes_without_a_page_animation() {
+        show()
+        type("bed")
+        val rest = headerTop()
+        compose.onNodeWithTag("result-shortcut:Bedtime").performClick()
+        compose.waitForIdle()
+        assertEquals(rest, headerTop())
+        assertEquals(1, closed)
+    }
+
     @Test
     fun swipe_down_closes_search() {
         show()

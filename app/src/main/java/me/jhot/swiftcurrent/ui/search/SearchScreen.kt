@@ -3,6 +3,8 @@ package me.jhot.swiftcurrent.ui.search
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -119,6 +121,10 @@ import kotlin.math.ceil
 
 private val CloseDragThreshold = 96.dp
 
+/** Back plays the way search opens in reverse: a fade and a short drop. */
+private val BACK_DROP = 32.dp
+private const val BACK_MS = 180
+
 /** The most of the search bar the scope pill may take; a longer name ends in an ellipsis. */
 private const val SCOPE_PILL_SHARE = 0.4f
 
@@ -194,8 +200,29 @@ fun SearchScreen(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val threshold = with(LocalDensity.current) { CloseDragThreshold.toPx() }
+    val flick = with(LocalDensity.current) { SheetDrag.FLICK.toPx() }
+    val armed by rememberUpdatedState(onCloseArmed)
+    val drag = remember(scope, threshold, flick) {
+        SheetDrag(scope, flick, threshold, onArmed = { armed() }) {
+            keyboard?.hide()
+            close()
+        }
+    }
+    val listPull = remember(drag) { ListPull(drag) }
+    val leaving = remember { Animatable(0f) }
+    val drop = with(LocalDensity.current) { BACK_DROP.toPx() }
+    // Registered before the menu's and the hide sheet's, so back closes those first.
+    BackHandler {
+        // Not twice, and not on top of a swipe that is already taking the page away.
+        if (drag.lock()) {
+            keyboard?.hide()
+            scope.launch {
+                leaving.animateTo(1f, tween(BACK_MS))
+                close()
+            }
+        }
+    }
 
-    BackHandler { close() }
     var menuOpen by remember { mutableStateOf(false) }
     // Where the menu starts, in the window: what is left below it is the most it may take.
     var barBottom by remember { mutableIntStateOf(0) }
@@ -345,24 +372,14 @@ fun SearchScreen(
         }
     }
 
-    val flick = with(LocalDensity.current) { SheetDrag.FLICK.toPx() }
-    val armed by rememberUpdatedState(onCloseArmed)
-    val drag = remember(scope, threshold, flick) {
-        SheetDrag(scope, flick, threshold, onArmed = { armed() }) {
-            keyboard?.hide()
-            close()
-        }
-    }
-    val listPull = remember(drag) { ListPull(drag) }
-
     Box(
         Modifier
             .fillMaxSize()
             .onSizeChanged { drag.height = it.height.toFloat() }
             // Read here, in the layer, so a drag redraws without recomposing.
             .graphicsLayer {
-                translationY = drag.offset
-                alpha = pageAlpha(drag.offset, threshold, drag.height)
+                translationY = drag.offset + leaving.value * drop
+                alpha = pageAlpha(drag.offset, threshold, drag.height) * (1f - leaving.value)
             }
             .pointerInput(listPull) { watchFinger(listPull) },
     ) {
