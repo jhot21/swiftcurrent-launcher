@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -73,9 +74,19 @@ fun Modifier.swipeRight(onSwipe: () -> Unit): Modifier = composed {
  * A bottom sheet that follows the finger. [offset] is how far down it has been dragged (never up);
  * on release a flick down, or a drag past [DISMISS_FRACTION] of its [height], slides it away and calls
  * [onDismiss], and anything less springs it back to rest, as the Material guidelines describe.
+ *
+ * With [closeDistancePx] it drives a whole page instead: that fixed distance decides rather than the
+ * height, an upward flick always springs back, [onArmed] fires as a drag crosses the distance, and once
+ * it is on its way out nothing moves or closes it again.
  */
 @Stable
-class SheetDrag(private val scope: CoroutineScope, private val flickPxPerSecond: Float, private val onDismiss: () -> Unit) {
+class SheetDrag(
+    private val scope: CoroutineScope,
+    private val flickPxPerSecond: Float,
+    private val closeDistancePx: Float? = null,
+    private val onArmed: () -> Unit = {},
+    private val onDismiss: () -> Unit,
+) {
     var offset by mutableFloatStateOf(0f)
         private set
 
@@ -85,22 +96,78 @@ class SheetDrag(private val scope: CoroutineScope, private val flickPxPerSecond:
     /** 1 at rest, fading to 0 as the sheet leaves, so the scrim lifts with it. */
     val scrimAlpha: Float get() = if (height <= 0f) 1f else (1f - offset / height).coerceIn(0f, 1f)
 
-    val state = DraggableState { delta -> offset = (offset + delta).coerceAtLeast(0f) }
+    /** A page on its way out. Never set for a sheet: one may stay composed and be dragged again. */
+    var closing = false
+        private set
+
+    private var armed = false
+    private var settling: Job? = null
+
+    val state = DraggableState { delta -> dragBy(delta) }
+
+    /** Moves by [delta] pixels, never above rest, and returns the part that was applied. */
+    fun dragBy(delta: Float): Float {
+        if (closing) return 0f
+        val before = offset
+        offset = (offset + delta).coerceAtLeast(0f)
+        if (closeDistancePx != null && !armed && offset > closeDistancePx) {
+            armed = true
+            onArmed()
+        }
+        return offset - before
+    }
+
+    /** A new touch takes over from a spring back. */
+    fun grab() {
+        if (!closing) settling?.cancel()
+    }
+
+    /** Claims the one way out, for a caller that animates it itself. False if something already has. */
+    fun lock(): Boolean {
+        if (closing) return false
+        settling?.cancel()
+        closing = true
+        return true
+    }
 
     /** Back to rest, for a sheet that stays composed after a drag took it off the screen. */
     fun reset() {
         offset = 0f
+        closing = false
+        armed = false
     }
 
-    fun release(velocity: Float) {
-        scope.launch {
-            val away = velocity > flickPxPerSecond || offset > height * DISMISS_FRACTION
-            if (away) {
-                animate(offset, maxOf(height, offset), animationSpec = tween(180)) { v, _ -> offset = v }
-                onDismiss()
-            } else {
-                animate(offset, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> offset = v }
-            }
+    /** Whether letting go now, moving at [velocity] pixels a second (down is positive), closes. */
+    fun closes(velocity: Float, flickAllowed: Boolean = true): Boolean = when {
+        offset <= 0f -> false
+        closeDistancePx != null && velocity < -flickPxPerSecond -> false
+        flickAllowed && velocity > flickPxPerSecond -> true
+        else -> offset > (closeDistancePx ?: (height * DISMISS_FRACTION))
+    }
+
+    fun release(velocity: Float, flickAllowed: Boolean = true) {
+        if (closing) return
+        armed = false
+        if (!closes(velocity, flickAllowed)) return springBack()
+        closing = closeDistancePx != null
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, maxOf(height, offset), animationSpec = tween(180)) { v, _ -> offset = v }
+            onDismiss()
+        }
+    }
+
+    /** The gesture was taken away, not let go: back to rest however far it got. */
+    fun cancel() {
+        if (closing) return
+        armed = false
+        springBack()
+    }
+
+    private fun springBack() {
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> offset = v }
         }
     }
 
