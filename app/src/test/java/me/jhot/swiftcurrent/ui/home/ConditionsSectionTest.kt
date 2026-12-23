@@ -1,6 +1,8 @@
 package me.jhot.swiftcurrent.ui.home
 
 import android.Manifest
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +35,7 @@ import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.ui.ScreenshotBackdrop
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -346,6 +349,32 @@ class ConditionsSectionTest {
         compose.waitUntil(5_000) { !exists("wifi-name-field") }
         save()
         assertEquals(listOf(listOf<Condition>(Condition.Wifi("HomeNet"), Condition.Wifi("Office"), Condition.Wifi("Library"))), saved)
+    }
+
+    @Test
+    fun a_typed_name_loses_the_space_a_keyboard_adds() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        compose.onNodeWithTag("wifi-name-field").performTextReplacement("Coffee Shop ")
+        click("wifi-name-add")
+        compose.waitUntil(5_000) { !exists("wifi-name-field") }
+        save()
+        assertEquals(listOf(listOf<Condition>(Condition.Wifi("Coffee Shop"))), saved)
+    }
+
+    @Test
+    fun the_name_field_asks_the_keyboard_not_to_correct_or_capitalize() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        compose.onNodeWithTag("wifi-name-field").performClick()
+        compose.waitForIdle()
+        val info = EditorInfo()
+        compose.runOnUiThread {
+            val view = compose.activity.window.decorView.findFocus()
+            assertNotNull(view.onCreateInputConnection(info))
+        }
+        assertEquals(0, info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        assertEquals(0, info.inputType and (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS))
     }
 
     @Test

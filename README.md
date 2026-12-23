@@ -119,6 +119,9 @@ Swiftcurrent asks for Bluetooth, location or Meld access only when you first add
 state cannot be read, the last known state is kept, and if there is none the favorite stays hidden. A
 condition on a device or mode that no longer exists never matches, and the editor outlines it in red.
 
+Wi-Fi differs in one case: once you are on another connection whose name cannot be read (location off, say),
+the old name is not kept and the favorite hides. Its card says what is in the way.
+
 Install Meld before Swiftcurrent asks for access to it: Android only grants a permission that an installed
 app defines. If Swiftcurrent was installed first, relaunch or reinstall it after installing Meld.
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
@@ -80,7 +81,9 @@ internal fun WifiPicker(
         }
         val canAdd = typed.isNotBlank()
         fun add() {
-            if (canAdd) onPick(Condition.Wifi(typed))
+            // A keyboard adds a space after a suggestion, and a name with one would never match with nothing to
+            // show for it. A network that really ends in a space can still be picked from the list.
+            if (canAdd) onPick(Condition.Wifi(typed.trim()))
         }
         Box(Modifier.fillMaxWidth().background(Tokens.card, Tokens.cardShape).padding(horizontal = 20.dp, vertical = 14.dp)) {
             if (typed.isEmpty()) AppText(stringResource(R.string.conditions_wifi_name), AppType.body, color = Tokens.dimText)
@@ -90,7 +93,11 @@ internal fun WifiPicker(
                 singleLine = true,
                 textStyle = AppType.body.copy(color = Tokens.text),
                 cursorBrush = SolidColor(Tokens.text),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 modifier = Modifier.fillMaxWidth().testTag("wifi-name-field"),
             )

@@ -32,8 +32,8 @@ class AndroidLocationSource(
         }
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val location = lastKnown(manager) ?: currentLocation(manager)
-        // Android blurs positions only for an app without fine location, which Wi-Fi conditions ask for. Weather
-        // is still to get nothing finer than it did.
+        // Android blurs positions only for an app without fine location, which Wi-Fi conditions ask for. Round
+        // here, to the 1 km that is all weather ever sends, so nothing finer is held.
         val blur = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         return location?.let {
             Fix(

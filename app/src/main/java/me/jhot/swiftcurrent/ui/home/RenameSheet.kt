@@ -94,7 +94,6 @@ fun RenameSheet(
         focus.requestFocus()
         keyboard?.show()
     }
-    // Compared as stored, so trailing spaces alone are not a change, and a blank draft means the default.
     val wifiStaged = staged.orEmpty().any { it is Condition.Wifi }
     val focused = LocalWindowInfo.current.isWindowFocused
     var wasFocused by remember { mutableStateOf(focused) }
@@ -111,6 +110,8 @@ fun RenameSheet(
         wasFocused = focused
     }
     val problem = remember(wifiStaged, recheck) { if (wifiStaged) wifiProblem() else null }
+
+    // Compared as stored, so trailing spaces alone are not a change, and a blank draft means the default.
     fun normal(text: String) = Renames.sanitize(text) ?: defaultLabel
     val changed = normal(draft.text) != normal(currentLabel)
     val conditionsChanged = staged != conditions
