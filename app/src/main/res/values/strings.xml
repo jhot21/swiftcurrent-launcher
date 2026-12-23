@@ -132,6 +132,8 @@
     <string name="editor_clause_no_bt_connected">no Bluetooth device is connected</string>
     <string name="editor_clause_wifi_on">on %1$s Wi-Fi</string>
     <string name="editor_clause_wifi_off">not on %1$s Wi-Fi</string>
+    <string name="editor_clause_wifi_near_on">near %1$s Wi-Fi</string>
+    <string name="editor_clause_wifi_near_off">not near %1$s Wi-Fi</string>
     <string name="editor_move_up">Move up</string>
     <string name="editor_move_down">Move down</string>
     <string name="editor_reorder">Reorder</string>
@@ -242,6 +244,10 @@
     <string name="conditions_wifi_location_off">Location is off</string>
     <string name="conditions_wifi_any_ap">Any access point</string>
     <string name="conditions_wifi_add_ap">Add current access point</string>
+    <string name="conditions_wifi_add_nearby_ap">Add nearby access points</string>
+    <string name="conditions_wifi_when">When</string>
+    <string name="conditions_wifi_when_not">When not</string>
+    <string name="conditions_wifi_nearby">Nearby</string>
     <string name="conditions_wifi_remove_ap">Remove access point %1$s</string>
     <string name="conditions_wifi_denied">Wi-Fi conditions need precise location. You can allow it in the app\'s settings.</string>
     <string name="conditions_meld_denied">Meld conditions need permission to read Meld\'s modes</string>

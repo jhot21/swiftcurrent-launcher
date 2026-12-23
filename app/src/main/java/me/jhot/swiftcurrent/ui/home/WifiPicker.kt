@@ -37,12 +37,28 @@ import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 
-/** What the Wi-Fi picker offers: the connection now, and the names seen before, most recent first. */
-data class WifiChoices(val current: WifiState?, val seen: List<String>)
+/**
+ * What the Wi-Fi picker offers: the connection now, the names joined before (most recent first) and the
+ * names in range (strongest first).
+ */
+data class WifiChoices(val current: WifiState?, val seen: List<String>, val nearby: List<String> = emptyList())
 
 /**
- * Picks a Wi-Fi network: the current one first, then others seen before, each of which can be forgotten,
- * then a typed name. A pick is by name alone; access points are pinned on the card.
+ * The rows under the current network. Joined names in range lead. Then, to pick a Connected network, the
+ * other joined ones, so neighbors' networks do not bury them; to pick a Nearby one, the others in range.
+ */
+internal fun pickerNames(current: String?, seen: List<String>, nearby: List<String>, nearbyMode: Boolean): List<String> {
+    val inRange = nearby.toSet()
+    val (near, far) = seen.partition { it in inRange }
+    val strangers = nearby.distinct() - seen.toSet()
+    val ordered = if (nearbyMode) near + strangers + far else near + far + strangers
+    return ordered - listOfNotNull(current).toSet()
+}
+
+/**
+ * Picks a Wi-Fi network, to be connected to or nearby: the current one first, then those joined before,
+ * each of which can be forgotten, and those in range, then a typed name. A pick is by name alone; access
+ * points are pinned on the card.
  */
 @Composable
 internal fun WifiPicker(
@@ -56,26 +72,35 @@ internal fun WifiPicker(
     val scope = rememberCoroutineScope()
     var forgotten by remember { mutableStateOf(emptySet<String>()) }
     var typed by rememberSaveable { mutableStateOf("") }
+    var nearbyMode by rememberSaveable { mutableStateOf(false) }
+    fun pick(name: String) = onPick(Condition.Wifi(name, nearby = nearbyMode))
     SheetScaffold(title = stringResource(R.string.conditions_wifi_picker), onDismiss = onDismiss) {
         val choices = read?.value
+        WifiModeToggle(nearbyMode) { nearbyMode = it }
         val current = (choices?.current as? WifiState.Connected)?.ssid
         if (current != null) {
             SheetCard(
                 icon = null, title = current, description = stringResource(R.string.conditions_wifi_current),
-                onClick = { onPick(Condition.Wifi(current)) }, modifier = Modifier.testTag("wifi-current"),
+                onClick = { pick(current) }, modifier = Modifier.testTag("wifi-current"),
             )
         }
         if (choices?.current is WifiState.Hidden) Hint(stringResource(R.string.conditions_wifi_hidden))
-        for (name in choices?.seen.orEmpty()) {
-            if (name == current || name in forgotten) continue
+        val joined = choices?.seen.orEmpty().filterNot { it in forgotten }
+        val inRange = choices?.nearby.orEmpty()
+        val nearbyLabel = stringResource(R.string.conditions_wifi_nearby)
+        for (name in pickerNames(current, joined, inRange, nearbyMode)) {
             SheetCard(
-                icon = null, title = name, onClick = { onPick(Condition.Wifi(name)) },
-                modifier = Modifier.testTag("wifi-seen-$name"),
-                trailing = {
-                    RemoveButton(stringResource(R.string.conditions_wifi_forget, name), "wifi-forget-$name") {
-                        forgotten = forgotten + name
-                        scope.launch(io) { orElse(Unit) { forget(name) } }
+                icon = null, title = name, description = nearbyLabel.takeIf { name in inRange },
+                onClick = { pick(name) }, modifier = Modifier.testTag("wifi-seen-$name"),
+                trailing = if (name in joined) {
+                    {
+                        RemoveButton(stringResource(R.string.conditions_wifi_forget, name), "wifi-forget-$name") {
+                            forgotten = forgotten + name
+                            scope.launch(io) { orElse(Unit) { forget(name) } }
+                        }
                     }
+                } else {
+                    null
                 },
             )
         }
@@ -83,7 +108,7 @@ internal fun WifiPicker(
         fun add() {
             // A keyboard adds a space after a suggestion, and a name with one would never match with nothing to
             // show for it. A network that really ends in a space can still be picked from the list.
-            if (canAdd) onPick(Condition.Wifi(typed.trim()))
+            if (canAdd) pick(typed.trim())
         }
         Box(Modifier.fillMaxWidth().background(Tokens.card, Tokens.cardShape).padding(horizontal = 20.dp, vertical = 14.dp)) {
             if (typed.isEmpty()) AppText(stringResource(R.string.conditions_wifi_name), AppType.body, color = Tokens.dimText)

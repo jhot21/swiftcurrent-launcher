@@ -44,5 +44,7 @@ class ConditionTextTest {
     fun wifi_network_connected_and_not() {
         assertEquals("Shown when on Home Wi-Fi", summary(Condition.Wifi("Home")))
         assertEquals("Shown when not on Home Wi-Fi", summary(Condition.Wifi("Home", whenTrue = false)))
+        assertEquals("Shown when near Home Wi-Fi", summary(Condition.Wifi("Home", nearby = true)))
+        assertEquals("Shown when not near Home Wi-Fi", summary(Condition.Wifi("Home", whenTrue = false, nearby = true)))
     }
 }

@@ -46,7 +46,7 @@ interface EditorStrings {
     fun meldModeClause(mode: String, whenTrue: Boolean): String
     fun bluetoothClause(name: String, whenTrue: Boolean): String
     fun anyBluetoothClause(whenTrue: Boolean): String
-    fun wifiClause(ssid: String, whenTrue: Boolean): String
+    fun wifiClause(ssid: String, whenTrue: Boolean, nearby: Boolean): String
 
     /** Spoken state of a favorite that stays saved but is not on home because its conditions do not hold. */
     val hiddenByConditions: String
@@ -107,8 +107,13 @@ class ResourceEditorStrings(private val res: Resources) : EditorStrings {
         res.getString(if (whenTrue) R.string.editor_clause_bt_connected else R.string.editor_clause_bt_not_connected, name)
     override fun anyBluetoothClause(whenTrue: Boolean) =
         res.getString(if (whenTrue) R.string.editor_clause_any_bt_connected else R.string.editor_clause_no_bt_connected)
-    override fun wifiClause(ssid: String, whenTrue: Boolean) =
-        res.getString(if (whenTrue) R.string.editor_clause_wifi_on else R.string.editor_clause_wifi_off, ssid)
+    override fun wifiClause(ssid: String, whenTrue: Boolean, nearby: Boolean) = res.getString(
+        when {
+            nearby -> if (whenTrue) R.string.editor_clause_wifi_near_on else R.string.editor_clause_wifi_near_off
+            else -> if (whenTrue) R.string.editor_clause_wifi_on else R.string.editor_clause_wifi_off
+        },
+        ssid,
+    )
     override val hiddenByConditions get() = res.getString(R.string.editor_hidden_by_conditions)
 }
 

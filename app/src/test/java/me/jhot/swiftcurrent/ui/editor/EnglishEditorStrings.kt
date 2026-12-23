@@ -44,7 +44,8 @@ object EnglishEditorStrings : EditorStrings {
     override fun meldModeClause(mode: String, whenTrue: Boolean) = "Meld mode \"$mode\" is " + if (whenTrue) "active" else "inactive"
     override fun bluetoothClause(name: String, whenTrue: Boolean) = "$name is " + if (whenTrue) "connected" else "not connected"
     override fun anyBluetoothClause(whenTrue: Boolean) = if (whenTrue) "any Bluetooth device is connected" else "no Bluetooth device is connected"
-    override fun wifiClause(ssid: String, whenTrue: Boolean) = (if (whenTrue) "on" else "not on") + " $ssid Wi-Fi"
+    override fun wifiClause(ssid: String, whenTrue: Boolean, nearby: Boolean) =
+        (if (whenTrue) "" else "not ") + (if (nearby) "near" else "on") + " $ssid Wi-Fi"
     override val hiddenByConditions = "Not shown on home: conditions not met"
     override fun overLimit(counter: String) = "$counter · over the limit"
 }

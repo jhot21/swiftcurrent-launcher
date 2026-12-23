@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -30,6 +31,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.PairedDevice
 import me.jhot.swiftcurrent.context.WifiProblem
+import me.jhot.swiftcurrent.core.AccessPoint
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.WifiState
@@ -497,5 +499,45 @@ class ConditionsSectionTest {
         show(conditions = listOf(home.copy(accessPoints = listOf(first, second))), showCursor = false)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/snapshots/wifi_card.png")
+    }
+
+    private val lodge = Condition.Wifi("Lodge", nearby = true)
+    private fun near(vararg bssids: String) = ContextState(nearby = bssids.map { AccessPoint("Lodge", it) })
+
+    @Test
+    fun a_nearby_network_that_was_never_joined_can_be_picked() {
+        show(conditions = emptyList(), wifi = WifiChoices(WifiState.Off, listOf("Office"), listOf("Lodge")))
+        openWifiPicker()
+        waitForTag("wifi-seen-Lodge")
+        // Only a joined network can be forgotten.
+        assertEquals(false, exists("wifi-forget-Lodge"))
+        click("wifi-mode-nearby")
+        val lodgeRow = compose.onNodeWithTag("wifi-seen-Lodge").getBoundsInRoot()
+        val office = compose.onNodeWithTag("wifi-seen-Office").getBoundsInRoot()
+        assertTrue(lodgeRow.top < office.top)
+        click("wifi-seen-Lodge")
+        compose.waitUntil(5_000) { !exists("wifi-name-field") }
+        save()
+        assertEquals(listOf(listOf<Condition>(lodge)), saved)
+    }
+
+    @Test
+    fun a_wifi_card_switches_between_connected_and_nearby() {
+        show(conditions = listOf(home))
+        click("wifi-mode-nearby")
+        save()
+        assertEquals(listOf(listOf<Condition>(home.copy(nearby = true))), saved)
+        compose.onNodeWithTag("wifi-mode-nearby").assertIsSelected()
+        click("wifi-mode-connected")
+        compose.onNodeWithTag("wifi-mode-connected").assertIsSelected()
+    }
+
+    @Test
+    fun a_nearby_card_pins_every_access_point_in_range() {
+        show(conditions = listOf(lodge), context = near(first, second))
+        click("wifi-ap-add")
+        compose.onNodeWithTag("wifi-ap-add").assertIsNotEnabled()
+        save()
+        assertEquals(listOf(listOf<Condition>(lodge.copy(accessPoints = listOf(first, second)))), saved)
     }
 }

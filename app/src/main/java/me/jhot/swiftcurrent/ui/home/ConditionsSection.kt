@@ -94,7 +94,7 @@ internal fun ConditionsSection(
                 ) {
                     if (c is Condition.Wifi) {
                         WifiCardExtras(
-                            condition = c, now = context.wifi, problem = wifiProblem,
+                            condition = c, now = context.wifi, nearby = context.nearby, problem = wifiProblem,
                             onChange = { new -> onChange(conditions.mapIndexed { k, old -> if (k == i) new else old }) },
                             onAllow = onAllowLocation, onOpenLocationSettings = onOpenLocationSettings,
                         )
@@ -149,24 +149,38 @@ private fun ConditionCard(
             if (broken && problem != null) {
                 AppText(stringResource(problem), AppType.label, color = Tokens.error)
             }
-            Row(
-                Modifier.testTag("condition-toggle-$index").background(Tokens.sheet, Tokens.pillShape).padding(3.dp).selectableGroup(),
-            ) {
-                for ((value, label) in listOf(true to text.on, false to text.off)) {
-                    val selected = condition.whenTrue == value
-                    Box(
-                        Modifier
-                            .background(if (selected) Tokens.dot else Color.Transparent, Tokens.pillShape)
-                            .selectable(selected = selected, role = Role.RadioButton, onClick = { if (!selected) onPolarity(value) })
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                    ) { AppText(label, AppType.label, color = if (selected) Tokens.black else Tokens.dimText) }
-                }
-            }
+            SegmentToggle(
+                options = listOf(true to text.on, false to text.off), selected = condition.whenTrue,
+                tag = { "condition-toggle-$index" }, onSelect = onPolarity,
+            )
             extra()
         }
         // A Wi-Fi card grows rows with crosses of their own, so its cross stays up by the title.
         val top = if (condition is Condition.Wifi) Modifier.align(Alignment.Top) else Modifier
         RemoveButton(removeLabel, "condition-remove-$index", top, onRemove)
+    }
+}
+
+/** A pill with one choice of a few filled in. [optionTag] names each choice for tests. */
+@Composable
+internal fun <T> SegmentToggle(
+    options: List<Pair<T, String>>,
+    selected: T,
+    tag: () -> String,
+    onSelect: (T) -> Unit,
+    optionTag: (T) -> String? = { null },
+) {
+    Row(Modifier.testTag(tag()).background(Tokens.sheet, Tokens.pillShape).padding(3.dp).selectableGroup()) {
+        for ((value, label) in options) {
+            val chosen = value == selected
+            Box(
+                Modifier
+                    .then(optionTag(value)?.let { Modifier.testTag(it) } ?: Modifier)
+                    .background(if (chosen) Tokens.dot else Color.Transparent, Tokens.pillShape)
+                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { if (!chosen) onSelect(value) })
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            ) { AppText(label, AppType.label, color = if (chosen) Tokens.black else Tokens.dimText) }
+        }
     }
 }
 

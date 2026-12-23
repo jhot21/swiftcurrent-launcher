@@ -8,7 +8,7 @@ fun conditionSummary(conditions: List<Condition>, strings: EditorStrings): Strin
     val clauses = conditions.map { c ->
         when (c) {
             is Condition.MeldMode -> strings.meldModeClause(c.mode, c.whenTrue)
-            is Condition.Wifi -> strings.wifiClause(c.ssid, c.whenTrue)
+            is Condition.Wifi -> strings.wifiClause(c.ssid, c.whenTrue, c.nearby)
             is Condition.Bluetooth ->
                 if (c.address == null) strings.anyBluetoothClause(c.whenTrue) else strings.bluetoothClause(c.name, c.whenTrue)
         }

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.context.WifiProblem
+import me.jhot.swiftcurrent.core.AccessPoint
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.ui.design.AppText
@@ -27,18 +28,21 @@ import me.jhot.swiftcurrent.ui.design.Tokens
 
 /**
  * What only a Wi-Fi card has: why the name cannot be read, if it cannot, and the access points the
- * condition is pinned to. [now] is the connection, which is what "Add current access point" would pin.
+ * condition is pinned to. [now] is the connection, which is what "Add current access point" would pin; a
+ * Nearby condition pins the ones in [nearby] instead, since it need never connect.
  */
 @Composable
 internal fun WifiCardExtras(
     condition: Condition.Wifi,
     now: WifiState?,
+    nearby: List<AccessPoint>?,
     problem: WifiProblem?,
     onChange: (Condition.Wifi) -> Unit,
     onAllow: () -> Unit,
     onOpenLocationSettings: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        WifiModeToggle(condition.nearby) { onChange(condition.copy(nearby = it)) }
         if (problem != null) {
             val (text, action) = when (problem) {
                 WifiProblem.NeedsPermission -> R.string.conditions_wifi_needs_permission to onAllow
@@ -60,15 +64,33 @@ internal fun WifiCardExtras(
                 }
             }
         }
-        val current = (now as? WifiState.Connected)?.takeIf { it.ssid == condition.ssid }?.bssid
-            ?.takeIf { it !in condition.accessPoints }
+        val inRange = if (condition.nearby) {
+            nearby.orEmpty().filter { it.ssid == condition.ssid }.map { it.bssid }
+        } else {
+            listOfNotNull((now as? WifiState.Connected)?.takeIf { it.ssid == condition.ssid }?.bssid)
+        }
+        val toAdd = inRange - condition.accessPoints.toSet()
+        val label = if (condition.nearby) R.string.conditions_wifi_add_nearby_ap else R.string.conditions_wifi_add_ap
         Box(
-            Modifier.testTag("wifi-ap-add").alpha(if (current != null) 1f else 0.4f)
+            Modifier.testTag("wifi-ap-add").alpha(if (toAdd.isNotEmpty()) 1f else 0.4f)
                 .background(Tokens.sheet, Tokens.pillShape)
-                .clickable(enabled = current != null, role = Role.Button) {
-                    if (current != null) onChange(condition.copy(accessPoints = condition.accessPoints + current))
+                .clickable(enabled = toAdd.isNotEmpty(), role = Role.Button) {
+                    onChange(condition.copy(accessPoints = condition.accessPoints + toAdd))
                 }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
-        ) { AppText(stringResource(R.string.conditions_wifi_add_ap), AppType.label) }
+        ) { AppText(stringResource(label), AppType.label) }
     }
+}
+
+/** Whether a Wi-Fi condition wants the network joined or only around; the picker and the card share it. */
+@Composable
+internal fun WifiModeToggle(nearby: Boolean, onChange: (Boolean) -> Unit) {
+    SegmentToggle(
+        options = listOf(
+            false to stringResource(R.string.conditions_connected),
+            true to stringResource(R.string.conditions_wifi_nearby),
+        ),
+        selected = nearby, tag = { "wifi-mode" }, onSelect = onChange,
+        optionTag = { if (it) "wifi-mode-nearby" else "wifi-mode-connected" },
+    )
 }
