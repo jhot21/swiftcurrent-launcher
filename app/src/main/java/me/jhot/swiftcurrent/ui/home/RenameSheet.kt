@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +24,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,6 +37,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.context.PairedDevice
+import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.Renames
@@ -54,6 +57,9 @@ import me.jhot.swiftcurrent.ui.design.Tokens
  * and Save reports each of [onSave] and [onConditionsChange] only when that part changed. Adding a
  * kind first goes through [requestPermission]; its pickers read [loadPairedDevices], [loadModes] or
  * [loadWifi] on [io] every time they open, since all three block. [forgetNetwork] blocks too.
+ *
+ * A Wi-Fi card says what [wifiProblem] stops the name being read. That is asked again, with [onRefresh], when
+ * the window gets focus back: from the permission dialog, system settings or the quick settings.
  */
 @Composable
 fun RenameSheet(
@@ -71,6 +77,9 @@ fun RenameSheet(
     requestPermission: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
     loadWifi: () -> WifiChoices? = { null },
     forgetNetwork: (String) -> Unit = {},
+    wifiProblem: () -> WifiProblem? = { null },
+    onRefresh: () -> Unit = {},
+    onOpenLocationSettings: () -> Unit = {},
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -86,6 +95,22 @@ fun RenameSheet(
         keyboard?.show()
     }
     // Compared as stored, so trailing spaces alone are not a change, and a blank draft means the default.
+    val wifiStaged = staged.orEmpty().any { it is Condition.Wifi }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    var wasFocused by remember { mutableStateOf(focused) }
+    var recheck by remember { mutableIntStateOf(0) }
+    // Only a return counts: opening the sheet must not re-read the context.
+    var left by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (!focused && wasFocused) left = true
+        if (focused && left && wifiStaged) {
+            recheck++
+            onRefresh()
+        }
+        if (focused) left = false
+        wasFocused = focused
+    }
+    val problem = remember(wifiStaged, recheck) { if (wifiStaged) wifiProblem() else null }
     fun normal(text: String) = Renames.sanitize(text) ?: defaultLabel
     val changed = normal(draft.text) != normal(currentLabel)
     val conditionsChanged = staged != conditions
@@ -130,6 +155,9 @@ fun RenameSheet(
             ConditionsSection(
                 conditions = list, context = context, adding = adding,
                 onChange = { staged = it },
+                wifiProblem = problem,
+                onAllowLocation = { requestPermission(ConditionKind.Wifi.permission) { recheck++ } },
+                onOpenLocationSettings = onOpenLocationSettings,
                 onAddingChange = { adding = it },
                 onAdd = { kind ->
                     adding = false

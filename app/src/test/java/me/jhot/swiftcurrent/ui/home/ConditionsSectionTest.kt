@@ -2,6 +2,10 @@ package me.jhot.swiftcurrent.ui.home
 
 import android.Manifest
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -23,6 +27,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.PairedDevice
+import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.WifiState
@@ -54,6 +59,12 @@ class ConditionsSectionTest {
     private val wifiLoads = CopyOnWriteArrayList<Boolean>()
     private val forgotten = CopyOnWriteArrayList<String>()
 
+    private val focused = mutableStateOf(true)
+    private val live = mutableStateOf(ContextState())
+    private var problem: WifiProblem? = null
+    private var refreshes = 0
+    private var locationSettingsOpened = 0
+
     private fun onMain() = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
 
     private val earbuds = Condition.Bluetooth("AA:BB:CC:DD:EE:01", "Earbuds")
@@ -70,21 +81,30 @@ class ConditionsSectionTest {
         showCursor: Boolean = true,
         wifi: WifiChoices = WifiChoices(WifiState.Connected("HomeNet", "a4:2b:00:00:00:1f", 7), listOf("HomeNet", "Office", "Cafe")),
     ) {
+        live.value = context
+        val window = object : WindowInfo {
+            override val isWindowFocused: Boolean get() = focused.value
+        }
         compose.setContent {
             ScreenshotBackdrop {
-                RenameSheet(
-                    currentLabel = "Browser", defaultLabel = "IronFox",
-                    onSave = { names += it }, onReset = {}, onDismiss = { dismissed++ },
-                    showCursor = showCursor,
-                    conditions = conditions,
-                    context = context,
-                    onConditionsChange = { saved += it },
-                    loadPairedDevices = { pairedLoads += onMain(); paired },
-                    loadModes = { modeLoads += onMain(); modes() },
-                    requestPermission = { p, answer -> requests += p; answer(grant(p)) },
-                    loadWifi = { wifiLoads += onMain(); wifi },
-                    forgetNetwork = { forgotten += it },
-                )
+                CompositionLocalProvider(LocalWindowInfo provides window) {
+                    RenameSheet(
+                        currentLabel = "Browser", defaultLabel = "IronFox",
+                        onSave = { names += it }, onReset = {}, onDismiss = { dismissed++ },
+                        showCursor = showCursor,
+                        conditions = conditions,
+                        context = live.value,
+                        wifiProblem = { problem },
+                        onRefresh = { refreshes++ },
+                        onOpenLocationSettings = { locationSettingsOpened++ },
+                        onConditionsChange = { saved += it },
+                        loadPairedDevices = { pairedLoads += onMain(); paired },
+                        loadModes = { modeLoads += onMain(); modes() },
+                        requestPermission = { p, answer -> requests += p; answer(grant(p)) },
+                        loadWifi = { wifiLoads += onMain(); wifi },
+                        forgetNetwork = { forgotten += it },
+                    )
+                }
             }
         }
     }
@@ -354,5 +374,99 @@ class ConditionsSectionTest {
         waitForTag("wifi-seen-Cafe")
         compose.waitForIdle()
         compose.onAllNodes(isRoot()).onLast().captureRoboImage("src/test/snapshots/wifi_picker.png")
+    }
+
+    private val first = "a4:2b:00:00:00:1f"
+    private val second = "a4:2b:00:00:00:20"
+    private fun at(bssid: String?, ssid: String = "HomeNet") = ContextState(wifi = WifiState.Connected(ssid, bssid, 7))
+    private val home = Condition.Wifi("HomeNet")
+    private fun shows(id: Int) = compose.onAllNodesWithText(res(id), substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun refocus() {
+        compose.runOnUiThread { focused.value = false }
+        compose.waitForIdle()
+        compose.runOnUiThread { focused.value = true }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun a_missing_permission_is_said_on_the_card_and_allow_asks_for_it() {
+        problem = WifiProblem.NeedsPermission
+        show(conditions = listOf(home), grant = { problem = null; true })
+        assertTrue(shows(R.string.conditions_wifi_needs_permission))
+        click("wifi-problem")
+        compose.waitForIdle()
+        assertEquals(listOf(Manifest.permission.ACCESS_FINE_LOCATION), requests.toList())
+        assertEquals(false, shows(R.string.conditions_wifi_needs_permission))
+    }
+
+    @Test
+    fun location_off_opens_its_settings_and_the_hint_clears_on_return() {
+        problem = WifiProblem.LocationOff
+        show(conditions = listOf(home))
+        click("wifi-problem")
+        assertEquals(1, locationSettingsOpened)
+        assertTrue(shows(R.string.conditions_wifi_location_off))
+        assertEquals(0, refreshes)
+
+        problem = null
+        refocus()
+        assertEquals(false, shows(R.string.conditions_wifi_location_off))
+        assertEquals(1, refreshes)
+    }
+
+    @Test
+    fun only_wifi_cards_carry_the_hint_and_refocus_without_one_refreshes_nothing() {
+        problem = WifiProblem.LocationOff
+        show(conditions = listOf(earbuds, church))
+        assertEquals(false, exists("wifi-problem"))
+        assertEquals(false, exists("wifi-ap-add"))
+        refocus()
+        assertEquals(0, refreshes)
+    }
+
+    @Test
+    fun the_current_access_point_is_pinned_and_unpinned_back_to_any() {
+        show(conditions = listOf(home), context = at(first))
+        assertTrue(shows(R.string.conditions_wifi_any_ap))
+        click("wifi-ap-add")
+        assertEquals(false, shows(R.string.conditions_wifi_any_ap))
+        compose.onNodeWithTag("wifi-ap-add").assertIsNotEnabled()
+        save()
+        assertEquals(listOf(listOf<Condition>(home.copy(accessPoints = listOf(first)))), saved)
+
+        click("wifi-ap-remove-$first")
+        assertTrue(shows(R.string.conditions_wifi_any_ap))
+    }
+
+    @Test
+    fun add_current_needs_this_network_and_a_known_unlisted_access_point() {
+        show(conditions = listOf(home.copy(accessPoints = listOf(first))), context = at(second))
+        compose.onNodeWithTag("wifi-ap-add").assertIsEnabled()
+        // Each of these is reached with the sheet already open.
+        for (state in listOf(at(first), at(second, ssid = "Office"), at(null), ContextState(wifi = WifiState.Hidden(7)), ContextState())) {
+            compose.runOnUiThread { live.value = state }
+            compose.waitForIdle()
+            compose.onNodeWithTag("wifi-ap-add").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun a_tall_wifi_card_keeps_its_remove_button_by_the_title() {
+        show(conditions = listOf(home.copy(accessPoints = listOf(first, second))))
+        val remove = compose.onNodeWithTag("condition-remove-0").getBoundsInRoot()
+        val toggle = compose.onNodeWithTag("condition-toggle-0", useUnmergedTree = true).getBoundsInRoot()
+        val pinned = compose.onNodeWithTag("wifi-ap-remove-$first").getBoundsInRoot()
+        // Level with the title and toggle, so it cannot be taken for a row's own cross.
+        assertTrue(remove.bottom <= toggle.bottom)
+        assertTrue(remove.bottom <= pinned.top)
+    }
+
+    @Test
+    fun wifi_card() {
+        problem = WifiProblem.LocationOff
+        show(conditions = listOf(home.copy(accessPoints = listOf(first, second))), showCursor = false)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/snapshots/wifi_card.png")
     }
 }

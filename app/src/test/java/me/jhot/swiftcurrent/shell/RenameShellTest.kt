@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.shell
 
 import android.Manifest
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
@@ -27,6 +28,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.context.DefaultMeldModes
+import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.LauncherData
@@ -383,6 +385,21 @@ class RenameShellTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(res(R.string.conditions_wifi_denied)).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("condition-0", useUnmergedTree = true).assertCountEquals(0)
         assertEquals(0, deps.contextRefreshes.get())
+    }
+
+    @Test
+    fun the_location_off_hint_opens_location_settings() {
+        val bravo = Entry("fav-bravo", Target.App("pkg.bravo/.Main"), conditions = listOf(Condition.Wifi("Home")))
+        val deps = start(LauncherData(favorites = listOf(Entry("fav-alpha", Target.App(ALPHA)), bravo)))
+        deps.wifiProblem = WifiProblem.LocationOff
+        fun opened() = deps.started.count { it.action == Settings.ACTION_LOCATION_SOURCE_SETTINGS }
+
+        // The favorite is hidden on Home, so its sheet is reached through the editor's pencil.
+        openEditor()
+        compose.onNodeWithTag("rename-fav-bravo").performClick()
+        waitForTag("conditions-section")
+        clickTag("wifi-problem")
+        compose.waitUntil(5_000) { opened() == 1 }
     }
 
     @Test

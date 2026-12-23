@@ -24,10 +24,13 @@ import me.jhot.swiftcurrent.clock.events.EventAlarms
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
 import me.jhot.swiftcurrent.context.MeldModes
+import me.jhot.swiftcurrent.context.WifiNetworks
+import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.LauncherStore
 import me.jhot.swiftcurrent.core.LegacyCounts
+import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.core.db.SwiftcurrentDatabase
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.LockController
@@ -462,6 +465,14 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
 
     /** The permission every started activity demands in this test, until it is granted. */
     @Volatile var startNeeds: String? = null
+
+    @Volatile var wifiProblem: WifiProblem? = null
+    override val wifi: WifiNetworks = object : WifiNetworks {
+        override fun current(): WifiState? = null
+        override fun problem() = wifiProblem
+        override fun watch(onChange: () -> Unit) = Unit
+    }
+
     val contextRefreshes = java.util.concurrent.atomic.AtomicInteger()
     override fun refreshContext() { contextRefreshes.incrementAndGet() }
 

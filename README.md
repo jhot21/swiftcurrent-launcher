@@ -103,6 +103,11 @@ pencil in the favorites editor) and add conditions under **Show when…**:
 
 - **Bluetooth:** a particular paired device, or any device, is connected or not connected (for example,
   show a podcast app while your earbuds are connected).
+- **Wi-Fi:** the phone is, or is not, on a network with a particular name. On the card you can pin it to
+  particular access points (handy when the name is a common one); a router usually has a different one for
+  each band. Android ties reading a network's name to **precise location**, so it needs that permission and
+  location switched on. Apps cannot list your saved networks, so the picker offers the one you are on, ones
+  Swiftcurrent has seen since you granted the permission, and a box to type a name.
 - **Meld mode:** a [Meld](https://github.com/jhot21/meld) mode, such as `Work`, is active or inactive.
   Needs Meld 1.3.0 or newer.
 
@@ -110,7 +115,7 @@ All of a favorite's conditions must hold for it to appear. The rows below it mov
 Home never scrolls, so when everything does not fit, the bottom gap shrinks first and then rows drop off
 the bottom.
 
-Swiftcurrent asks for Bluetooth or Meld access only when you first add a condition that needs it. When the
+Swiftcurrent asks for Bluetooth, location or Meld access only when you first add a condition that needs it. When the
 state cannot be read, the last known state is kept, and if there is none the favorite stays hidden. A
 condition on a device or mode that no longer exists never matches, and the editor outlines it in red.
 
@@ -152,6 +157,9 @@ and weather, and both are off until you switch them on.
   minutes.
 - **Web search suggestions**, switched on in Search settings, send what you type after a web bang (such as
   `!k` for Kagi or `!ddg` for DuckDuckGo) to that engine as you type.
+
+Precise location, asked for only by Wi-Fi conditions, is used only to read the network's name. The names
+it has seen stay on the phone and are left out of backups; weather still gets only coarse positions.
 
 Contacts and calendar data are read on the device, only when you grant the permission, and are never sent.
 Neither are your other searches. A web search hands what you typed to your browser and the engine you

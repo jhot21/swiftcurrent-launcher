@@ -614,6 +614,7 @@ private fun ShellContent(
                         deps = deps, model = model, io = io, target = t, apps = apps, permissions = permissions,
                         labelFor = labels::of,
                         onMessage = state::showMessage,
+                        openSettings = openSettingsPage,
                         onSelectHiddenApps = {
                             state.closeEditor()
                             state.openSettings(SettingsRoute.HiddenApps)
@@ -770,6 +771,7 @@ private fun ShellContent(
                 deps = deps,
                 io = io,
                 requestPermission = rememberConditionPermission(deps, permissions, state::showMessage),
+                openSettings = openSettingsPage,
                 onDismiss = state::dismissOverlay,
             )
             is Overlay.ActionSheet -> ActionSheetOverlay(
@@ -949,6 +951,7 @@ private fun EditorHost(
     permissions: PermissionRequesterFactory,
     labelFor: (Entry) -> String,
     onMessage: (ShellMessage) -> Unit,
+    openSettings: (Intent) -> Unit,
     onSelectHiddenApps: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -1083,6 +1086,9 @@ private fun EditorHost(
                     loadModes = { deps.meldModes.modes() },
                     loadWifi = { WifiChoices(deps.wifi.current(), deps.seenNetworks.names()) },
                     forgetNetwork = deps.seenNetworks::forget,
+                    wifiProblem = deps.wifi::problem,
+                    onRefresh = deps::refreshContext,
+                    onOpenLocationSettings = { openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
                     requestPermission = askPermission,
                     io = io,
                 )

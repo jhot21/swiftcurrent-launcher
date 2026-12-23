@@ -1,5 +1,7 @@
 package me.jhot.swiftcurrent.shell.overlays
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.CoroutineDispatcher
 import me.jhot.swiftcurrent.core.ContextState
@@ -22,6 +24,7 @@ internal fun RenameOverlay(
     deps: LauncherDependencies,
     io: CoroutineDispatcher,
     requestPermission: (String, (Boolean) -> Unit) -> Unit,
+    openSettings: (Intent) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val entry = overlay.entry
@@ -50,6 +53,9 @@ internal fun RenameOverlay(
         loadModes = { deps.meldModes.modes() },
         loadWifi = { WifiChoices(deps.wifi.current(), deps.seenNetworks.names()) },
         forgetNetwork = deps.seenNetworks::forget,
+        wifiProblem = deps.wifi::problem,
+        onRefresh = deps::refreshContext,
+        onOpenLocationSettings = { openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
         requestPermission = requestPermission,
         io = io,
     )

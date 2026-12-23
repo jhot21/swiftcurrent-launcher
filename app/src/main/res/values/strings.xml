@@ -238,6 +238,11 @@
     <string name="conditions_wifi_forget">Forget %1$s</string>
     <string name="conditions_wifi_name">Type a name…</string>
     <string name="conditions_wifi_add_name">Add network</string>
+    <string name="conditions_wifi_needs_permission">Needs precise location · Allow</string>
+    <string name="conditions_wifi_location_off">Location is off</string>
+    <string name="conditions_wifi_any_ap">Any access point</string>
+    <string name="conditions_wifi_add_ap">Add current access point</string>
+    <string name="conditions_wifi_remove_ap">Remove access point %1$s</string>
     <string name="conditions_wifi_denied">Wi-Fi conditions need precise location. You can allow it in the app\'s settings.</string>
     <string name="conditions_meld_denied">Meld conditions need permission to read Meld\'s modes</string>
     <string name="search_badge_hidden">Hidden</string>

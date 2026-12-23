@@ -35,6 +35,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.context.DefaultMeldModes
+import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ConditionEval
 import me.jhot.swiftcurrent.core.ContextState
@@ -74,6 +75,9 @@ internal fun ConditionsSection(
     onChange: (List<Condition>) -> Unit,
     onAddingChange: (Boolean) -> Unit,
     onAdd: (ConditionKind) -> Unit,
+    wifiProblem: WifiProblem?,
+    onAllowLocation: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().testTag("conditions-section"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AppText(stringResource(R.string.conditions_title), AppType.label, Modifier.padding(start = 4.dp, top = 8.dp), color = Tokens.dimText)
@@ -87,7 +91,15 @@ internal fun ConditionsSection(
                     index = i, condition = c, broken = ConditionEval.isBroken(c, context),
                     onPolarity = { v -> onChange(conditions.mapIndexed { k, old -> if (k == i) old.withPolarity(v) else old }) },
                     onRemove = { onChange(conditions.filterIndexed { k, _ -> k != i }) },
-                )
+                ) {
+                    if (c is Condition.Wifi) {
+                        WifiCardExtras(
+                            condition = c, now = context.wifi, problem = wifiProblem,
+                            onChange = { new -> onChange(conditions.mapIndexed { k, old -> if (k == i) new else old }) },
+                            onAllow = onAllowLocation, onOpenLocationSettings = onOpenLocationSettings,
+                        )
+                    }
+                }
             }
         }
         if (conditions.isNotEmpty()) {
@@ -113,7 +125,15 @@ private fun Pill(text: String, tag: String, selected: Boolean = false, onClick: 
 }
 
 @Composable
-private fun ConditionCard(index: Int, condition: Condition, broken: Boolean, onPolarity: (Boolean) -> Unit, onRemove: () -> Unit) {
+private fun ConditionCard(
+    index: Int,
+    condition: Condition,
+    broken: Boolean,
+    onPolarity: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+    /** What only one kind of condition shows, under the toggle. */
+    extra: @Composable () -> Unit,
+) {
     val text = condition.cardText()
     val removeLabel = stringResource(R.string.conditions_remove)
     Row(
@@ -142,16 +162,19 @@ private fun ConditionCard(index: Int, condition: Condition, broken: Boolean, onP
                     ) { AppText(label, AppType.label, color = if (selected) Tokens.black else Tokens.dimText) }
                 }
             }
+            extra()
         }
-        RemoveButton(removeLabel, "condition-remove-$index", onRemove)
+        // A Wi-Fi card grows rows with crosses of their own, so its cross stays up by the title.
+        val top = if (condition is Condition.Wifi) Modifier.align(Alignment.Top) else Modifier
+        RemoveButton(removeLabel, "condition-remove-$index", top, onRemove)
     }
 }
 
 /** The cross that removes a row. */
 @Composable
-internal fun RemoveButton(label: String, tag: String, onClick: () -> Unit) {
+internal fun RemoveButton(label: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.testTag(tag).size(48.dp)
+        modifier.testTag(tag).size(48.dp)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
