@@ -3,6 +3,8 @@ package me.jhot.swiftcurrent.context
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +33,8 @@ class ContextMonitor(
     private val wifi: WifiNetworks = NoWifiNetworks,
     private val seen: SeenNetworks = NoSeenNetworks,
     private val now: () -> Long = SystemClock::elapsedRealtime,
+    /** Whether any favorite depends on a network being nearby. */
+    private val usesNearby: suspend () -> Boolean = { true },
 ) {
     private val sightings = NearbySightings()
     private val current = MutableStateFlow(ContextState())
@@ -40,6 +44,14 @@ class ContextMonitor(
     // broadcasts while a read waits collapses into that one read instead of queueing a read each.
     private val reading = Mutex()
     private val queued = AtomicBoolean(false)
+    private var expiry: Job? = null
+
+    /** Android scans every few minutes: only worth a read while Home can show the difference. */
+    fun onScan() {
+        scope.launch(io) {
+            if (orElse(false) { wifi.onScreen() && usesNearby() }) refresh()
+        }
+    }
 
     fun refresh() {
         if (!queued.compareAndSet(false, true)) return
@@ -48,19 +60,30 @@ class ContextMonitor(
                 queued.set(false)
                 // Off screen, a scan read comes back empty, which must not count against what was seen.
                 val looked = unknownOnFailure { wifi.onScreen() } == true
+                val seenNearby = unknownOnFailure { if (looked) wifi.scan() else null }?.let { sightings.update(it, now()) }
+                if (looked) expireWith(seenNearby)
                 val read = ContextState(
                     connectedBluetooth = unknownOnFailure { bluetooth.connected() },
                     pairedBluetooth = unknownOnFailure { bluetooth.paired() }?.mapTo(HashSet()) { it.address },
                     activeModes = unknownOnFailure { meld.active() }?.toSet(),
                     knownModes = unknownOnFailure { meld.modes() }?.toSet(),
                     wifi = unknownOnFailure { wifi.current() },
-                    nearby = unknownOnFailure { if (looked) wifi.scan() else null }?.let { sightings.update(it, now()) }
-                        ?.map { AccessPoint(it.ssid, it.bssid) },
+                    nearby = seenNearby?.map { AccessPoint(it.ssid, it.bssid) },
                 )
                 current.update { old -> read.keepingLastKnown(old).let { if (looked) it else it.copy(nearby = old.nearby) } }
                 // The read, not the merged state: only a name Android gave just now counts as seen.
                 (read.wifi as? WifiState.Connected)?.let { network -> unknownOnFailure { seen.record(network.ssid) } }
             }
+        }
+    }
+
+    /** Reads again when the newest sighting gets too old, in case nothing else happens before then. */
+    private fun expireWith(seenNearby: List<Sighting>?) {
+        expiry?.cancel()
+        val newest = seenNearby?.maxOf { it.seenAt } ?: return
+        expiry = scope.launch {
+            delay(newest + NEARBY_WINDOW_MS - now() + 1)
+            refresh()
         }
     }
 

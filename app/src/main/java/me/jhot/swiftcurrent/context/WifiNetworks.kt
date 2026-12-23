@@ -39,15 +39,18 @@ interface WifiNetworks {
     /** What stops the name being read, or null. Cheap. */
     fun problem(): WifiProblem?
 
-    /** Calls [onChange] for the life of the process whenever the connection may have changed. */
-    fun watch(onChange: () -> Unit)
+    /**
+     * Calls [onChange] for the life of the process whenever the connection may have changed, and [onScan]
+     * whenever Android finishes a scan.
+     */
+    fun watch(onChange: () -> Unit, onScan: () -> Unit)
 }
 
 object NoWifiNetworks : WifiNetworks {
     override fun current(): WifiState? = null
     override fun scan(): List<Sighting>? = null
     override fun problem(): WifiProblem? = null
-    override fun watch(onChange: () -> Unit) = Unit
+    override fun watch(onChange: () -> Unit, onScan: () -> Unit) = Unit
 }
 
 private const val UNKNOWN_SSID = "<unknown ssid>"
@@ -65,7 +68,7 @@ internal fun wifiState(network: Long?, ssid: String?, bssid: String?): WifiState
 /** A scan result's [timestampUs] is microseconds since boot. Null without a name or an address to match on. */
 internal fun sighting(ssid: String?, bssid: String?, level: Int, timestampUs: Long): Sighting? {
     // A hidden network's name is empty, or a run of NULs.
-    if (ssid == null || bssid == null || ssid.all { it == '\u0000' }) return null
+    if (ssid == null || bssid == null || ssid == UNKNOWN_SSID || ssid.all { it == '\u0000' }) return null
     return Sighting(ssid, bssid.lowercase(), level, timestampUs / 1000)
 }
 
@@ -149,7 +152,7 @@ class DefaultWifiNetworks(context: Context) : WifiNetworks {
     }
 
     @SuppressLint("MissingPermission")
-    override fun watch(onChange: () -> Unit) {
+    override fun watch(onChange: () -> Unit, onScan: () -> Unit) {
         val callback = object : ConnectivityManager.NetworkCallback() {
             @Volatile private var accessPoint: String? = null
 
@@ -187,7 +190,7 @@ class DefaultWifiNetworks(context: Context) : WifiNetworks {
             // Conditions are still read on every return Home.
         }
         val scanned = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = onChange()
+            override fun onReceive(context: Context, intent: Intent) = onScan()
         }
         try {
             app.registerReceiver(scanned, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), Context.RECEIVER_NOT_EXPORTED)

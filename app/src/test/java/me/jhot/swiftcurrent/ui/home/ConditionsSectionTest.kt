@@ -543,4 +543,51 @@ class ConditionsSectionTest {
         save()
         assertEquals(listOf(listOf<Condition>(lodge.copy(accessPoints = listOf(first, second)))), saved)
     }
+
+    private fun says(id: Int) = compose.onAllNodesWithText(res(id)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun an_empty_nearby_list_says_why() {
+        show(conditions = emptyList(), wifi = WifiChoices(WifiState.Off, emptyList(), WifiProblem.LocationOff))
+        openWifiPicker()
+        click("wifi-mode-nearby")
+        assertTrue(says(R.string.conditions_wifi_location_off))
+        assertEquals(false, says(R.string.conditions_wifi_none_nearby))
+    }
+
+    @Test
+    fun an_empty_nearby_list_without_a_problem_says_nothing_is_in_range() {
+        show(conditions = emptyList(), wifi = WifiChoices(WifiState.Off, emptyList()))
+        openWifiPicker()
+        assertEquals(false, says(R.string.conditions_wifi_none_nearby))
+        click("wifi-mode-nearby")
+        assertTrue(says(R.string.conditions_wifi_none_nearby))
+    }
+
+    @Test
+    fun the_name_field_stays_above_networks_never_joined_when_connecting() {
+        show(conditions = emptyList(), context = near(first), wifi = WifiChoices(WifiState.Off, listOf("Office")))
+        openWifiPicker()
+        waitForTag("wifi-seen-Lodge")
+        fun top(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().top
+        assertTrue(top("wifi-seen-Office") < top("wifi-name-field") && top("wifi-name-add") < top("wifi-seen-Lodge"))
+        click("wifi-mode-nearby")
+        assertTrue(top("wifi-seen-Lodge") < top("wifi-name-field"))
+    }
+
+    @Test
+    fun a_nearby_card_can_pin_the_connected_access_point_before_a_scan_lists_it() {
+        show(conditions = listOf(home.copy(nearby = true)), context = at(first))
+        click("wifi-ap-add")
+        save()
+        assertEquals(listOf(listOf<Condition>(home.copy(nearby = true, accessPoints = listOf(first)))), saved)
+    }
+
+    @Test
+    fun switching_a_card_onto_another_ones_subject_leaves_one_card() {
+        show(conditions = listOf(home, home.copy(nearby = true)))
+        compose.onAllNodesWithTag("wifi-mode-nearby")[0].performScrollTo().performClick()
+        save()
+        assertEquals(listOf(listOf<Condition>(home.copy(nearby = true))), saved)
+    }
 }

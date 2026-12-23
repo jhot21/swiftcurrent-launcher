@@ -3,7 +3,7 @@ package me.jhot.swiftcurrent.context
 /** An access point in a scan: [level] is its signal in dBm and [seenAt] is milliseconds since boot. */
 data class Sighting(val ssid: String, val bssid: String, val level: Int, val seenAt: Long)
 
-private const val WINDOW_MS = 10 * 60_000L
+internal const val NEARBY_WINDOW_MS = 10 * 60_000L
 
 /**
  * Remembers each access point for ten minutes, because a single scan often misses one that is still there.
@@ -19,7 +19,7 @@ class NearbySightings {
             val old = latest[key]
             if (old == null || s.seenAt >= old.seenAt) latest[key] = s
         }
-        latest.values.removeAll { now - it.seenAt > WINDOW_MS }
+        latest.values.removeAll { now - it.seenAt > NEARBY_WINDOW_MS }
         return latest.values.sortedByDescending { it.level }.takeIf { it.isNotEmpty() }
     }
 }

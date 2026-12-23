@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.core.orElse
@@ -37,8 +39,11 @@ import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 
-/** What the Wi-Fi picker loads once: the connection now and the names joined before, most recent first. */
-data class WifiChoices(val current: WifiState?, val seen: List<String>)
+/**
+ * What the Wi-Fi picker loads once: the connection now, the names joined before (most recent first) and
+ * what stops names being read.
+ */
+data class WifiChoices(val current: WifiState?, val seen: List<String>, val problem: WifiProblem? = null)
 
 /**
  * The rows under the current network. Joined names in range lead. Then, to pick a Connected network, the
@@ -86,7 +91,20 @@ internal fun WifiPicker(
         if (choices?.current is WifiState.Hidden) Hint(stringResource(R.string.conditions_wifi_hidden))
         val joined = choices?.seen.orEmpty().filterNot { it in forgotten }
         val nearbyLabel = stringResource(R.string.conditions_wifi_nearby)
-        for (name in pickerNames(current, joined, inRange, nearbyMode)) {
+        if (nearbyMode && choices != null && inRange.isEmpty()) {
+            val why = when (choices.problem) {
+                WifiProblem.LocationOff -> R.string.conditions_wifi_location_off
+                WifiProblem.NeedsPermission -> R.string.conditions_wifi_needs_permission
+                null -> R.string.conditions_wifi_none_nearby
+            }
+            Hint(stringResource(why))
+        }
+        val names = pickerNames(current, joined, inRange, nearbyMode)
+        // To pick a network to connect to, a neighborhood of strangers' must not bury the name field.
+        val (strangers, above) = names.partition { !nearbyMode && it !in joined }
+
+        @Composable
+        fun row(name: String) {
             SheetCard(
                 icon = null, title = name, description = nearbyLabel.takeIf { name in inRange },
                 onClick = { pick(name) }, modifier = Modifier.testTag("wifi-seen-$name"),
@@ -102,6 +120,7 @@ internal fun WifiPicker(
                 },
             )
         }
+        for (name in above) key(name) { row(name) }
         val canAdd = typed.isNotBlank()
         fun add() {
             // A keyboard adds a space after a suggestion, and a name with one would never match with nothing to
@@ -132,5 +151,6 @@ internal fun WifiPicker(
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
         ) { AppText(stringResource(R.string.conditions_wifi_add_name), AppType.body, color = Tokens.black) }
+        for (name in strangers) key(name) { row(name) }
     }
 }

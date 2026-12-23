@@ -56,6 +56,10 @@ enum class ConditionKind(val permission: String, @StringRes val label: Int, val 
 internal fun List<Condition>.adding(c: Condition): List<Condition> =
     if (any { it.whenTrue == c.whenTrue && it.sameSubjectAs(c) }) this else this + c
 
+/** Puts [c] at [index] and drops any other that is now about the same thing with the same polarity. */
+private fun List<Condition>.replacing(index: Int, c: Condition): List<Condition> =
+    mapIndexedNotNull { i, old -> c.takeIf { i == index } ?: old.takeUnless { it.whenTrue == c.whenTrue && it.sameSubjectAs(c) } }
+
 /** Staged conditions outlive an activity recreation like the name draft; they are not parcelable, so they go as JSON. */
 internal val ConditionsSaver: Saver<List<Condition>?, String> = run {
     val serializer = ListSerializer(Condition.serializer())
@@ -95,7 +99,7 @@ internal fun ConditionsSection(
                     if (c is Condition.Wifi) {
                         WifiCardExtras(
                             condition = c, now = context.wifi, nearby = context.nearby, problem = wifiProblem,
-                            onChange = { new -> onChange(conditions.mapIndexed { k, old -> if (k == i) new else old }) },
+                            onChange = { new -> onChange(conditions.replacing(i, new)) },
                             onAllow = onAllowLocation, onOpenLocationSettings = onOpenLocationSettings,
                         )
                     }

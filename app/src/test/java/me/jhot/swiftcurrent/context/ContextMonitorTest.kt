@@ -3,7 +3,9 @@ package me.jhot.swiftcurrent.context
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.core.AccessPoint
 import me.jhot.swiftcurrent.core.ContextState
@@ -53,7 +55,7 @@ class ContextMonitorTest {
         override fun onScreen() = visible
         override fun scan(): List<Sighting>? = if (fails) throw SecurityException("denied") else scan
         override fun problem(): WifiProblem? = null
-        override fun watch(onChange: () -> Unit) = Unit
+        override fun watch(onChange: () -> Unit, onScan: () -> Unit) = Unit
     }
 
     private class FakeSeen : SeenNetworks {
@@ -72,14 +74,15 @@ class ContextMonitorTest {
     private val wifi = FakeWifi()
     private val meld = FakeMeld()
     private var now = 0L
+    private var nearbyUsed = true
     private val bluetooth = FakeBluetooth()
 
     private fun TestScope.monitor() =
-        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi, seen, now = { now })
+        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi, seen, now = { testScheduler.currentTime + now }, usesNearby = { nearbyUsed })
 
     private fun TestScope.refreshed(monitor: ContextMonitor): ContextState {
         monitor.refresh()
-        advanceUntilIdle()
+        runCurrent()
         return monitor.state.value
     }
 
@@ -260,5 +263,35 @@ class ContextMonitorTest {
 
         wifi.visible = true
         assertNull(refreshed(monitor).nearby)
+    }
+
+    @Test
+    fun a_scan_is_read_only_on_screen_and_when_a_favorite_uses_nearby() = runTest {
+        val monitor = monitor()
+        meld.active = emptyList()
+        suspend fun scanned(visible: Boolean, used: Boolean): Int {
+            wifi.visible = visible
+            nearbyUsed = used
+            monitor.onScan()
+            runCurrent()
+            return meld.activeReads.get()
+        }
+
+        assertEquals(0, scanned(visible = false, used = true))
+        assertEquals(0, scanned(visible = true, used = false))
+        assertEquals(1, scanned(visible = true, used = true))
+    }
+
+    @Test
+    fun what_was_seen_expires_without_waiting_for_an_event() = runTest {
+        val monitor = monitor()
+        wifi.scan = listOf(Sighting("Lodge", "a4:2b:00:00:00:01", -60, 0))
+        refreshed(monitor)
+        wifi.scan = emptyList()
+
+        advanceTimeBy(9 * 60_000L)
+        assertEquals(1, monitor.state.value.nearby?.size)
+        advanceTimeBy(2 * 60_000L)
+        assertNull(monitor.state.value.nearby)
     }
 }

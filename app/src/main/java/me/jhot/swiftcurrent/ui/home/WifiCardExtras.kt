@@ -64,10 +64,12 @@ internal fun WifiCardExtras(
                 }
             }
         }
+        val joined = listOfNotNull((now as? WifiState.Connected)?.takeIf { it.ssid == condition.ssid }?.bssid)
+        // The connection counts as nearby whether or not a scan has listed it.
         val inRange = if (condition.nearby) {
-            nearby.orEmpty().filter { it.ssid == condition.ssid }.map { it.bssid }
+            (nearby.orEmpty().filter { it.ssid == condition.ssid }.map { it.bssid } + joined).distinct()
         } else {
-            listOfNotNull((now as? WifiState.Connected)?.takeIf { it.ssid == condition.ssid }?.bssid)
+            joined
         }
         val toAdd = inRange - condition.accessPoints.toSet()
         val label = if (condition.nearby) R.string.conditions_wifi_add_nearby_ap else R.string.conditions_wifi_add_ap

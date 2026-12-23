@@ -248,6 +248,7 @@
     <string name="conditions_wifi_when">When</string>
     <string name="conditions_wifi_when_not">When not</string>
     <string name="conditions_wifi_nearby">Nearby</string>
+    <string name="conditions_wifi_none_nearby">No networks seen in range.</string>
     <string name="conditions_wifi_remove_ap">Remove access point %1$s</string>
     <string name="conditions_wifi_denied">Wi-Fi conditions need precise location. You can allow it in the app\'s settings.</string>
     <string name="conditions_meld_denied">Meld conditions need permission to read Meld\'s modes</string>

@@ -53,5 +53,7 @@ class WifiNetworksTest {
         assertEquals(null, sighting("", "a4:2b:00:00:00:1f", -60, 5_000))
         assertEquals(null, sighting("\u0000\u0000", "a4:2b:00:00:00:1f", -60, 5_000))
         assertEquals(null, sighting("Lodge", null, -60, 5_000))
+        // Android's stand-in for a name it will not give: it would match any other such network.
+        assertEquals(null, sighting("<unknown ssid>", "a4:2b:00:00:00:1f", -60, 5_000))
     }
 }

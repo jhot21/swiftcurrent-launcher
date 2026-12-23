@@ -45,6 +45,7 @@ import me.jhot.swiftcurrent.context.MeldModes
 import me.jhot.swiftcurrent.context.PrefsSeenNetworks
 import me.jhot.swiftcurrent.context.SeenNetworks
 import me.jhot.swiftcurrent.context.WifiNetworks
+import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.DataStoreLauncherStore
 import me.jhot.swiftcurrent.core.LauncherStore
@@ -272,10 +273,15 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
 
     // Process lifetime like this object; supervised so a failed read cannot cancel later ones.
     private val contextScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val contextMonitor = ContextMonitor(meldModes, bluetooth, Dispatchers.IO, contextScope, wifi, seenNetworks)
+    private val contextMonitor = ContextMonitor(
+        meldModes, bluetooth, Dispatchers.IO, contextScope, wifi, seenNetworks,
+        usesNearby = { store.load().favorites.any { e -> e.conditions.any { it is Condition.Wifi && it.nearby } } },
+    )
     override val contextState: StateFlow<ContextState> = contextMonitor.state
 
     override fun refreshContext() = contextMonitor.refresh()
+
+    override fun onWifiScan() = contextMonitor.onScan()
 
     override fun browsers() = browsersOf(app.packageManager, app.packageName)
 

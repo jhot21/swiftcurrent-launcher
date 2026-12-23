@@ -110,7 +110,7 @@ open class SwiftcurrentApp : Application() {
             IntentFilter().apply { BLUETOOTH_CHANGE_ACTIONS.forEach(::addAction) },
             ContextCompat.RECEIVER_EXPORTED,
         )
-        dependencies.wifi.watch(dependencies::refreshContext)
+        dependencies.wifi.watch(dependencies::refreshContext, dependencies::onWifiScan)
         // A stopped process missed every broadcast, so read once at start.
         dependencies.refreshContext()
         ClockCommands.reconcile(this)

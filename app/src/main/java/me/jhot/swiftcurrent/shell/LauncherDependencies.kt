@@ -120,4 +120,7 @@ interface LauncherDependencies {
 
     /** Re-reads every context source; for broadcasts and for right after a permission is granted. */
     fun refreshContext() {}
+
+    /** Android finished a Wi-Fi scan. */
+    fun onWifiScan() {}
 }

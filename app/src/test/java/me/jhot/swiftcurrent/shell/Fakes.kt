@@ -471,7 +471,7 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
         override fun current(): WifiState? = null
         override fun scan(): List<me.jhot.swiftcurrent.context.Sighting>? = null
         override fun problem() = wifiProblem
-        override fun watch(onChange: () -> Unit) = Unit
+        override fun watch(onChange: () -> Unit, onScan: () -> Unit) = Unit
     }
 
     val contextRefreshes = java.util.concurrent.atomic.AtomicInteger()
