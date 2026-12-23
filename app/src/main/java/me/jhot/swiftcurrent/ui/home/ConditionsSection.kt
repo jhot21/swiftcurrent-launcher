@@ -46,6 +46,7 @@ import me.jhot.swiftcurrent.ui.design.Tokens
 enum class ConditionKind(val permission: String, @StringRes val label: Int, val tag: String) {
     Bluetooth(Manifest.permission.BLUETOOTH_CONNECT, R.string.conditions_kind_bluetooth, "condition-add-bluetooth"),
     Meld(DefaultMeldModes.PERMISSION, R.string.conditions_kind_meld, "condition-add-meld"),
+    Wifi(Manifest.permission.ACCESS_FINE_LOCATION, R.string.conditions_kind_wifi, "condition-add-wifi"),
 }
 
 // The only red in the launcher; it marks a condition that can never match.
@@ -142,17 +143,23 @@ private fun ConditionCard(index: Int, condition: Condition, broken: Boolean, onP
                 }
             }
         }
-        Box(
-            Modifier.testTag("condition-remove-$index").size(48.dp)
-                .semantics { contentDescription = removeLabel }
-                .clickable(role = Role.Button, onClick = onRemove),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(14.dp)) {
-                val w = 1.6.dp.toPx()
-                drawLine(Tokens.dimText, Offset(w, w), Offset(size.width - w, size.height - w), w, StrokeCap.Round)
-                drawLine(Tokens.dimText, Offset(size.width - w, w), Offset(w, size.height - w), w, StrokeCap.Round)
-            }
+        RemoveButton(removeLabel, "condition-remove-$index", onRemove)
+    }
+}
+
+/** The cross that removes a row. */
+@Composable
+internal fun RemoveButton(label: String, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier.testTag(tag).size(48.dp)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(14.dp)) {
+            val w = 1.6.dp.toPx()
+            drawLine(Tokens.dimText, Offset(w, w), Offset(size.width - w, size.height - w), w, StrokeCap.Round)
+            drawLine(Tokens.dimText, Offset(size.width - w, w), Offset(w, size.height - w), w, StrokeCap.Round)
         }
     }
 }

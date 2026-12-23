@@ -206,6 +206,9 @@ internal class FakeAlarmSystem : me.jhot.swiftcurrent.clock.AlarmSystem {
 internal class FakePermissions : PermissionRequester {
     val requests = CopyOnWriteArrayList<String>()
 
+    /** Permissions asked for in the same dialog as a request. */
+    val companions = CopyOnWriteArrayList<String>()
+
     /** Permissions the system would still explain; absent means it will not (the owner chose "don't ask again"). */
     val rationale = mutableSetOf<String>()
 
@@ -228,7 +231,10 @@ internal class FakePermissions : PermissionRequester {
         this
     }
 
-    override fun request(permission: String) { requests += permission }
+    override fun request(permission: String, vararg companions: String) {
+        requests += permission
+        this.companions += companions
+    }
     override fun shouldShowRationale(permission: String) = permission in rationale
     fun deliver(permission: String, granted: Boolean) {
         onResult(permission, granted)

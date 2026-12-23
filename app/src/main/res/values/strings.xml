@@ -232,6 +232,13 @@
     <string name="conditions_meld_unknown">Could not read Meld\'s modes</string>
     <string name="conditions_meld_none">Meld has no modes</string>
     <string name="conditions_bluetooth_denied">Bluetooth conditions need the Nearby devices permission</string>
+    <string name="conditions_wifi_picker">Wi-Fi network</string>
+    <string name="conditions_wifi_current">Connected</string>
+    <string name="conditions_wifi_hidden">Can\'t read this network\'s name. Location may be off.</string>
+    <string name="conditions_wifi_forget">Forget %1$s</string>
+    <string name="conditions_wifi_name">Type a name…</string>
+    <string name="conditions_wifi_add_name">Add network</string>
+    <string name="conditions_wifi_denied">Wi-Fi conditions need precise location. You can allow it in the app\'s settings.</string>
     <string name="conditions_meld_denied">Meld conditions need permission to read Meld\'s modes</string>
     <string name="search_badge_hidden">Hidden</string>
     <string name="search_badge_archived">Archived</string>

@@ -10,6 +10,7 @@ import me.jhot.swiftcurrent.shell.ItemActions
 import me.jhot.swiftcurrent.shell.LauncherDependencies
 import me.jhot.swiftcurrent.shell.Overlay
 import me.jhot.swiftcurrent.ui.home.RenameSheet
+import me.jhot.swiftcurrent.ui.home.WifiChoices
 
 @Composable
 internal fun RenameOverlay(
@@ -47,6 +48,8 @@ internal fun RenameOverlay(
         },
         loadPairedDevices = { deps.bluetooth.paired() },
         loadModes = { deps.meldModes.modes() },
+        loadWifi = { WifiChoices(deps.wifi.current(), deps.seenNetworks.names()) },
+        forgetNetwork = deps.seenNetworks::forget,
         requestPermission = requestPermission,
         io = io,
     )

@@ -7,9 +7,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -23,6 +25,7 @@ import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.PairedDevice
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ContextState
+import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.ui.ScreenshotBackdrop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,6 +51,9 @@ class ConditionsSectionTest {
     private val pairedLoads = CopyOnWriteArrayList<Boolean>()
     private val modeLoads = CopyOnWriteArrayList<Boolean>()
 
+    private val wifiLoads = CopyOnWriteArrayList<Boolean>()
+    private val forgotten = CopyOnWriteArrayList<String>()
+
     private fun onMain() = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
 
     private val earbuds = Condition.Bluetooth("AA:BB:CC:DD:EE:01", "Earbuds")
@@ -62,6 +68,7 @@ class ConditionsSectionTest {
         modes: () -> List<String>? = { listOf("church", "work") },
         grant: (String) -> Boolean = { true },
         showCursor: Boolean = true,
+        wifi: WifiChoices = WifiChoices(WifiState.Connected("HomeNet", "a4:2b:00:00:00:1f", 7), listOf("HomeNet", "Office", "Cafe")),
     ) {
         compose.setContent {
             ScreenshotBackdrop {
@@ -75,6 +82,8 @@ class ConditionsSectionTest {
                     loadPairedDevices = { pairedLoads += onMain(); paired },
                     loadModes = { modeLoads += onMain(); modes() },
                     requestPermission = { p, answer -> requests += p; answer(grant(p)) },
+                    loadWifi = { wifiLoads += onMain(); wifi },
+                    forgetNetwork = { forgotten += it },
                 )
             }
         }
@@ -272,5 +281,78 @@ class ConditionsSectionTest {
     fun adding_same_name_keeps_the_pinned_list() {
         val pinned = listOf<Condition>(Condition.Wifi("X", listOf("a4:2b:00:00:00:1f")))
         assertEquals(pinned, pinned.adding(Condition.Wifi("X")))
+    }
+
+    private fun openWifiPicker() {
+        click("condition-add")
+        click("condition-add-wifi")
+        waitForTag("wifi-name-field")
+    }
+
+    private fun pickWifi(tag: String) {
+        openWifiPicker()
+        waitForTag(tag)
+        click(tag)
+        compose.waitUntil(5_000) { !exists("wifi-name-field") }
+    }
+
+    @Test
+    fun add_wifi_offers_the_current_network_first_then_the_others_seen() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        waitForTag("wifi-seen-Cafe")
+        assertEquals(listOf(Manifest.permission.ACCESS_FINE_LOCATION), requests.toList())
+        assertEquals(listOf(false), wifiLoads.toList())
+        val current = compose.onNodeWithTag("wifi-current").getBoundsInRoot()
+        val office = compose.onNodeWithTag("wifi-seen-Office").getBoundsInRoot()
+        val cafe = compose.onNodeWithTag("wifi-seen-Cafe").getBoundsInRoot()
+        assertTrue(current.top < office.top && office.top < cafe.top)
+        // The current network is listed once, and cannot be forgotten while connected.
+        assertEquals(false, exists("wifi-seen-HomeNet"))
+        assertEquals(false, exists("wifi-forget-HomeNet"))
+    }
+
+    @Test
+    fun the_current_a_seen_and_a_typed_network_can_each_be_added() {
+        show(conditions = emptyList())
+        pickWifi("wifi-current")
+        pickWifi("wifi-seen-Office")
+        openWifiPicker()
+        compose.onNodeWithTag("wifi-name-add").assertIsNotEnabled()
+        compose.onNodeWithTag("wifi-name-field").performTextReplacement("   ")
+        compose.onNodeWithTag("wifi-name-add").assertIsNotEnabled()
+        compose.onNodeWithTag("wifi-name-field").performTextReplacement("Library")
+        click("wifi-name-add")
+        compose.waitUntil(5_000) { !exists("wifi-name-field") }
+        save()
+        assertEquals(listOf(listOf<Condition>(Condition.Wifi("HomeNet"), Condition.Wifi("Office"), Condition.Wifi("Library"))), saved)
+    }
+
+    @Test
+    fun forgetting_a_network_removes_its_row() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        waitForTag("wifi-forget-Office")
+        click("wifi-forget-Office")
+        compose.waitUntil(5_000) { !exists("wifi-seen-Office") && forgotten.isNotEmpty() }
+        assertEquals(listOf("Office"), forgotten.toList())
+        assertTrue(exists("wifi-seen-Cafe"))
+    }
+
+    @Test
+    fun a_hidden_network_name_is_said_rather_than_listed() {
+        show(conditions = emptyList(), wifi = WifiChoices(WifiState.Hidden(7), emptyList()))
+        openWifiPicker()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(res(R.string.conditions_wifi_hidden)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(false, exists("wifi-current"))
+    }
+
+    @Test
+    fun wifi_picker() {
+        show(conditions = emptyList(), showCursor = false)
+        openWifiPicker()
+        waitForTag("wifi-seen-Cafe")
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("src/test/snapshots/wifi_picker.png")
     }
 }

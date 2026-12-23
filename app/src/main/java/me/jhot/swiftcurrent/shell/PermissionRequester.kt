@@ -16,7 +16,11 @@ import androidx.compose.ui.platform.LocalContext
 
 /** Asks the system for one runtime permission; the answer comes back through the callback given when it was made. */
 interface PermissionRequester {
-    fun request(permission: String)
+    /**
+     * Asks for [permission], with any [companions] in the same dialog (Android will not grant fine location
+     * unless coarse is asked with it). The answer reported is [permission]'s.
+     */
+    fun request(permission: String, vararg companions: String)
 
     /** False after the owner chose not to be asked again, when [request] would return a denial with no dialog. */
     fun shouldShowRationale(permission: String): Boolean
@@ -37,11 +41,17 @@ fun rememberActivityPermissionRequester(onResult: (String, Boolean) -> Unit): Pe
         pending = null
         asked?.let { latest(it, granted) }
     }
-    return remember(launcher, context) {
+    // Its own launcher, so a single request stays the plain one-permission request it was.
+    val together = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val asked = pending
+        pending = null
+        asked?.let { latest(it, results[it] == true) }
+    }
+    return remember(launcher, together, context) {
         object : PermissionRequester {
-            override fun request(permission: String) {
+            override fun request(permission: String, vararg companions: String) {
                 pending = permission
-                launcher.launch(permission)
+                if (companions.isEmpty()) launcher.launch(permission) else together.launch(arrayOf(permission, *companions))
             }
 
             override fun shouldShowRationale(permission: String) =

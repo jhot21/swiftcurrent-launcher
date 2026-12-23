@@ -148,6 +148,7 @@ import me.jhot.swiftcurrent.ui.home.HomeScreen
 import me.jhot.swiftcurrent.ui.home.HomeUiState
 import me.jhot.swiftcurrent.ui.home.RenameSheet
 import me.jhot.swiftcurrent.ui.home.TapAction
+import me.jhot.swiftcurrent.ui.home.WifiChoices
 import me.jhot.swiftcurrent.ui.home.homeMetrics
 import me.jhot.swiftcurrent.ui.home.tapAction
 import me.jhot.swiftcurrent.ui.search.SearchScreen
@@ -1080,6 +1081,8 @@ private fun EditorHost(
                     },
                     loadPairedDevices = { deps.bluetooth.paired() },
                     loadModes = { deps.meldModes.modes() },
+                    loadWifi = { WifiChoices(deps.wifi.current(), deps.seenNetworks.names()) },
+                    forgetNetwork = deps.seenNetworks::forget,
                     requestPermission = askPermission,
                     io = io,
                 )
@@ -1111,13 +1114,19 @@ internal fun rememberConditionPermission(
     val pending = remember { mutableMapOf<String, (Boolean) -> Unit>() }
     val bluetoothDenied = stringResource(R.string.conditions_bluetooth_denied)
     val meldDenied = stringResource(R.string.conditions_meld_denied)
+    val wifiDenied = stringResource(R.string.conditions_wifi_denied)
     val requester = permissions { permission, granted ->
         val answer = pending.remove(permission)
         if (answer != null) {
             if (granted) {
                 deps.refreshContext()
             } else {
-                onMessage(ShellMessage.Notice(if (permission == DefaultMeldModes.PERMISSION) meldDenied else bluetoothDenied))
+                val notice = when (permission) {
+                    DefaultMeldModes.PERMISSION -> meldDenied
+                    Manifest.permission.ACCESS_FINE_LOCATION -> wifiDenied
+                    else -> bluetoothDenied
+                }
+                onMessage(ShellMessage.Notice(notice))
             }
             answer(granted)
         }
@@ -1130,7 +1139,11 @@ internal fun rememberConditionPermission(
                 answer(true)
             } else {
                 pending[permission] = answer
-                requester.request(permission)
+                if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
+                    requester.request(permission, Manifest.permission.ACCESS_COARSE_LOCATION)
+                } else {
+                    requester.request(permission)
+                }
             }
         }
     }

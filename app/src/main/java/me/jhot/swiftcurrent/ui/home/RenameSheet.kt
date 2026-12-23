@@ -52,8 +52,8 @@ import me.jhot.swiftcurrent.ui.design.Tokens
  * A top-level favorite also gets a "Show when..." section: [conditions] is its stored list, or null
  * where conditions are not offered. Condition edits are staged with the name: dismissing drops both,
  * and Save reports each of [onSave] and [onConditionsChange] only when that part changed. Adding a
- * kind first goes through [requestPermission]; its pickers read [loadPairedDevices] or [loadModes]
- * on [io] every time they open, since both block.
+ * kind first goes through [requestPermission]; its pickers read [loadPairedDevices], [loadModes] or
+ * [loadWifi] on [io] every time they open, since all three block. [forgetNetwork] blocks too.
  */
 @Composable
 fun RenameSheet(
@@ -69,6 +69,8 @@ fun RenameSheet(
     loadPairedDevices: () -> List<PairedDevice>? = { null },
     loadModes: () -> List<String>? = { null },
     requestPermission: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    loadWifi: () -> WifiChoices? = { null },
+    forgetNetwork: (String) -> Unit = {},
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -152,6 +154,7 @@ fun RenameSheet(
     when (picker) {
         ConditionKind.Bluetooth -> BluetoothPicker(loadPairedDevices, io, onPick = ::pick, onDismiss = { picker = null })
         ConditionKind.Meld -> MeldModePicker(loadModes, io, onPick = ::pick, onDismiss = { picker = null })
+        ConditionKind.Wifi -> WifiPicker(loadWifi, forgetNetwork, io, onPick = ::pick, onDismiss = { picker = null })
         null -> Unit
     }
 }

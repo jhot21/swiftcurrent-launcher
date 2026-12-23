@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
@@ -366,6 +367,21 @@ class RenameShellTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(res(R.string.conditions_meld_denied)).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("condition-0", useUnmergedTree = true).assertCountEquals(0)
         assertEquals(false, exists("meld-mode-church"))
+        assertEquals(0, deps.contextRefreshes.get())
+    }
+
+    @Test
+    fun wifi_asks_for_precise_and_approximate_location_together_and_a_denial_says_why() {
+        val deps = start()
+        openFavoriteSheet("favorite-fav-alpha")
+        clickTag("condition-add")
+        clickTag("condition-add-wifi")
+        compose.waitUntil(5_000) { perms.requests.isNotEmpty() }
+        assertEquals(listOf(Manifest.permission.ACCESS_FINE_LOCATION), perms.requests.toList())
+        assertEquals(listOf(Manifest.permission.ACCESS_COARSE_LOCATION), perms.companions.toList())
+        compose.runOnUiThread { perms.deliver(Manifest.permission.ACCESS_FINE_LOCATION, false) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(res(R.string.conditions_wifi_denied)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("condition-0", useUnmergedTree = true).assertCountEquals(0)
         assertEquals(0, deps.contextRefreshes.get())
     }
 
