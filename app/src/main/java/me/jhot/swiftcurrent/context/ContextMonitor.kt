@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 val NoContextState: StateFlow<ContextState> = MutableStateFlow(ContextState())
 
 /**
- * Holds the last-known Bluetooth and Meld state for the process. Each [refresh] re-reads every source and
+ * Holds the last-known Bluetooth, Wi-Fi and Meld state for the process. Each [refresh] re-reads every source and
  * keeps the previous value of any that could not be read, so a failed read never blanks known state.
  */
 class ContextMonitor(
@@ -25,6 +25,7 @@ class ContextMonitor(
     private val bluetooth: BluetoothDevices,
     private val io: CoroutineDispatcher,
     private val scope: CoroutineScope,
+    private val wifi: WifiNetworks = NoWifiNetworks,
 ) {
     private val current = MutableStateFlow(ContextState())
     val state: StateFlow<ContextState> = current.asStateFlow()
@@ -44,6 +45,7 @@ class ContextMonitor(
                     pairedBluetooth = unknownOnFailure { bluetooth.paired() }?.mapTo(HashSet()) { it.address },
                     activeModes = unknownOnFailure { meld.active() }?.toSet(),
                     knownModes = unknownOnFailure { meld.modes() }?.toSet(),
+                    wifi = unknownOnFailure { wifi.current() },
                 )
                 current.update { read.keepingLastKnown(it) }
             }

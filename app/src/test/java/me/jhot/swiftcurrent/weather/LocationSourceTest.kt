@@ -97,6 +97,16 @@ class LocationSourceTest {
     }
 
     @Test
+    fun with_fine_location_held_the_fix_is_still_only_coarse() = runBlocking {
+        grant()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val fresh = location(39.7456, -97.0892, now.minusSeconds(60))
+        shadow.setLastKnownLocation(LocationManager.NETWORK_PROVIDER, fresh)
+
+        assertEquals(Fix(39.75, -97.09, Instant.ofEpochMilli(fresh.time)), source().current())
+    }
+
+    @Test
     fun the_newest_fresh_last_known_location_wins() = runBlocking {
         grant()
         val older = location(39.7456, -97.0892, now.minusSeconds(20 * 60))
@@ -179,12 +189,13 @@ class LocationSourceTest {
     }
 
     @Test
-    fun the_manifest_declares_coarse_but_not_fine_or_background_location() {
+    fun the_manifest_declares_coarse_and_fine_but_not_background_location() {
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
         val requested = info.requestedPermissions?.toSet().orEmpty()
 
         assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in requested)
-        assertFalse(Manifest.permission.ACCESS_FINE_LOCATION in requested)
+        // Fine is for reading the Wi-Fi name; weather still rounds (see the test below).
+        assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in requested)
         assertFalse(Manifest.permission.ACCESS_BACKGROUND_LOCATION in requested)
     }
 }

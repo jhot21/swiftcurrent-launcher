@@ -13,6 +13,8 @@ import me.jhot.swiftcurrent.context.MeldModes
 import me.jhot.swiftcurrent.context.NoBluetoothDevices
 import me.jhot.swiftcurrent.context.NoContextState
 import me.jhot.swiftcurrent.context.NoMeldModes
+import me.jhot.swiftcurrent.context.NoWifiNetworks
+import me.jhot.swiftcurrent.context.WifiNetworks
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.LauncherStore
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -98,6 +100,9 @@ interface LauncherDependencies {
 
     /** Paired and connected devices, for the device picker. Blocking, may wait on a bind. */
     val bluetooth: BluetoothDevices get() = NoBluetoothDevices
+
+    /** The Wi-Fi connection that favorites' conditions are checked against. */
+    val wifi: WifiNetworks get() = NoWifiNetworks
 
     /** Completes web searches. No answer by default so fakes need not provide one. */
     val suggestions: SuggestionClient get() = NoSuggestions

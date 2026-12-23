@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.jhot.swiftcurrent.core.ContextState
+import me.jhot.swiftcurrent.core.WifiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,11 +40,21 @@ class ContextMonitorTest {
         override fun connected(): Set<String>? = if (fails) throw IllegalStateException("binder died") else connected
     }
 
+    private class FakeWifi : WifiNetworks {
+        @Volatile var state: WifiState? = null
+
+        @Volatile var fails = false
+        override fun current(): WifiState? = if (fails) throw SecurityException("denied") else state
+        override fun problem(): WifiProblem? = null
+        override fun watch(onChange: () -> Unit) = Unit
+    }
+
+    private val wifi = FakeWifi()
     private val meld = FakeMeld()
     private val bluetooth = FakeBluetooth()
 
     private fun TestScope.monitor() =
-        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this)
+        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi)
 
     private fun TestScope.refreshed(monitor: ContextMonitor): ContextState {
         monitor.refresh()
@@ -161,5 +172,18 @@ class ContextMonitorTest {
         // Once that read has run, the next nudge reads again.
         refreshed(monitor)
         assertEquals(2, meld.activeReads.get())
+    }
+
+    @Test
+    fun refresh_publishes_wifi_and_a_failing_wifi_read_stops_nothing_else() = runTest {
+        val monitor = monitor()
+        wifi.state = WifiState.Connected("Home", null, 7)
+        assertEquals(wifi.state, refreshed(monitor).wifi)
+
+        wifi.fails = true
+        bluetooth.connected = setOf(a)
+        val after = refreshed(monitor)
+        assertEquals(WifiState.Connected("Home", null, 7), after.wifi)
+        assertEquals(setOf(a), after.connectedBluetooth)
     }
 }

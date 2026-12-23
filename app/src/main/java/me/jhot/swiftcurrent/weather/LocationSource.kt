@@ -32,7 +32,16 @@ class AndroidLocationSource(
         }
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val location = lastKnown(manager) ?: currentLocation(manager)
-        return location?.let { Fix(it.latitude, it.longitude, Instant.ofEpochMilli(it.time)) }
+        // Android blurs positions only for an app without fine location, which Wi-Fi conditions ask for. Weather
+        // is still to get nothing finer than it did.
+        val blur = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return location?.let {
+            Fix(
+                if (blur) roundCoordinate(it.latitude) else it.latitude,
+                if (blur) roundCoordinate(it.longitude) else it.longitude,
+                Instant.ofEpochMilli(it.time),
+            )
+        }
     }
 
     @SuppressLint("MissingPermission") // checked in current(); a revoke in between lands in the catch
@@ -79,3 +88,6 @@ class AndroidLocationSource(
         val LAST_KNOWN_PROVIDERS = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
     }
 }
+
+/** Two decimals, about 1 km: as precise as anything the app keeps or sends. */
+internal fun roundCoordinate(value: Double): Double = Math.round(value * 100.0) / 100.0

@@ -31,8 +31,13 @@
          search's pill is sent, to that engine. Weather: off unless switched on, and then only coordinates rounded to
          about 1 km go to api.weather.gov. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Weather only: used only when weather is switched on, and rounded to about 1 km before anything is sent. -->
+    <!-- Weather: used only when weather is switched on, and rounded to about 1 km before anything is sent. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Wi-Fi conditions: Android ties reading the network's name to precise location. Asked for only when such a
+         condition is added; the name stays on the device, and weather still gets only rounded coordinates. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Favorites can depend on which Bluetooth devices are connected. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Favorites can depend on which Meld modes are active; Meld defines this permission. -->

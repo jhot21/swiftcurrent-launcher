@@ -115,8 +115,8 @@ class WeatherRepository(
             failedAt = clock.instant()
             return staleFallback(entry, now)
         }
-        val lat = round2(fix.lat)
-        val lon = round2(fix.lon)
+        val lat = roundCoordinate(fix.lat)
+        val lon = roundCoordinate(fix.lon)
         resolvedLocation[0] = lat to lon
         if (!enabled()) return WeatherState.Unavailable
 
@@ -180,6 +180,4 @@ class WeatherRepository(
         if (high == newDay.highC) return forecast
         return forecast.copy(days = forecast.days.map { if (it.date == today) it.copy(highC = high) else it })
     }
-
-    private fun round2(value: Double): Double = Math.round(value * 100.0) / 100.0
 }

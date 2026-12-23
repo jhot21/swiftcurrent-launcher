@@ -1,0 +1,139 @@
+package me.jhot.swiftcurrent.context
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import me.jhot.swiftcurrent.core.WifiState
+import java.util.concurrent.ConcurrentHashMap
+
+/** Why the network's name cannot be read. */
+enum class WifiProblem { NeedsPermission, LocationOff }
+
+/** The phone's Wi-Fi connection. */
+interface WifiNetworks {
+    /** Null when the read fails. Blocking: never call on the main thread. */
+    fun current(): WifiState?
+
+    /** What stops the name being read, or null. Cheap. */
+    fun problem(): WifiProblem?
+
+    /** Calls [onChange] for the life of the process whenever the connection may have changed. */
+    fun watch(onChange: () -> Unit)
+}
+
+object NoWifiNetworks : WifiNetworks {
+    override fun current(): WifiState? = null
+    override fun problem(): WifiProblem? = null
+    override fun watch(onChange: () -> Unit) = Unit
+}
+
+private const val UNKNOWN_SSID = "<unknown ssid>"
+private const val NO_BSSID = "02:00:00:00:00:00"
+
+/** What Android's [ssid] and [bssid] say about the Wi-Fi [network]; a null [network] is no Wi-Fi. */
+internal fun wifiState(network: Long?, ssid: String?, bssid: String?): WifiState {
+    if (network == null) return WifiState.Off
+    // A text name comes in one pair of quotes; anything else in them belongs to the name.
+    val name = ssid?.takeUnless { it == UNKNOWN_SSID }?.removeSurrounding("\"")
+    if (name.isNullOrEmpty()) return WifiState.Hidden(network)
+    return WifiState.Connected(name, bssid?.lowercase()?.takeUnless { it == NO_BSSID }, network)
+}
+
+internal data class NetworkFacts(val handle: Long, val wifi: Boolean, val vpn: Boolean)
+
+/**
+ * The Wi-Fi network among [networks]. A VPN over Wi-Fi also has the transport, and comes and goes while the
+ * Wi-Fi stays. [lost] networks can still be listed for a moment after they are gone.
+ */
+internal fun pickWifi(networks: List<NetworkFacts>, newest: Long?, lost: Set<Long>): Long? {
+    val wifi = networks.filter { it.wifi && !it.vpn && it.handle !in lost }.map { it.handle }
+    return wifi.firstOrNull { it == newest } ?: wifi.firstOrNull()
+}
+
+/**
+ * Reads the connection when asked. `allNetworks` and `connectionInfo` are deprecated, and are used anyway: the
+ * callback that replaces them hides the name from a launcher in the background and does not resend it.
+ */
+@Suppress("DEPRECATION")
+class DefaultWifiNetworks(context: Context) : WifiNetworks {
+    private val app = context.applicationContext
+    private val connectivity get() = app.getSystemService(ConnectivityManager::class.java)
+    private val wifi get() = app.getSystemService(WifiManager::class.java)
+
+    @Volatile private var newest: Long? = null
+    private val lost = ConcurrentHashMap.newKeySet<Long>()
+
+    @SuppressLint("MissingPermission") // the state permissions are normal ones; a failure lands in the catch
+    override fun current(): WifiState? = try {
+        connectivity?.let { manager ->
+            val facts = manager.allNetworks.mapNotNull { network ->
+                manager.getNetworkCapabilities(network)?.let {
+                    NetworkFacts(
+                        network.networkHandle,
+                        wifi = it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+                        vpn = it.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+                    )
+                }
+            }
+            val handle = pickWifi(facts, newest, lost)
+            val info = handle?.let { wifi?.connectionInfo }
+            wifiState(handle, info?.ssid, info?.bssid)
+        }
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    override fun problem(): WifiProblem? = when {
+        app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED ->
+            WifiProblem.NeedsPermission
+        app.getSystemService(LocationManager::class.java)?.isLocationEnabled == false -> WifiProblem.LocationOff
+        else -> null
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun watch(onChange: () -> Unit) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            @Volatile private var accessPoint: String? = null
+
+            override fun onAvailable(network: Network) {
+                lost.remove(network.networkHandle)
+                newest = network.networkHandle
+                onChange()
+            }
+
+            override fun onLost(network: Network) {
+                lost.add(network.networkHandle)
+                if (newest == network.networkHandle) newest = null
+                onChange()
+            }
+
+            // Also fires for signal strength, so only a move to another access point counts.
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val now = try {
+                    wifi?.connectionInfo?.bssid
+                } catch (e: RuntimeException) {
+                    null
+                }
+                if (now != accessPoint) {
+                    accessPoint = now
+                    onChange()
+                }
+            }
+        }
+        try {
+            connectivity?.registerNetworkCallback(
+                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
+                callback,
+            )
+        } catch (e: RuntimeException) {
+            // Conditions are still read on every return Home.
+        }
+    }
+}
