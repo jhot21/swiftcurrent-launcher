@@ -183,7 +183,7 @@ fun RenameSheet(
     when (picker) {
         ConditionKind.Bluetooth -> BluetoothPicker(loadPairedDevices, io, onPick = ::pick, onDismiss = { picker = null })
         ConditionKind.Meld -> MeldModePicker(loadModes, io, onPick = ::pick, onDismiss = { picker = null })
-        ConditionKind.Wifi -> WifiPicker(loadWifi, forgetNetwork, io, onPick = ::pick, onDismiss = { picker = null })
+        ConditionKind.Wifi -> WifiPicker(context.nearby.orEmpty().map { it.ssid }.distinct(), loadWifi, forgetNetwork, io, onPick = ::pick, onDismiss = { picker = null })
         null -> Unit
     }
 }

@@ -37,11 +37,8 @@ import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 
-/**
- * What the Wi-Fi picker offers: the connection now, the names joined before (most recent first) and the
- * names in range (strongest first).
- */
-data class WifiChoices(val current: WifiState?, val seen: List<String>, val nearby: List<String> = emptyList())
+/** What the Wi-Fi picker loads once: the connection now and the names joined before, most recent first. */
+data class WifiChoices(val current: WifiState?, val seen: List<String>)
 
 /**
  * The rows under the current network. Joined names in range lead. Then, to pick a Connected network, the
@@ -62,6 +59,8 @@ internal fun pickerNames(current: String?, seen: List<String>, nearby: List<Stri
  */
 @Composable
 internal fun WifiPicker(
+    /** Names in range, strongest first. Live, since a scan can land while the picker is open. */
+    inRange: List<String>,
     load: () -> WifiChoices?,
     forget: (String) -> Unit,
     io: CoroutineDispatcher,
@@ -86,7 +85,6 @@ internal fun WifiPicker(
         }
         if (choices?.current is WifiState.Hidden) Hint(stringResource(R.string.conditions_wifi_hidden))
         val joined = choices?.seen.orEmpty().filterNot { it in forgotten }
-        val inRange = choices?.nearby.orEmpty()
         val nearbyLabel = stringResource(R.string.conditions_wifi_nearby)
         for (name in pickerNames(current, joined, inRange, nearbyMode)) {
             SheetCard(

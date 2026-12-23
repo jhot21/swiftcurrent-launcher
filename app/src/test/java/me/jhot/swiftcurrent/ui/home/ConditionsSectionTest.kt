@@ -506,8 +506,11 @@ class ConditionsSectionTest {
 
     @Test
     fun a_nearby_network_that_was_never_joined_can_be_picked() {
-        show(conditions = emptyList(), wifi = WifiChoices(WifiState.Off, listOf("Office"), listOf("Lodge")))
+        show(conditions = emptyList(), wifi = WifiChoices(WifiState.Off, listOf("Office")))
         openWifiPicker()
+        waitForTag("wifi-seen-Office")
+        // A scan can land after the picker has opened.
+        compose.runOnUiThread { live.value = near(first) }
         waitForTag("wifi-seen-Lodge")
         // Only a joined network can be forgotten.
         assertEquals(false, exists("wifi-forget-Lodge"))

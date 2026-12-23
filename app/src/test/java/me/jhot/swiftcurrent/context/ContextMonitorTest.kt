@@ -48,6 +48,9 @@ class ContextMonitorTest {
         override fun current(): WifiState? = if (fails) throw SecurityException("denied") else state
 
         @Volatile var scan: List<Sighting>? = null
+
+        @Volatile var visible = true
+        override fun onScreen() = visible
         override fun scan(): List<Sighting>? = if (fails) throw SecurityException("denied") else scan
         override fun problem(): WifiProblem? = null
         override fun watch(onChange: () -> Unit) = Unit
@@ -241,5 +244,21 @@ class ContextMonitorTest {
         assertNull(refreshed(monitor).nearby)
         // Joining nothing: a scanned name is not remembered as joined.
         assertEquals(emptyList<String>(), seen.recorded.toList())
+    }
+
+    @Test
+    fun an_off_screen_read_neither_looks_nor_expires_what_was_seen() = runTest {
+        val monitor = monitor()
+        wifi.scan = listOf(Sighting("Lodge", "a4:2b:00:00:00:01", -60, 0))
+        val known = refreshed(monitor).nearby
+
+        // Android gives an app that is off screen an empty list, which says nothing.
+        wifi.visible = false
+        wifi.scan = emptyList()
+        now = 11 * 60_000
+        assertEquals(known, refreshed(monitor).nearby)
+
+        wifi.visible = true
+        assertNull(refreshed(monitor).nearby)
     }
 }

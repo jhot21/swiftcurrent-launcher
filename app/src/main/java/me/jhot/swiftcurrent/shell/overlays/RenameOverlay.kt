@@ -51,7 +51,7 @@ internal fun RenameOverlay(
         },
         loadPairedDevices = { deps.bluetooth.paired() },
         loadModes = { deps.meldModes.modes() },
-        loadWifi = { WifiChoices(deps.wifi.current(), deps.seenNetworks.names(), deps.contextState.value.nearby.orEmpty().map { it.ssid }.distinct()) },
+        loadWifi = { WifiChoices(deps.wifi.current(), deps.seenNetworks.names()) },
         forgetNetwork = deps.seenNetworks::forget,
         wifiProblem = deps.wifi::problem,
         onRefresh = deps::refreshContext,

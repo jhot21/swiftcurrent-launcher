@@ -2,6 +2,8 @@ package me.jhot.swiftcurrent.context
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,6 +15,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
+import android.os.Bundle
 import me.jhot.swiftcurrent.core.WifiState
 import java.util.concurrent.ConcurrentHashMap
 
@@ -29,6 +32,9 @@ interface WifiNetworks {
      * it cannot be read. Blocking: never call on the main thread.
      */
     fun scan(): List<Sighting>?
+
+    /** Whether an activity of ours is showing. Android answers [scan] with an empty list otherwise. */
+    fun onScreen(): Boolean = true
 
     /** What stops the name being read, or null. Cheap. */
     fun problem(): WifiProblem?
@@ -86,6 +92,23 @@ class DefaultWifiNetworks(context: Context) : WifiNetworks {
 
     @Volatile private var newest: Long? = null
     private val lost = ConcurrentHashMap.newKeySet<Long>()
+
+    @Volatile private var started = 0
+
+    init {
+        // Created before any activity starts, and lives as long as the process.
+        (app as? Application)?.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) { started++ }
+            override fun onActivityStopped(activity: Activity) { started-- }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
+
+    override fun onScreen(): Boolean = started > 0
 
     @SuppressLint("MissingPermission") // the state permissions are normal ones; a failure lands in the catch
     override fun current(): WifiState? = try {
