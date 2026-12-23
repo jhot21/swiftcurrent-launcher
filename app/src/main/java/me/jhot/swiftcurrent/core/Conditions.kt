@@ -29,6 +29,17 @@ sealed interface Condition {
 
         override fun sameSubjectAs(other: Condition) = other is MeldMode && other.mode == mode
     }
+
+    /**
+     * The phone is on the named Wi-Fi network. [accessPoints] are lowercase BSSIDs that pin it to particular
+     * access points; empty means any access point with that name.
+     */
+    @Serializable
+    data class Wifi(val ssid: String, val accessPoints: List<String> = emptyList(), override val whenTrue: Boolean = true) : Condition {
+        override fun withPolarity(whenTrue: Boolean) = copy(whenTrue = whenTrue)
+
+        override fun sameSubjectAs(other: Condition) = other is Wifi && other.ssid == ssid
+    }
 }
 
 object ConditionEval {
@@ -36,6 +47,8 @@ object ConditionEval {
     fun isBroken(c: Condition, s: ContextState): Boolean = when (c) {
         is Condition.Bluetooth -> c.address != null && s.pairedBluetooth?.let { c.address !in it } == true
         is Condition.MeldMode -> s.knownModes?.let { c.mode !in it } == true
+        // A network name cannot be known to no longer exist.
+        is Condition.Wifi -> false
     }
 
     /** Polarity applies only to known state, so unknown or broken hides the favorite either way. */
@@ -44,8 +57,20 @@ object ConditionEval {
         val state = when (c) {
             is Condition.Bluetooth -> s.connectedBluetooth?.let { if (c.address == null) it.isNotEmpty() else c.address in it }
             is Condition.MeldMode -> s.activeModes?.let { c.mode in it }
+            is Condition.Wifi -> wifiMatches(c, s.wifi)
         } ?: return false
         return state == c.whenTrue
+    }
+
+    /** Null when [wifi] does not say: unread, name hidden, or the access point hidden on a pinned condition. */
+    private fun wifiMatches(c: Condition.Wifi, wifi: WifiState?): Boolean? = when (wifi) {
+        null, is WifiState.Hidden -> null
+        WifiState.Off -> false
+        is WifiState.Connected -> when {
+            wifi.ssid != c.ssid -> false
+            c.accessPoints.isEmpty() -> true
+            else -> wifi.bssid?.let { it in c.accessPoints }
+        }
     }
 
     fun shown(e: Entry, s: ContextState): Boolean = e.conditions.all { holds(it, s) }

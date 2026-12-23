@@ -31,4 +31,11 @@ internal fun Condition.cardText(): ConditionCardText = when (this) {
         off = stringResource(R.string.conditions_inactive),
         brokenMessage = R.string.conditions_broken_mode,
     )
+    is Condition.Wifi -> ConditionCardText(
+        kind = stringResource(R.string.conditions_kind_wifi),
+        subject = ssid,
+        on = stringResource(R.string.conditions_connected),
+        off = stringResource(R.string.conditions_not_connected),
+        brokenMessage = null,
+    )
 }

@@ -130,6 +130,8 @@
     <string name="editor_clause_bt_not_connected">%1$s is not connected</string>
     <string name="editor_clause_any_bt_connected">any Bluetooth device is connected</string>
     <string name="editor_clause_no_bt_connected">no Bluetooth device is connected</string>
+    <string name="editor_clause_wifi_on">on %1$s Wi-Fi</string>
+    <string name="editor_clause_wifi_off">not on %1$s Wi-Fi</string>
     <string name="editor_move_up">Move up</string>
     <string name="editor_move_down">Move down</string>
     <string name="editor_reorder">Reorder</string>
@@ -214,6 +216,7 @@
     <string name="conditions_add">Add condition</string>
     <string name="conditions_kind_bluetooth">Bluetooth</string>
     <string name="conditions_kind_meld">Meld mode</string>
+    <string name="conditions_kind_wifi">Wi-Fi</string>
     <string name="conditions_card">%1$s · %2$s</string>
     <string name="conditions_any_bluetooth">Any Bluetooth device</string>
     <string name="conditions_connected">Connected</string>

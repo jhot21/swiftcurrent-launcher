@@ -35,4 +35,15 @@ class ConditionsTest {
         assertEquals(1, data.version)
         assertTrue(data.favorites.single().conditions.isEmpty())
     }
+
+    @Test
+    fun wifi_round_trips_through_backup() {
+        val entry = Entry(
+            "a", Target.App("pkg.a/.Main"),
+            conditions = listOf(Condition.Wifi("Home", listOf("a4:2b:00:00:00:1f"), false)),
+        )
+        val data = LauncherData(favorites = listOf(entry))
+        val back = Backup.import(Backup.export(data)) as ImportResult.Ok
+        assertEquals(entry.conditions, back.data.favorites.single().conditions)
+    }
 }

@@ -267,4 +267,10 @@ class ConditionsSectionTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/snapshots/rename_sheet_conditions.png")
     }
+
+    @Test
+    fun adding_same_name_keeps_the_pinned_list() {
+        val pinned = listOf<Condition>(Condition.Wifi("X", listOf("a4:2b:00:00:00:1f")))
+        assertEquals(pinned, pinned.adding(Condition.Wifi("X")))
+    }
 }

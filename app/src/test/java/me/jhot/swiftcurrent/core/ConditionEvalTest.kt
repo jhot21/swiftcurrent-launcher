@@ -122,4 +122,43 @@ class ConditionEvalTest {
             next.keepingLastKnown(prev),
         )
     }
+
+    private fun wifi(ssid: String, vararg aps: String, on: Boolean = true) = Condition.Wifi(ssid, aps.toList(), on)
+    private fun on(ssid: String, bssid: String? = "a4:2b:00:00:00:1f") = ContextState(wifi = WifiState.Connected(ssid, bssid, 7))
+
+    private fun assertHolds(state: ContextState, connected: Boolean, notConnected: Boolean, c: Condition.Wifi = wifi("Home")) {
+        assertEquals(connected, ConditionEval.holds(c, state))
+        assertEquals(notConnected, ConditionEval.holds(c.copy(whenTrue = false), state))
+    }
+
+    @Test
+    fun wifi_matches_name_exactly() {
+        assertHolds(on("Home"), true, false)
+        assertHolds(on("home"), false, true)
+        assertHolds(on("Home "), false, true)
+    }
+
+    @Test
+    fun wifi_pinned_needs_a_listed_bssid() {
+        val pinned = wifi("Home", "a4:2b:00:00:00:1f")
+        assertHolds(on("Home"), true, false, pinned)
+        assertHolds(on("Home", "a4:2b:00:00:00:20"), false, true, pinned)
+        assertHolds(on("Home", null), false, false, pinned)
+    }
+
+    @Test
+    fun wifi_off_satisfies_only_not_connected() {
+        assertHolds(ContextState(wifi = WifiState.Off), false, true)
+    }
+
+    @Test
+    fun wifi_hidden_or_unread_hides_both_polarities() {
+        assertHolds(ContextState(wifi = WifiState.Hidden(7)), false, false)
+        assertHolds(ContextState(), false, false)
+    }
+
+    @Test
+    fun wifi_is_never_broken() {
+        assertFalse(ConditionEval.isBroken(wifi("Home"), ContextState(wifi = WifiState.Off)))
+    }
 }

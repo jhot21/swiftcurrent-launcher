@@ -39,4 +39,10 @@ class ConditionTextTest {
             summary(Condition.MeldMode("church"), Condition.Bluetooth("AA:BB:CC:DD:EE:01", "Anker Soundcore")),
         )
     }
+
+    @Test
+    fun wifi_network_connected_and_not() {
+        assertEquals("Shown when on Home Wi-Fi", summary(Condition.Wifi("Home")))
+        assertEquals("Shown when not on Home Wi-Fi", summary(Condition.Wifi("Home", whenTrue = false)))
+    }
 }
