@@ -8,13 +8,27 @@ sealed interface Condition {
     /** True: show while the state holds. False: show while it does not. */
     val whenTrue: Boolean
 
+    fun withPolarity(whenTrue: Boolean): Condition
+
+    /** Whether [other] is about the same thing, whatever its polarity or stored labels. */
+    fun sameSubjectAs(other: Condition): Boolean
+
     /** A Bluetooth device is connected. A null [address] means any device; [name] is the last-known label. */
     @Serializable
-    data class Bluetooth(val address: String?, val name: String, override val whenTrue: Boolean = true) : Condition
+    data class Bluetooth(val address: String?, val name: String, override val whenTrue: Boolean = true) : Condition {
+        override fun withPolarity(whenTrue: Boolean) = copy(whenTrue = whenTrue)
+
+        // A device is its address: the stored name is only a fallback label.
+        override fun sameSubjectAs(other: Condition) = other is Bluetooth && other.address == address
+    }
 
     /** The named Meld mode is active. */
     @Serializable
-    data class MeldMode(val mode: String, override val whenTrue: Boolean = true) : Condition
+    data class MeldMode(val mode: String, override val whenTrue: Boolean = true) : Condition {
+        override fun withPolarity(whenTrue: Boolean) = copy(whenTrue = whenTrue)
+
+        override fun sameSubjectAs(other: Condition) = other is MeldMode && other.mode == mode
+    }
 }
 
 object ConditionEval {

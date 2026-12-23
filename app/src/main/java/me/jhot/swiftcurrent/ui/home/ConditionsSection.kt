@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.home
 
 import android.Manifest
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +18,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,39 +31,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.context.DefaultMeldModes
-import me.jhot.swiftcurrent.context.PairedDevice
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.ConditionEval
 import me.jhot.swiftcurrent.core.ContextState
-import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
-import me.jhot.swiftcurrent.ui.design.SheetCard
-import me.jhot.swiftcurrent.ui.design.SheetScaffold
 import me.jhot.swiftcurrent.ui.design.Tokens
 
 /** The kinds of condition a favorite can be given, each behind its own runtime permission. */
-enum class ConditionKind(val permission: String) {
-    Bluetooth(Manifest.permission.BLUETOOTH_CONNECT),
-    Meld(DefaultMeldModes.PERMISSION),
+enum class ConditionKind(val permission: String, @StringRes val label: Int, val tag: String) {
+    Bluetooth(Manifest.permission.BLUETOOTH_CONNECT, R.string.conditions_kind_bluetooth, "condition-add-bluetooth"),
+    Meld(DefaultMeldModes.PERMISSION, R.string.conditions_kind_meld, "condition-add-meld"),
 }
 
 // The only red in the launcher; it marks a condition that can never match.
 
-/**
- * Same subject and polarity. A Bluetooth device is its address: the stored name is only a fallback
- * label, so a device renamed since does not count as a second condition.
- */
-internal fun List<Condition>.adding(c: Condition): List<Condition> {
-    val duplicate = any { it == c || (it is Condition.Bluetooth && c is Condition.Bluetooth && it.address == c.address && it.whenTrue == c.whenTrue) }
-    return if (duplicate) this else this + c
-}
+/** Adds [c] unless the list already has one about the same thing with the same polarity. */
+internal fun List<Condition>.adding(c: Condition): List<Condition> =
+    if (any { it.whenTrue == c.whenTrue && it.sameSubjectAs(c) }) this else this + c
 
 /** Staged conditions outlive an activity recreation like the name draft; they are not parcelable, so they go as JSON. */
 internal val ConditionsSaver: Saver<List<Condition>?, String> = run {
@@ -106,16 +95,10 @@ internal fun ConditionsSection(
         Pill(stringResource(R.string.conditions_add), "condition-add", selected = adding) { onAddingChange(!adding) }
         if (adding) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(R.string.conditions_kind_bluetooth), "condition-add-bluetooth") { onAdd(ConditionKind.Bluetooth) }
-                Pill(stringResource(R.string.conditions_kind_meld), "condition-add-meld") { onAdd(ConditionKind.Meld) }
+                ConditionKind.entries.forEach { kind -> Pill(stringResource(kind.label), kind.tag) { onAdd(kind) } }
             }
         }
     }
-}
-
-private fun Condition.withPolarity(v: Boolean): Condition = when (this) {
-    is Condition.Bluetooth -> copy(whenTrue = v)
-    is Condition.MeldMode -> copy(whenTrue = v)
 }
 
 @Composable
@@ -130,15 +113,7 @@ private fun Pill(text: String, tag: String, selected: Boolean = false, onClick: 
 
 @Composable
 private fun ConditionCard(index: Int, condition: Condition, broken: Boolean, onPolarity: (Boolean) -> Unit, onRemove: () -> Unit) {
-    val (kind, subject) = when (condition) {
-        is Condition.Bluetooth -> stringResource(R.string.conditions_kind_bluetooth) to
-            (if (condition.address == null) stringResource(R.string.conditions_any_bluetooth) else condition.name)
-        is Condition.MeldMode -> stringResource(R.string.conditions_kind_meld) to condition.mode
-    }
-    val (on, off) = when (condition) {
-        is Condition.Bluetooth -> stringResource(R.string.conditions_connected) to stringResource(R.string.conditions_not_connected)
-        is Condition.MeldMode -> stringResource(R.string.conditions_active) to stringResource(R.string.conditions_inactive)
-    }
+    val text = condition.cardText()
     val removeLabel = stringResource(R.string.conditions_remove)
     Row(
         Modifier.fillMaxWidth().testTag("condition-$index")
@@ -148,15 +123,15 @@ private fun ConditionCard(index: Int, condition: Condition, broken: Boolean, onP
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppText(stringResource(R.string.conditions_card, kind, subject), AppType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (broken) {
-                val message = if (condition is Condition.Bluetooth) R.string.conditions_broken_device else R.string.conditions_broken_mode
-                AppText(stringResource(message), AppType.label, color = Tokens.error)
+            AppText(stringResource(R.string.conditions_card, text.kind, text.subject), AppType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val problem = text.brokenMessage
+            if (broken && problem != null) {
+                AppText(stringResource(problem), AppType.label, color = Tokens.error)
             }
             Row(
                 Modifier.testTag("condition-toggle-$index").background(Tokens.sheet, Tokens.pillShape).padding(3.dp).selectableGroup(),
             ) {
-                for ((value, label) in listOf(true to on, false to off)) {
+                for ((value, label) in listOf(true to text.on, false to text.off)) {
                     val selected = condition.whenTrue == value
                     Box(
                         Modifier
@@ -180,72 +155,4 @@ private fun ConditionCard(index: Int, condition: Condition, broken: Boolean, onP
             }
         }
     }
-}
-
-/** One read of a picker's list; [items] null means the source could not be read. */
-private class Read<T>(val items: List<T>?)
-
-/** Runs a blocking [load] on [io]; null while it runs. A throwing source reads as unknown. */
-@Composable
-private fun <T> readOnOpen(io: CoroutineDispatcher, load: () -> List<T>?): Read<T>? {
-    val read by produceState<Read<T>?>(null) {
-        value = Read(
-            orElse(null) {
-                withContext(io) { load() }
-            },
-        )
-    }
-    return read
-}
-
-/**
- * Picks a Bluetooth device: "Any Bluetooth device" first, then paired devices by name. The device
- * list is read each time the picker opens. A blank name is stored as the address, so the condition
- * always has something to show once the device is gone.
- */
-@Composable
-internal fun BluetoothPicker(load: () -> List<PairedDevice>?, io: CoroutineDispatcher, onPick: (Condition.Bluetooth) -> Unit, onDismiss: () -> Unit) {
-    val read = readOnOpen(io, load)
-    val any = stringResource(R.string.conditions_any_bluetooth)
-    SheetScaffold(title = stringResource(R.string.conditions_bluetooth_picker), onDismiss = onDismiss) {
-        SheetCard(icon = null, title = any, onClick = { onPick(Condition.Bluetooth(null, any)) }, modifier = Modifier.testTag("bt-any"))
-        if (read != null) {
-            val devices = read.items
-            when {
-                devices == null -> Hint(stringResource(R.string.conditions_bluetooth_unknown))
-                devices.isEmpty() -> Hint(stringResource(R.string.conditions_bluetooth_none))
-                else -> devices.map { it.copy(name = it.name.ifBlank { it.address }) }
-                    .sortedBy { it.name.lowercase() }
-                    .forEach { d ->
-                        SheetCard(
-                            icon = null, title = d.name, onClick = { onPick(Condition.Bluetooth(d.address, d.name)) },
-                            modifier = Modifier.testTag("bt-device-${d.address}"),
-                        )
-                    }
-            }
-        }
-    }
-}
-
-/** Picks a Meld mode. Meld sends no broadcast when a mode is made, renamed or deleted, so the list is read at every open. */
-@Composable
-internal fun MeldModePicker(load: () -> List<String>?, io: CoroutineDispatcher, onPick: (Condition.MeldMode) -> Unit, onDismiss: () -> Unit) {
-    val read = readOnOpen(io, load)
-    SheetScaffold(title = stringResource(R.string.conditions_kind_meld), onDismiss = onDismiss) {
-        if (read != null) {
-            val modes = read.items
-            when {
-                modes == null -> Hint(stringResource(R.string.conditions_meld_unknown))
-                modes.isEmpty() -> Hint(stringResource(R.string.conditions_meld_none))
-                else -> modes.forEach { m ->
-                    SheetCard(icon = null, title = m, onClick = { onPick(Condition.MeldMode(m)) }, modifier = Modifier.testTag("meld-mode-$m"))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Hint(text: String) {
-    AppText(text, AppType.body, Modifier.padding(start = 4.dp), color = Tokens.dimText)
 }
