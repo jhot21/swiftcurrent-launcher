@@ -13,7 +13,9 @@ import me.jhot.swiftcurrent.context.MeldModes
 import me.jhot.swiftcurrent.context.NoBluetoothDevices
 import me.jhot.swiftcurrent.context.NoContextState
 import me.jhot.swiftcurrent.context.NoMeldModes
+import me.jhot.swiftcurrent.context.NoSeenNetworks
 import me.jhot.swiftcurrent.context.NoWifiNetworks
+import me.jhot.swiftcurrent.context.SeenNetworks
 import me.jhot.swiftcurrent.context.WifiNetworks
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.LauncherStore
@@ -103,6 +105,9 @@ interface LauncherDependencies {
 
     /** The Wi-Fi connection that favorites' conditions are checked against. */
     val wifi: WifiNetworks get() = NoWifiNetworks
+
+    /** Network names offered by the Wi-Fi picker. */
+    val seenNetworks: SeenNetworks get() = NoSeenNetworks
 
     /** Completes web searches. No answer by default so fakes need not provide one. */
     val suggestions: SuggestionClient get() = NoSuggestions

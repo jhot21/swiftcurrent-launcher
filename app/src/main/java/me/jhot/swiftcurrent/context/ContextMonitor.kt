@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.jhot.swiftcurrent.core.ContextState
+import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.core.orElse
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -26,6 +27,7 @@ class ContextMonitor(
     private val io: CoroutineDispatcher,
     private val scope: CoroutineScope,
     private val wifi: WifiNetworks = NoWifiNetworks,
+    private val seen: SeenNetworks = NoSeenNetworks,
 ) {
     private val current = MutableStateFlow(ContextState())
     val state: StateFlow<ContextState> = current.asStateFlow()
@@ -48,6 +50,8 @@ class ContextMonitor(
                     wifi = unknownOnFailure { wifi.current() },
                 )
                 current.update { read.keepingLastKnown(it) }
+                // The read, not the merged state: only a name Android gave just now counts as seen.
+                (read.wifi as? WifiState.Connected)?.let { network -> unknownOnFailure { seen.record(network.ssid) } }
             }
         }
     }

@@ -49,12 +49,25 @@ class ContextMonitorTest {
         override fun watch(onChange: () -> Unit) = Unit
     }
 
+    private class FakeSeen : SeenNetworks {
+        val recorded = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        @Volatile var fails = false
+        override fun names(): List<String> = recorded.toList()
+        override fun record(name: String) {
+            if (fails) throw IllegalStateException("disk full")
+            recorded += name
+        }
+        override fun forget(name: String) = Unit
+    }
+
+    private val seen = FakeSeen()
     private val wifi = FakeWifi()
     private val meld = FakeMeld()
     private val bluetooth = FakeBluetooth()
 
     private fun TestScope.monitor() =
-        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi)
+        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi, seen)
 
     private fun TestScope.refreshed(monitor: ContextMonitor): ContextState {
         monitor.refresh()
@@ -185,5 +198,27 @@ class ContextMonitorTest {
         val after = refreshed(monitor)
         assertEquals(WifiState.Connected("Home", null, 7), after.wifi)
         assertEquals(setOf(a), after.connectedBluetooth)
+    }
+
+    @Test
+    fun only_a_name_that_was_read_is_remembered() = runTest {
+        val monitor = monitor()
+        wifi.state = WifiState.Connected("Home", null, 7)
+        refreshed(monitor)
+        // Hidden on the same network keeps the name in the state, but nothing new was read.
+        wifi.state = WifiState.Hidden(7)
+        refreshed(monitor)
+        wifi.state = WifiState.Off
+        refreshed(monitor)
+
+        assertEquals(listOf("Home"), seen.recorded.toList())
+    }
+
+    @Test
+    fun a_failing_store_does_not_stop_the_refresh() = runTest {
+        seen.fails = true
+        wifi.state = WifiState.Connected("Home", null, 7)
+
+        assertEquals(wifi.state, refreshed(monitor()).wifi)
     }
 }

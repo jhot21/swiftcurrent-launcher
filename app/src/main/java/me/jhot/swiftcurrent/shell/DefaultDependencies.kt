@@ -42,6 +42,8 @@ import me.jhot.swiftcurrent.context.DefaultBluetoothDevices
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.DefaultWifiNetworks
 import me.jhot.swiftcurrent.context.MeldModes
+import me.jhot.swiftcurrent.context.PrefsSeenNetworks
+import me.jhot.swiftcurrent.context.SeenNetworks
 import me.jhot.swiftcurrent.context.WifiNetworks
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.DataStoreLauncherStore
@@ -266,10 +268,11 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     override val bluetooth: BluetoothDevices = DefaultBluetoothDevices(app)
 
     override val wifi: WifiNetworks = DefaultWifiNetworks(app)
+    override val seenNetworks: SeenNetworks = PrefsSeenNetworks(app.getSharedPreferences("wifi_seen", Context.MODE_PRIVATE))
 
     // Process lifetime like this object; supervised so a failed read cannot cancel later ones.
     private val contextScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val contextMonitor = ContextMonitor(meldModes, bluetooth, Dispatchers.IO, contextScope, wifi)
+    private val contextMonitor = ContextMonitor(meldModes, bluetooth, Dispatchers.IO, contextScope, wifi, seenNetworks)
     override val contextState: StateFlow<ContextState> = contextMonitor.state
 
     override fun refreshContext() = contextMonitor.refresh()
