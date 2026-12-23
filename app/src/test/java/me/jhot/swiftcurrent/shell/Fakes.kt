@@ -469,6 +469,7 @@ internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSe
     @Volatile var wifiProblem: WifiProblem? = null
     override val wifi: WifiNetworks = object : WifiNetworks {
         override fun current(): WifiState? = null
+        override fun scan(): List<me.jhot.swiftcurrent.context.Sighting>? = null
         override fun problem() = wifiProblem
         override fun watch(onChange: () -> Unit) = Unit
     }

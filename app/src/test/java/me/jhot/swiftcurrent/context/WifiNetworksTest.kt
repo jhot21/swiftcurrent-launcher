@@ -46,4 +46,12 @@ class WifiNetworksTest {
 
     @Test
     fun other_transports_are_not_wifi() = assertNull(pickWifi(listOf(NetworkFacts(1, wifi = false, vpn = false)), 1, emptySet()))
+
+    @Test
+    fun a_scan_result_without_a_name_or_address_is_skipped() {
+        assertEquals(Sighting("Lodge", "a4:2b:00:00:00:1f", -60, 5), sighting("Lodge", "A4:2B:00:00:00:1F", -60, 5_000))
+        assertEquals(null, sighting("", "a4:2b:00:00:00:1f", -60, 5_000))
+        assertEquals(null, sighting("\u0000\u0000", "a4:2b:00:00:00:1f", -60, 5_000))
+        assertEquals(null, sighting("Lodge", null, -60, 5_000))
+    }
 }

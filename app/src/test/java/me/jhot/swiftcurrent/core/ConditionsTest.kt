@@ -46,4 +46,19 @@ class ConditionsTest {
         val back = Backup.import(Backup.export(data)) as ImportResult.Ok
         assertEquals(entry.conditions, back.data.favorites.single().conditions)
     }
+
+    @Test
+    fun a_wifi_condition_saved_before_nearby_existed_means_connected() {
+        val old = """{"type":"me.jhot.swiftcurrent.core.Condition.Wifi","ssid":"Home"}"""
+        assertEquals(Condition.Wifi("Home"), kotlinx.serialization.json.Json.decodeFromString(Condition.serializer(), old))
+    }
+
+    @Test
+    fun connected_and_nearby_are_different_subjects_and_nearby_round_trips() {
+        val near = Condition.Wifi("Home", nearby = true)
+        assertTrue(!near.sameSubjectAs(Condition.Wifi("Home")))
+        val data = LauncherData(favorites = listOf(Entry("a", Target.App("pkg.a/.Main"), conditions = listOf(near))))
+        val back = Backup.import(Backup.export(data)) as ImportResult.Ok
+        assertEquals(listOf(near), back.data.favorites.single().conditions)
+    }
 }

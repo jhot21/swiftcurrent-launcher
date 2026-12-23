@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.context
 
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.jhot.swiftcurrent.core.AccessPoint
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.WifiState
 import me.jhot.swiftcurrent.core.orElse
@@ -28,7 +30,9 @@ class ContextMonitor(
     private val scope: CoroutineScope,
     private val wifi: WifiNetworks = NoWifiNetworks,
     private val seen: SeenNetworks = NoSeenNetworks,
+    private val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    private val sightings = NearbySightings()
     private val current = MutableStateFlow(ContextState())
     val state: StateFlow<ContextState> = current.asStateFlow()
 
@@ -48,6 +52,8 @@ class ContextMonitor(
                     activeModes = unknownOnFailure { meld.active() }?.toSet(),
                     knownModes = unknownOnFailure { meld.modes() }?.toSet(),
                     wifi = unknownOnFailure { wifi.current() },
+                    nearby = unknownOnFailure { wifi.scan() }?.let { sightings.update(it, now()) }
+                        ?.map { AccessPoint(it.ssid, it.bssid) },
                 )
                 current.update { read.keepingLastKnown(it) }
                 // The read, not the merged state: only a name Android gave just now counts as seen.

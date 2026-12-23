@@ -2,7 +2,10 @@ package me.jhot.swiftcurrent.context
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.ConnectivityManager
@@ -21,6 +24,12 @@ interface WifiNetworks {
     /** Null when the read fails. Blocking: never call on the main thread. */
     fun current(): WifiState?
 
+    /**
+     * The access points in Android's latest scan, ours or anyone's; it never asks for a new one. Null when
+     * it cannot be read. Blocking: never call on the main thread.
+     */
+    fun scan(): List<Sighting>?
+
     /** What stops the name being read, or null. Cheap. */
     fun problem(): WifiProblem?
 
@@ -30,6 +39,7 @@ interface WifiNetworks {
 
 object NoWifiNetworks : WifiNetworks {
     override fun current(): WifiState? = null
+    override fun scan(): List<Sighting>? = null
     override fun problem(): WifiProblem? = null
     override fun watch(onChange: () -> Unit) = Unit
 }
@@ -46,6 +56,13 @@ internal fun wifiState(network: Long?, ssid: String?, bssid: String?): WifiState
     return WifiState.Connected(name, bssid?.lowercase()?.takeUnless { it == NO_BSSID }, network)
 }
 
+/** A scan result's [timestampUs] is microseconds since boot. Null without a name or an address to match on. */
+internal fun sighting(ssid: String?, bssid: String?, level: Int, timestampUs: Long): Sighting? {
+    // A hidden network's name is empty, or a run of NULs.
+    if (ssid == null || bssid == null || ssid.all { it == '\u0000' }) return null
+    return Sighting(ssid, bssid.lowercase(), level, timestampUs / 1000)
+}
+
 internal data class NetworkFacts(val handle: Long, val wifi: Boolean, val vpn: Boolean)
 
 /**
@@ -58,7 +75,7 @@ internal fun pickWifi(networks: List<NetworkFacts>, newest: Long?, lost: Set<Lon
 }
 
 /**
- * Reads the connection when asked. `allNetworks` and `connectionInfo` are deprecated, and are used anyway: the
+ * Reads the connection and the latest scan when asked. `allNetworks` and `connectionInfo` are deprecated, and are used anyway: the
  * callback that replaces them hides the name from a launcher in the background and does not resend it.
  */
 @Suppress("DEPRECATION")
@@ -85,6 +102,17 @@ class DefaultWifiNetworks(context: Context) : WifiNetworks {
             val handle = pickWifi(facts, newest, lost)
             val info = handle?.let { wifi?.connectionInfo }
             wifiState(handle, info?.ssid, info?.bssid)
+        }
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    @SuppressLint("MissingPermission") // problem() checks it, and a late revoke lands in the catch
+    override fun scan(): List<Sighting>? = try {
+        if (problem() != null) {
+            null
+        } else {
+            wifi?.scanResults?.mapNotNull { sighting(it.SSID, it.BSSID, it.level, it.timestamp) }
         }
     } catch (e: RuntimeException) {
         null
@@ -134,6 +162,14 @@ class DefaultWifiNetworks(context: Context) : WifiNetworks {
             )
         } catch (e: RuntimeException) {
             // Conditions are still read on every return Home.
+        }
+        val scanned = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = onChange()
+        }
+        try {
+            app.registerReceiver(scanned, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), Context.RECEIVER_NOT_EXPORTED)
+        } catch (e: RuntimeException) {
+            // As above.
         }
     }
 }

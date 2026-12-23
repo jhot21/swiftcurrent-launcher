@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.jhot.swiftcurrent.core.AccessPoint
 import me.jhot.swiftcurrent.core.ContextState
 import me.jhot.swiftcurrent.core.WifiState
 import org.junit.Assert.assertEquals
@@ -45,6 +46,9 @@ class ContextMonitorTest {
 
         @Volatile var fails = false
         override fun current(): WifiState? = if (fails) throw SecurityException("denied") else state
+
+        @Volatile var scan: List<Sighting>? = null
+        override fun scan(): List<Sighting>? = if (fails) throw SecurityException("denied") else scan
         override fun problem(): WifiProblem? = null
         override fun watch(onChange: () -> Unit) = Unit
     }
@@ -64,10 +68,11 @@ class ContextMonitorTest {
     private val seen = FakeSeen()
     private val wifi = FakeWifi()
     private val meld = FakeMeld()
+    private var now = 0L
     private val bluetooth = FakeBluetooth()
 
     private fun TestScope.monitor() =
-        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi, seen)
+        ContextMonitor(meld, bluetooth, StandardTestDispatcher(testScheduler), this, wifi, seen, now = { now })
 
     private fun TestScope.refreshed(monitor: ContextMonitor): ContextState {
         monitor.refresh()
@@ -220,5 +225,21 @@ class ContextMonitorTest {
         wifi.state = WifiState.Connected("Home", null, 7)
 
         assertEquals(wifi.state, refreshed(monitor()).wifi)
+    }
+
+    @Test
+    fun nearby_outlasts_one_missed_scan_and_a_failed_read_is_unknown() = runTest {
+        val monitor = monitor()
+        wifi.scan = listOf(Sighting("Lodge", "a4:2b:00:00:00:01", -60, 0))
+        assertEquals(listOf(AccessPoint("Lodge", "a4:2b:00:00:00:01")), refreshed(monitor).nearby)
+
+        now = 60_000
+        wifi.scan = emptyList()
+        assertEquals(listOf(AccessPoint("Lodge", "a4:2b:00:00:00:01")), refreshed(monitor).nearby)
+
+        wifi.scan = null
+        assertNull(refreshed(monitor).nearby)
+        // Joining nothing: a scanned name is not remembered as joined.
+        assertEquals(emptyList<String>(), seen.recorded.toList())
     }
 }

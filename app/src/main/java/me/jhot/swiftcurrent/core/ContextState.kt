@@ -10,6 +10,9 @@ sealed interface WifiState {
     data class Hidden(val network: Long) : WifiState
 }
 
+/** An access point a scan saw: its network's name and its lowercase BSSID. */
+data class AccessPoint(val ssid: String, val bssid: String)
+
 /**
  * Snapshot of the outside state favorites' conditions are checked against. A null field means unknown
  * (never read, or the last read failed), which is different from an empty set.
@@ -22,6 +25,8 @@ data class ContextState(
     val activeModes: Set<String>? = null,
     val knownModes: Set<String>? = null,
     val wifi: WifiState? = null,
+    /** Access points seen recently, strongest first; null when no recent scan says. */
+    val nearby: List<AccessPoint>? = null,
 ) {
     /** A failed read must not blank state we already knew, so each unknown field falls back to [previous]. */
     fun keepingLastKnown(previous: ContextState): ContextState = ContextState(
@@ -30,6 +35,8 @@ data class ContextState(
         activeModes = activeModes ?: previous.activeModes,
         knownModes = knownModes ?: previous.knownModes,
         wifi = mergedWifi(previous.wifi),
+        // Never the old list: it already lingers for as long as it should.
+        nearby = nearby,
     )
 
     /**

@@ -161,4 +161,35 @@ class ConditionEvalTest {
     fun wifi_is_never_broken() {
         assertFalse(ConditionEval.isBroken(wifi("Home"), ContextState(wifi = WifiState.Off)))
     }
+
+    private fun near(ssid: String, vararg aps: String) = Condition.Wifi(ssid, aps.toList(), nearby = true)
+    private fun seen(vararg points: Pair<String, String>) = ContextState(nearby = points.map { AccessPoint(it.first, it.second) })
+
+    @Test
+    fun nearby_matches_a_scanned_name_without_a_connection() {
+        val s = seen("Lodge" to "a4:2b:00:00:00:01").copy(wifi = WifiState.Off)
+        assertHolds(s, true, false, near("Lodge"))
+        assertHolds(s, false, true, near("Other"))
+        // The connected condition for the same name still says not connected.
+        assertHolds(s, false, true, wifi("Lodge"))
+    }
+
+    @Test
+    fun nearby_pinned_matches_any_of_its_access_points() {
+        val s = seen("Lodge" to "a4:2b:00:00:00:02")
+        assertHolds(s, true, false, near("Lodge", "a4:2b:00:00:00:01", "a4:2b:00:00:00:02"))
+        assertHolds(s, false, true, near("Lodge", "a4:2b:00:00:00:01"))
+    }
+
+    @Test
+    fun the_connected_network_is_nearby_even_before_a_scan_shows_it() {
+        assertHolds(on("Home"), true, false, near("Home"))
+        assertHolds(on("Home").copy(nearby = emptyList()), true, false, near("Home"))
+    }
+
+    @Test
+    fun nearby_without_a_recent_scan_hides_both_polarities() {
+        assertHolds(ContextState(wifi = WifiState.Off), false, false, near("Lodge"))
+        assertHolds(on("Home"), false, false, near("Lodge"))
+    }
 }

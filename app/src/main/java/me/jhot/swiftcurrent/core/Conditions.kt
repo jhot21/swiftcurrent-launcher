@@ -31,14 +31,20 @@ sealed interface Condition {
     }
 
     /**
-     * The phone is on the named Wi-Fi network. [accessPoints] are lowercase BSSIDs that pin it to particular
-     * access points; empty means any access point with that name.
+     * The phone is on the named Wi-Fi network, or with [nearby] a scan shows it around, joined or not.
+     * [accessPoints] are lowercase BSSIDs that pin it to particular access points; empty means any access
+     * point with that name.
      */
     @Serializable
-    data class Wifi(val ssid: String, val accessPoints: List<String> = emptyList(), override val whenTrue: Boolean = true) : Condition {
+    data class Wifi(
+        val ssid: String,
+        val accessPoints: List<String> = emptyList(),
+        override val whenTrue: Boolean = true,
+        val nearby: Boolean = false,
+    ) : Condition {
         override fun withPolarity(whenTrue: Boolean) = copy(whenTrue = whenTrue)
 
-        override fun sameSubjectAs(other: Condition) = other is Wifi && other.ssid == ssid
+        override fun sameSubjectAs(other: Condition) = other is Wifi && other.ssid == ssid && other.nearby == nearby
     }
 }
 
@@ -57,7 +63,7 @@ object ConditionEval {
         val state = when (c) {
             is Condition.Bluetooth -> s.connectedBluetooth?.let { if (c.address == null) it.isNotEmpty() else c.address in it }
             is Condition.MeldMode -> s.activeModes?.let { c.mode in it }
-            is Condition.Wifi -> wifiMatches(c, s.wifi)
+            is Condition.Wifi -> if (c.nearby) isNearby(c, s) else wifiMatches(c, s.wifi)
         } ?: return false
         return state == c.whenTrue
     }
@@ -71,6 +77,12 @@ object ConditionEval {
             c.accessPoints.isEmpty() -> true
             else -> wifi.bssid?.let { it in c.accessPoints }
         }
+    }
+
+    /** The connection is proof on its own; otherwise null when there is no recent scan to say. */
+    private fun isNearby(c: Condition.Wifi, s: ContextState): Boolean? {
+        if (wifiMatches(c, s.wifi) == true) return true
+        return s.nearby?.any { it.ssid == c.ssid && (c.accessPoints.isEmpty() || it.bssid in c.accessPoints) }
     }
 
     fun shown(e: Entry, s: ContextState): Boolean = e.conditions.all { holds(it, s) }
