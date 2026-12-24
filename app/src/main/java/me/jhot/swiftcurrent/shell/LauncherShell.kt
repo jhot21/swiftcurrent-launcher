@@ -1238,10 +1238,11 @@ private fun rememberRowIcons(deps: LauncherDependencies, model: ShellData, io: C
     // An update can change an app's icon and nothing else about it.
     // A broken change flow only costs the refresh, as it does for the app list itself.
     val installs by produceState(0, deps) { deps.catalog.changes.catch {}.collect { value++ } }
+    val republished by produceState(0, deps) { deps.shortcuts.changes.catch {}.collect { value++ } }
     val size = with(LocalDensity.current) { Tokens.rowIconSize.roundToPx() }
     val settings = data.settings
     val choice = IconChoice(RowIconStyle.of(settings.rowIcons), settings.iconPack, settings.tintIconPack)
-    return remember(deps, choice, size, installs, data.userShortcuts, data.icons) {
+    return remember(deps, choice, size, installs, republished, data.userShortcuts, data.icons) {
         RowIcons(choice, deps.rowIcons, size, io, data.icons, data.userShortcuts)
     }
 }

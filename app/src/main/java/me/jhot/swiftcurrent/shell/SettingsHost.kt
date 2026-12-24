@@ -262,7 +262,11 @@ fun SettingsHost(
 
     Box(Modifier.fillMaxSize()) {
         when (route) {
-            SettingsRoute.Root -> SettingsRoot(nav, alarms = deps.alarms != null)
+            SettingsRoute.Root -> {
+                // Going to Appearance from here starts at its top, as every other page does.
+                LaunchedEffect(appearanceScroll) { appearanceScroll.scrollToItem(0) }
+                SettingsRoot(nav, alarms = deps.alarms != null)
+            }
             SettingsRoute.Spacing -> HomeSpacingPage(
                 preview = homePreview,
                 gapDp = HomeSpacing.clamp(data.settings.bottomGapDp),
