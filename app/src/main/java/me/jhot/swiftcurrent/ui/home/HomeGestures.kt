@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
+import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.followToLift
 import me.jhot.swiftcurrent.ui.design.nextChange
 import me.jhot.swiftcurrent.ui.edge.EDGE_FRACTION
@@ -205,6 +207,8 @@ fun HomeGestureHost(
                 .then(if (enabled) Modifier.systemGestureExclusion { homeExclusion(it) } else Modifier),
         ) {
             // An inner box, so the detector's own box (and its hit-testing) stays where it is.
+            // Over a wallpaper the dimming stays put while the block is pulled, so it is drawn here, not by the block.
+            if (Tokens.wallpaper != null) Box(Modifier.fillMaxSize().background(Tokens.homeFill))
             Box(Modifier.fillMaxSize().graphicsLayer { translationY = drag.offsetPx }) { content() }
         }
     }

@@ -856,7 +856,8 @@ private fun Layer(enter: Boolean = false, content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(if (shown) 1f else 0f, tween(LAYER_ENTER_MS), label = "layer-enter")
     LocalHomeCover.current.Report(remember { { progress } })
-    val rise = with(LocalDensity.current) { LAYER_RISE.toPx() }
+    // No rise over a wallpaper: it would show the top edge of the dimming.
+    val rise = if (Tokens.wallpaper != null) 0f else with(LocalDensity.current) { LAYER_RISE.toPx() }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = progress; translationY = (1f - progress) * rise }

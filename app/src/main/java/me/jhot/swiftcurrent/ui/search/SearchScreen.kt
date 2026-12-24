@@ -52,6 +52,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -379,6 +380,13 @@ fun SearchScreen(
             .fillMaxSize()
             .onSizeChanged { drag.height = it.height.toFloat() }
             // Read here, in the layer, so a drag redraws without recomposing.
+            .drawBehind {
+                // As in the app list: over a wallpaper the dimming fades where it is while the page moves.
+                if (Tokens.wallpaper != null) {
+                    val shown = pageAlpha(drag.offset, threshold, drag.height) * (1f - leaving.value)
+                    drawRect(Tokens.pageFill(Tokens.background), alpha = shown)
+                }
+            }
             .graphicsLayer {
                 translationY = drag.offset + leaving.value * drop
                 alpha = pageAlpha(drag.offset, threshold, drag.height) * (1f - leaving.value)
@@ -388,7 +396,7 @@ fun SearchScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Tokens.pageFill(Tokens.background))
+                .then(if (Tokens.wallpaper != null) Modifier else Modifier.background(Tokens.background))
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .padding(horizontal = Tokens.pageGutter),
         ) {

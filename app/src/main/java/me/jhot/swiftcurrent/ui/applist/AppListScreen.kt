@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -196,13 +197,19 @@ internal fun AppListScreen(
     val bottomInset = with(density) { insets.getBottom(density).toDp() }
     val trackBottom = ScrubberDefaults.trackBottomPadding(bottomInset)
 
-    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationX = slide.value * size.width }) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            // Over a wallpaper the dimming stays put and fades: moving with the page, its edge sweeps across the picture.
+            // An opaque page slides whole, since it is what hides Home.
+            .drawBehind { if (Tokens.wallpaper != null) drawRect(Tokens.pageFill(Tokens.surface), alpha = 1f - slide.value) }
+            .graphicsLayer { translationX = slide.value * size.width },
+    ) {
         val stripWidth = maxWidth * ScrubberDefaults.STRIP_FRACTION
         val listBottomPadding = bottomInset + Tokens.searchButtonBottom + Tokens.searchButtonSize
         val viewport = with(density) { (maxHeight - topInset - listBottomPadding).roundToPx() }.coerceAtLeast(0)
         SideEffect { viewportPx.intValue = viewport }
 
-        Box(Modifier.matchParentSize().background(Tokens.pageFill(Tokens.surface))) {
+        Box(Modifier.matchParentSize().then(if (Tokens.wallpaper != null) Modifier else Modifier.background(Tokens.surface))) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(top = topInset).graphicsLayer { this.alpha = if (awaitingJump) 0f else 1f }.testTag("applist"),
                 state = state,

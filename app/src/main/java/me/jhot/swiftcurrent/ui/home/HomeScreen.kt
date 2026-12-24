@@ -94,7 +94,7 @@ fun HomeScreen(
 ) {
     val density = LocalDensity.current
     OverWallpaper {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Tokens.homeFill)) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (Tokens.wallpaper != null) Modifier else Modifier.background(Tokens.background))) {
             val topInset = with(density) { insets.getTop(density).toDp() }
             val bottomInset = with(density) { insets.getBottom(density).toDp() }
             val metrics = homeMetrics(maxHeight.value, topInset.value, bottomInset.value, density.fontScale, bottomGapDp)
