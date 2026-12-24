@@ -109,6 +109,7 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.ui.agenda.ItemGlyph
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
+import me.jhot.swiftcurrent.ui.design.LocalHomeCover
 import me.jhot.swiftcurrent.ui.design.RowBounds
 import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetDrag
@@ -372,6 +373,7 @@ fun SearchScreen(
         }
     }
 
+    LocalHomeCover.current.Report(remember { { pageAlpha(drag.offset, threshold, drag.height) * (1f - leaving.value) } })
     Box(
         Modifier
             .fillMaxSize()
@@ -386,7 +388,7 @@ fun SearchScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Tokens.background)
+                .background(Tokens.pageFill(Tokens.background))
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .padding(horizontal = Tokens.pageGutter),
         ) {

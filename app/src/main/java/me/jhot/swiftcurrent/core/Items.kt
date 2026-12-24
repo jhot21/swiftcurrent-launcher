@@ -216,6 +216,10 @@ data class Settings(
     /** The color theme's id and the dot color's, see `Themes`. Defaulted so older data and backups decode. */
     val theme: String = "swiftcurrent",
     val dot: String = "theme",
+    /** What is behind the launcher, see `Backgrounds`, and how dark the layers over a wallpaper are, in percent. */
+    val background: String = "black",
+    val dim: Int = 40,
+    val pageDim: Int = 70,
     /** A tick on each letter change while scrubbing the app list. Defaulted so older data decodes. */
     val haptics: Boolean = true,
     /**

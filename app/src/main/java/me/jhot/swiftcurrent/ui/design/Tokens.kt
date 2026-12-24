@@ -46,6 +46,15 @@ object Tokens {
     /** The colors in use. Snapshot state, so what reads a color is drawn again when it changes. */
     var palette by mutableStateOf(Palette.Swiftcurrent)
 
+    /** Set while the system wallpaper shows behind the launcher. */
+    var wallpaper by mutableStateOf<Wallpaper?>(null)
+
+    /** What Home paints behind itself. */
+    val homeFill: Color get() = wallpaper?.let { Color.Black.copy(alpha = it.home) } ?: background
+
+    /** What the app list and search paint behind themselves, [color] being theirs without a wallpaper. */
+    fun pageFill(color: Color): Color = wallpaper?.let { color.copy(alpha = it.page) } ?: color
+
     val background: Color get() = palette.background
     val surface: Color get() = palette.surface
     val sheet: Color get() = palette.sheet

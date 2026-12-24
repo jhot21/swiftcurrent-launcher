@@ -315,6 +315,13 @@ fun SettingsHost(
                     materialYou = Themes.materialYou(context),
                     onTheme = { id -> edit { SettingsEdits.setTheme(it, id) } },
                     onDot = { id -> edit { SettingsEdits.setDot(it, id) } },
+                    background = data.settings.background,
+                    dim = data.settings.dim,
+                    pageDim = data.settings.pageDim,
+                    onBackground = { id -> edit { SettingsEdits.setBackground(it, id) } },
+                    onDim = { v -> edit { SettingsEdits.setDim(it, v) } },
+                    onPageDim = { v -> edit { SettingsEdits.setPageDim(it, v) } },
+                    onChangeWallpaper = { start(Intent(Intent.ACTION_SET_WALLPAPER)) },
                 )
             }
             SettingsRoute.Apps -> AppsSettings(

@@ -27,16 +27,18 @@ import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
+import me.jhot.swiftcurrent.ui.design.Backgrounds
 import me.jhot.swiftcurrent.ui.design.DotColor
 import me.jhot.swiftcurrent.ui.design.DotRow
 import me.jhot.swiftcurrent.ui.design.Palette
 import me.jhot.swiftcurrent.ui.design.SettingsPage
+import me.jhot.swiftcurrent.ui.design.StepSlider
 import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.checkGlyph
 
 /**
- * The color theme and the dot color. The sample at the top is drawn in the colors in use, so a tap shows at once.
+ * The color theme, the dot color and the background. The sample at the top is drawn in the colors in use, so a tap shows at once.
  * [materialYou] is the palette that theme would give now, for its swatch.
  */
 @Composable
@@ -46,6 +48,13 @@ fun AppearanceSettings(
     materialYou: Palette,
     onTheme: (String) -> Unit,
     onDot: (String) -> Unit,
+    background: String = Backgrounds.BLACK,
+    dim: Int = Backgrounds.DIM_DEFAULT,
+    pageDim: Int = Backgrounds.PAGE_DIM_DEFAULT,
+    onBackground: (String) -> Unit = {},
+    onDim: (Int) -> Unit = {},
+    onPageDim: (Int) -> Unit = {},
+    onChangeWallpaper: () -> Unit = {},
 ) {
     val names = mapOf(
         Themes.SWIFTCURRENT to stringResource(R.string.theme_swiftcurrent),
@@ -64,6 +73,24 @@ fun AppearanceSettings(
         DotColor.Blue.id to stringResource(R.string.dot_blue),
         DotColor.Purple.id to stringResource(R.string.dot_purple),
     )
+    val solidNames = mapOf(
+        Backgrounds.BLACK to stringResource(R.string.background_black),
+        "slate" to stringResource(R.string.background_slate),
+        "navy" to stringResource(R.string.background_navy),
+        "forest" to stringResource(R.string.background_forest),
+        "plum" to stringResource(R.string.background_plum),
+        "wine" to stringResource(R.string.background_wine),
+    )
+    val backgroundSection = stringResource(R.string.appearance_background_section)
+    val wallpaperTitle = stringResource(R.string.background_wallpaper)
+    val wallpaperDesc = stringResource(R.string.background_wallpaper_desc)
+    val changeTitle = stringResource(R.string.background_change_wallpaper)
+    val homeDim = stringResource(R.string.background_dim, dim)
+    val listDim = stringResource(R.string.background_page_dim, pageDim)
+    val shownBackground = when {
+        background == Backgrounds.WALLPAPER || background in Backgrounds.COLORS -> background
+        else -> Backgrounds.BLACK
+    }
     val youDesc = stringResource(R.string.theme_you_desc)
     val themeSection = stringResource(R.string.appearance_theme_section)
     val dotSection = stringResource(R.string.appearance_dot_section)
@@ -92,7 +119,30 @@ fun AppearanceSettings(
             section(dotSection)
             custom {
                 val own = Themes.palette(shownTheme, DotColor.THEME) { materialYou }.dot
-                Dots(listOf(DotColor.THEME to own) + DotColor.entries.map { it.id to it.color }, shownDot, dotNames, onDot)
+                Dots("dot", listOf(DotColor.THEME to own) + DotColor.entries.map { it.id to it.color }, shownDot, dotNames, onDot)
+            }
+            section(backgroundSection)
+            custom {
+                val solids = listOf(Backgrounds.BLACK to Color.Black) + Backgrounds.COLORS.map { it.key to it.value }
+                Dots("bg", solids, shownBackground, solidNames, onBackground)
+            }
+            val onWallpaper = shownBackground == Backgrounds.WALLPAPER
+            row(
+                icon = {},
+                title = wallpaperTitle,
+                description = wallpaperDesc,
+                onClick = { onBackground(Backgrounds.WALLPAPER) },
+                modifierTag = "bg-wallpaper",
+                trailing = if (onWallpaper) {
+                    { Box(Modifier.size(20.dp).testTag("bg-chosen-wallpaper").checkGlyph(Tokens.text, 2.dp)) }
+                } else {
+                    null
+                },
+            )
+            if (onWallpaper) {
+                custom { Darkness(homeDim, dim, Backgrounds.DIM_MAX, "dim", onDim) }
+                custom { Darkness(listDim, pageDim, 100, "page-dim", onPageDim) }
+                row(icon = {}, title = changeTitle, onClick = onChangeWallpaper, modifierTag = "bg-change")
             }
         }
     }
@@ -121,7 +171,7 @@ private fun Swatch(fill: Color, ring: Color) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Dots(colors: List<Pair<String, Color>>, selected: String, names: Map<String, String>, onDot: (String) -> Unit) {
+private fun Dots(kind: String, colors: List<Pair<String, Color>>, selected: String, names: Map<String, String>, onPick: (String) -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = Tokens.pageGutter, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -129,16 +179,25 @@ private fun Dots(colors: List<Pair<String, Color>>, selected: String, names: Map
         colors.forEach { (id, color) ->
             val name = names.getValue(id)
             Box(
-                Modifier.size(48.dp).testTag("dot-$id")
+                Modifier.size(48.dp).testTag("$kind-$id")
                     .semantics { contentDescription = name }
-                    .selectable(selected = id == selected, role = Role.RadioButton) { onDot(id) },
+                    .selectable(selected = id == selected, role = Role.RadioButton) { onPick(id) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     Modifier.size(36.dp).then(if (id == selected) Modifier.border(2.dp, Tokens.text, CircleShape) else Modifier)
-                        .padding(6.dp).background(color, CircleShape),
+                        .padding(6.dp).background(color, CircleShape)
+                        .then(if (kind == "bg") Modifier.border(1.dp, Tokens.dimText, CircleShape) else Modifier),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun Darkness(label: String, value: Int, max: Int, tag: String, onValue: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Tokens.pageGutter, vertical = 8.dp)) {
+        AppText(label, AppType.body)
+        StepSlider(value = value, max = max, step = Backgrounds.STEP, label = label, tag = tag, onValue = onValue)
     }
 }

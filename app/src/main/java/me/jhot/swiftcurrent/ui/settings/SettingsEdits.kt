@@ -49,6 +49,15 @@ object SettingsEdits {
     fun setDot(d: LauncherData, id: String): LauncherData =
         d.copy(settings = d.settings.copy(dot = id))
 
+    fun setBackground(d: LauncherData, id: String): LauncherData =
+        d.copy(settings = d.settings.copy(background = id))
+
+    fun setDim(d: LauncherData, percent: Int): LauncherData =
+        d.copy(settings = d.settings.copy(dim = percent))
+
+    fun setPageDim(d: LauncherData, percent: Int): LauncherData =
+        d.copy(settings = d.settings.copy(pageDim = percent))
+
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 

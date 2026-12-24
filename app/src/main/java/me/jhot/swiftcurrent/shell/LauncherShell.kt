@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.BuildConfig
+import me.jhot.swiftcurrent.HomeActivity
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
@@ -129,8 +130,12 @@ import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
+import me.jhot.swiftcurrent.ui.design.Backgrounds
+import me.jhot.swiftcurrent.ui.design.HomeCover
+import me.jhot.swiftcurrent.ui.design.LocalHomeCover
 import me.jhot.swiftcurrent.ui.design.LocalSheetPush
 import me.jhot.swiftcurrent.ui.design.MIN_SHEET_ROOM_DP
+import me.jhot.swiftcurrent.ui.design.OverWallpaper
 import me.jhot.swiftcurrent.ui.design.SheetPush
 import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -189,7 +194,7 @@ fun LauncherShell(
         onDispose { state.detach(deps.session) }
     }
     val ready by model.ready.collectAsState()
-    ApplyTheme(model)
+    ApplyTheme(model, ready)
     val token by deps.session.resetToken.collectAsState()
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.background))
@@ -507,10 +512,16 @@ private fun ShellContent(
         )
     }
 
-    Box(Modifier.fillMaxSize().background(Tokens.background)) {
+    val cover = remember { HomeCover() }
+    // A see-through page shows the wallpaper itself, so nothing solid may lie under the whole shell.
+    Box(Modifier.fillMaxSize().then(if (Tokens.wallpaper == null) Modifier.background(Tokens.background) else Modifier)) {
         // Home stays composed under the other screens so a closing list slides off it, but it is
         // hidden from accessibility and its gestures are off while anything covers it.
-        Box(if (screen == Screen.Home) Modifier else Modifier.clearAndSetSemantics { }) {
+        val hidden = Modifier.clearAndSetSemantics { }
+        val faded = Modifier.graphicsLayer {
+            alpha = if (Tokens.wallpaper == null || screen == Screen.Home) 1f else 1f - cover.amount()
+        }
+        Box(faded.then(if (screen == Screen.Home) Modifier else hidden)) {
             HomeGestureHost(
                 // The tick marks the drag becoming one that opens search or the shade; they open on the lift.
                 onArmed = { gestureTick() },
@@ -556,101 +567,107 @@ private fun ShellContent(
         // Home swallows Back: a launcher has nowhere to go back to.
         BackHandler(enabled = screen == Screen.Home && overlay == Overlay.None) {}
 
-        when (screen) {
-            Screen.Home -> Unit
-            Screen.AppList -> Layer {
-                val sections = remember(apps, data.hiddenApps, data.settings.sortByUsage) {
-                    AppSections.build(apps, data.hiddenApps, deps.usage.counts(), data.settings.sortByUsage)
+        CompositionLocalProvider(LocalHomeCover provides cover) {
+            when (screen) {
+                Screen.Home -> Unit
+                Screen.AppList -> Layer {
+                    val sections = remember(apps, data.hiddenApps, data.settings.sortByUsage) {
+                        AppSections.build(apps, data.hiddenApps, deps.usage.counts(), data.settings.sortByUsage)
+                    }
+                    OverWallpaper {
+                        AppListScreen(
+                            sections = sections,
+                            onLaunch = {
+                                // Marked on success only: a failed or dropped launch leaves nothing to come back from.
+                                launcher.app(it.component) { session.markListLaunch(SystemClock.elapsedRealtime()) }
+                                session.navigate(Screen.Home)
+                            },
+                            onSearch = { session.navigate(Screen.Search) },
+                            onSettings = { state.openSettings(SettingsRoute.Root); session.navigate(Screen.Settings) },
+                            onScrubTap = scrubTaps::onScrubTap,
+                            // Navigating away removes the screen from composition, so a list slid off to the right does not linger over Home.
+                            onClose = { session.navigate(Screen.Home) },
+                            // The sheet for this app: the same one a favorite has, with add/remove favorite in place of editing them all.
+                            onLongPress = { app ->
+                                gestureTick()
+                                state.openActionSheet(Entry(app.component, Target.App(app.component)), fromList = true)
+                            },
+                            // A swipe right shows the app's menu, as in search, lined up with the row.
+                            onSwipeRight = { app, bounds ->
+                                gestureTick()
+                                openAppMenu(Entry(app.component, Target.App(app.component)), bounds)
+                            },
+                            state = listState,
+                            haptics = data.settings.haptics,
+                            onTick = { deps.haptics.scrub(data.settings.scrubHaptic) },
+                            edgeScrub = edgeScrub,
+                        )
+                    }
                 }
-                AppListScreen(
-                    sections = sections,
-                    onLaunch = {
-                        // Marked on success only: a failed or dropped launch leaves nothing to come back from.
-                        launcher.app(it.component) { session.markListLaunch(SystemClock.elapsedRealtime()) }
-                        session.navigate(Screen.Home)
-                    },
-                    onSearch = { session.navigate(Screen.Search) },
-                    onSettings = { state.openSettings(SettingsRoute.Root); session.navigate(Screen.Settings) },
-                    onScrubTap = scrubTaps::onScrubTap,
-                    // Navigating away removes the screen from composition, so a list slid off to the right does not linger over Home.
-                    onClose = { session.navigate(Screen.Home) },
-                    // The sheet for this app: the same one a favorite has, with add/remove favorite in place of editing them all.
-                    onLongPress = { app ->
-                        gestureTick()
-                        state.openActionSheet(Entry(app.component, Target.App(app.component)), fromList = true)
-                    },
-                    // A swipe right shows the app's menu, as in search, lined up with the row.
-                    onSwipeRight = { app, bounds ->
-                        gestureTick()
-                        openAppMenu(Entry(app.component, Target.App(app.component)), bounds)
-                    },
-                    state = listState,
-                    haptics = data.settings.haptics,
-                    onTick = { deps.haptics.scrub(data.settings.scrubHaptic) },
-                    edgeScrub = edgeScrub,
-                )
-            }
-            Screen.Search -> Layer(enter = true) {
-                SearchHost(
-                    deps = deps, model = model, io = io, permissions = permissions,
-                    // The app's menu over the search: its own pop-up if it is a favorite, else its shortcuts.
-                    onAppMenu = { component, bounds ->
-                        gestureTick()
-                        openAppMenu(Entry(component, Target.App(component)), bounds)
-                    },
-                    onClose = { session.navigate(Screen.Home) },
-                    onCloseArmed = { gestureTick() },
-                    onOpenSettings = { launcher.intent(appDetails()) },
-                    onSettings = { state.openSettings(SettingsRoute.Search, fromSearch = true); session.navigate(Screen.Settings) },
-                    contactsDenied = !agenda.contactsGranted,
-                )
-            }
-            Screen.Editor -> {
-                val target by state.editorTarget.collectAsState()
-                val t = target
-                if (t == null) {
-                    // Nothing to edit (the state was lost): leave rather than show a layer that eats every touch.
-                    LaunchedEffect(Unit) { session.navigate(Screen.Home) }
-                } else Layer {
-                    EditorHost(
-                        deps = deps, model = model, io = io, target = t, apps = apps, permissions = permissions,
-                        labelFor = labels::of,
-                        onMessage = state::showMessage,
-                        openSettings = openSettingsPage,
-                        onSelectHiddenApps = {
-                            state.closeEditor()
-                            state.openSettings(SettingsRoute.HiddenApps)
-                            session.navigate(Screen.Settings)
+                Screen.Search -> Layer(enter = true) {
+                    OverWallpaper {
+                        SearchHost(
+                            deps = deps, model = model, io = io, permissions = permissions,
+                            // The app's menu over the search: its own pop-up if it is a favorite, else its shortcuts.
+                            onAppMenu = { component, bounds ->
+                                gestureTick()
+                                openAppMenu(Entry(component, Target.App(component)), bounds)
+                            },
+                            onClose = { session.navigate(Screen.Home) },
+                            onCloseArmed = { gestureTick() },
+                            onOpenSettings = { launcher.intent(appDetails()) },
+                            onSettings = { state.openSettings(SettingsRoute.Search, fromSearch = true); session.navigate(Screen.Settings) },
+                            contactsDenied = !agenda.contactsGranted,
+                        )
+                    }
+                }
+                Screen.Editor -> {
+                    val target by state.editorTarget.collectAsState()
+                    val t = target
+                    if (t == null) {
+                        // Nothing to edit (the state was lost): leave rather than show a layer that eats every touch.
+                        LaunchedEffect(Unit) { session.navigate(Screen.Home) }
+                    } else Layer {
+                        EditorHost(
+                            deps = deps, model = model, io = io, target = t, apps = apps, permissions = permissions,
+                            labelFor = labels::of,
+                            onMessage = state::showMessage,
+                            openSettings = openSettingsPage,
+                            onSelectHiddenApps = {
+                                state.closeEditor()
+                                state.openSettings(SettingsRoute.HiddenApps)
+                                session.navigate(Screen.Settings)
+                            },
+                            onClose = { state.closeEditor(); session.navigate(Screen.Home) },
+                        )
+                    }
+                }
+                Screen.Setup -> Layer {
+                    SetupHost(
+                        deps = deps, io = io, permissions = permissions, onMessage = state::showMessage,
+                        onFinish = {
+                            if (session.setupOrigin == SetupOrigin.FirstRun) {
+                                // Done and Skip both mean the owner has seen it, so it is not offered again.
+                                scope.launch { model.update { it.copy(settings = it.settings.copy(setupSeen = true)) } }
+                                session.navigate(Screen.Home)
+                            } else {
+                                state.openSettings(SettingsRoute.Advanced)
+                                session.navigate(Screen.Settings)
+                            }
                         },
-                        onClose = { state.closeEditor(); session.navigate(Screen.Home) },
                     )
                 }
-            }
-            Screen.Setup -> Layer {
-                SetupHost(
-                    deps = deps, io = io, permissions = permissions, onMessage = state::showMessage,
-                    onFinish = {
-                        if (session.setupOrigin == SetupOrigin.FirstRun) {
-                            // Done and Skip both mean the owner has seen it, so it is not offered again.
-                            scope.launch { model.update { it.copy(settings = it.settings.copy(setupSeen = true)) } }
-                            session.navigate(Screen.Home)
-                        } else {
-                            state.openSettings(SettingsRoute.Advanced)
-                            session.navigate(Screen.Settings)
-                        }
-                    },
-                )
-            }
-            Screen.Settings -> Layer {
-                val nav = remember { state.settingsNav() }
-                SettingsHost(
-                    deps = deps, model = model, io = io, nav = nav, permissions = permissions,
-                    onExit = { state.leaveSettings(session) },
-                    onFavorites = { openEditor(EditorTarget.Favorites) },
-                    onSetup = { state.openSettings(SettingsRoute.Advanced); session.openSetup(SetupOrigin.Settings) },
-                    onMessage = state::showMessage,
-                    homePreview = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail, weather = weatherForHome),
-                )
+                Screen.Settings -> Layer {
+                    val nav = remember { state.settingsNav() }
+                    SettingsHost(
+                        deps = deps, model = model, io = io, nav = nav, permissions = permissions,
+                        onExit = { state.leaveSettings(session) },
+                        onFavorites = { openEditor(EditorTarget.Favorites) },
+                        onSetup = { state.openSettings(SettingsRoute.Advanced); session.openSetup(SetupOrigin.Settings) },
+                        onMessage = state::showMessage,
+                        homePreview = HomeUiState(clock = clock, date = date, nextEvent = nextEvent, favorites = rows, anyStored = data.favorites.isNotEmpty(), nextEventTail = nextEventTail, weather = weatherForHome),
+                    )
+                }
             }
         }
 
@@ -817,6 +834,7 @@ private fun Layer(enter: Boolean = false, content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf(!enter) }
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(if (shown) 1f else 0f, tween(LAYER_ENTER_MS), label = "layer-enter")
+    LocalHomeCover.current.Report(remember { { progress } })
     val rise = with(LocalDensity.current) { LAYER_RISE.toPx() }
     Box(
         Modifier.fillMaxSize()
@@ -1194,12 +1212,22 @@ private fun lifecycleText(flow: Flow<String>): String {
 
 /** Puts the chosen colors in use, before anything under the shell reads them. */
 @Composable
-private fun ApplyTheme(model: ShellData) {
+private fun ApplyTheme(model: ShellData, ready: Boolean) {
     val settings = model.data.collectAsState().value.settings
     val context = LocalContext.current
     // A new wallpaper recreates the activity, so reading the system colors once per context is enough.
     val palette = remember(settings.theme, settings.dot, context) {
         Themes.palette(settings.theme, settings.dot) { Themes.materialYou(context) }
     }
-    if (Tokens.palette != palette) Tokens.palette = palette
+    val shown = remember(palette, settings.background) { Backgrounds.apply(palette, settings.background) }
+    val wallpaper = remember(settings.background, settings.dim, settings.pageDim) {
+        Backgrounds.wallpaper(settings.background, settings.dim, settings.pageDim)
+    }
+    if (Tokens.palette != shown) Tokens.palette = shown
+    if (Tokens.wallpaper != wallpaper) Tokens.wallpaper = wallpaper
+    // Only once the settings are read, or the defaults would switch a wallpaper window back.
+    val activity = context as? HomeActivity
+    LaunchedEffect(activity, ready, wallpaper != null) {
+        if (ready) activity?.matchWallpaper(wallpaper != null)
+    }
 }

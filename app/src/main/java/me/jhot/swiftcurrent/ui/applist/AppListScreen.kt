@@ -63,6 +63,7 @@ import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
+import me.jhot.swiftcurrent.ui.design.LocalHomeCover
 import me.jhot.swiftcurrent.ui.design.RowBounds
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.searchGlyph
@@ -179,6 +180,7 @@ internal fun AppListScreen(
     var closing by remember { mutableStateOf(false) }
     // Always on: a second Back mid-slide must be swallowed, not fall through to the activity. Setting the flag twice is harmless.
     BackHandler { closing = true }
+    LocalHomeCover.current.Report(remember { { 1f - slide.value } })
     LaunchedEffect(closing) {
         if (!closing) return@LaunchedEffect
         // Still held unseen for a first jump (a quick tap from Home): there is nothing on screen to slide.
@@ -199,7 +201,7 @@ internal fun AppListScreen(
         val viewport = with(density) { (maxHeight - topInset - listBottomPadding).roundToPx() }.coerceAtLeast(0)
         SideEffect { viewportPx.intValue = viewport }
 
-        Box(Modifier.matchParentSize().background(Tokens.surface)) {
+        Box(Modifier.matchParentSize().background(Tokens.pageFill(Tokens.surface))) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(top = topInset).graphicsLayer { this.alpha = if (awaitingJump) 0f else 1f }.testTag("applist"),
                 state = state,
@@ -216,7 +218,8 @@ internal fun AppListScreen(
                     }
                     stickyHeader(key = "h-${section.key}") {
                         Box(
-                            Modifier.fillMaxWidth().height(Tokens.rowHeight).graphicsLayer(onlyHere).background(Tokens.surface)
+                            Modifier.fillMaxWidth().height(Tokens.rowHeight).graphicsLayer(onlyHere)
+                                .then(if (Tokens.wallpaper == null) Modifier.background(Tokens.surface) else Modifier)
                                 .padding(horizontal = Tokens.homeGutter).testTag("header-${section.key}"),
                             contentAlignment = Alignment.CenterStart,
                         ) { AppText(section.key.toString(), AppType.heading) }

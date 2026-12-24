@@ -8,6 +8,12 @@
         <item name="android:windowShowWallpaper">false</item>
     </style>
 
+    <!-- Home when the background is the system wallpaper. The starting window stays black, from the manifest. -->
+    <style name="Theme.Swiftcurrent.Wallpaper" parent="Theme.Swiftcurrent">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
     <!-- The pin dialog floats over whatever asked for it. -->
     <style name="Theme.Swiftcurrent.Translucent" parent="Theme.Swiftcurrent">
         <item name="android:windowIsTranslucent">true</item>

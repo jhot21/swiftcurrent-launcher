@@ -27,6 +27,39 @@ class HomeActivityTest {
         assertEquals(0, flags and (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR))
     }
 
+    /** A window cannot start showing the wallpaper once it draws, so it has to be made that way. */
+    @Test
+    fun the_window_is_made_for_the_wallpaper_when_that_is_stored() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        WindowStyle.setWallpaper(app, true)
+        try {
+            val activity = Robolectric.buildActivity(HomeActivity::class.java).create().get()
+            val shows = activity.theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowShowWallpaper))
+            assertTrue(shows.getBoolean(0, false))
+            shows.recycle()
+        } finally {
+            WindowStyle.setWallpaper(app, false)
+        }
+    }
+
+    /** recreate() keeps the old window, which smears the wallpaper, so a change must start a new activity. */
+    @Test
+    fun a_window_of_the_wrong_kind_starts_over_once() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        try {
+            activity.matchWallpaper(false)
+            assertEquals(null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+            activity.matchWallpaper(true)
+            val again = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+            assertEquals(HomeActivity::class.java.name, again.component?.className)
+            assertTrue(again.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK != 0)
+            assertTrue(WindowStyle.wallpaper(app))
+        } finally {
+            WindowStyle.setWallpaper(app, false)
+        }
+    }
+
     private val homeIntent get() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
 
     // Android pauses a singleTask activity before it delivers onNewIntent, so a Home press on a

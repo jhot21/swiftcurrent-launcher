@@ -38,6 +38,7 @@ import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
+import me.jhot.swiftcurrent.ui.design.OverWallpaper
 import me.jhot.swiftcurrent.ui.design.SheetPush
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.weather.HomeWeather
@@ -92,112 +93,114 @@ fun HomeScreen(
     sheetPush: SheetPush? = null,
 ) {
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().background(Tokens.background)) {
-        val topInset = with(density) { insets.getTop(density).toDp() }
-        val bottomInset = with(density) { insets.getBottom(density).toDp() }
-        val metrics = homeMetrics(maxHeight.value, topInset.value, bottomInset.value, density.fontScale, bottomGapDp)
-        // The stored gap shrinks before a favorite is dropped; see FavoritesCapacity.fit.
-        val visible = state.favorites.filter { !it.missing }
-        val fit = FavoritesCapacity.fit(metrics, visible.size)
-        // Same spec as the rows, and a trailing spacer rather than padding: the gap is measured last, so a frame in which
-        // it runs ahead of the rows gives way first and never squashes a row or pushes the header out.
-        val gapDp by animateDpAsState(fit.gapDp.dp, tween(HOME_ROW_MS), label = "home-gap")
-        val capacity = FavoritesCapacity.maxRows(metrics)
-        androidx.compose.runtime.LaunchedEffect(capacity) { onCapacity(capacity) }
-        val shown = visible.take(fit.rows)
-        val rowHeight = (HomeLayoutDefaults.ROW_HEIGHT_DP * density.fontScale).dp
+    OverWallpaper {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Tokens.homeFill)) {
+            val topInset = with(density) { insets.getTop(density).toDp() }
+            val bottomInset = with(density) { insets.getBottom(density).toDp() }
+            val metrics = homeMetrics(maxHeight.value, topInset.value, bottomInset.value, density.fontScale, bottomGapDp)
+            // The stored gap shrinks before a favorite is dropped; see FavoritesCapacity.fit.
+            val visible = state.favorites.filter { !it.missing }
+            val fit = FavoritesCapacity.fit(metrics, visible.size)
+            // Same spec as the rows, and a trailing spacer rather than padding: the gap is measured last, so a frame in which
+            // it runs ahead of the rows gives way first and never squashes a row or pushes the header out.
+            val gapDp by animateDpAsState(fit.gapDp.dp, tween(HOME_ROW_MS), label = "home-gap")
+            val capacity = FavoritesCapacity.maxRows(metrics)
+            androidx.compose.runtime.LaunchedEffect(capacity) { onCapacity(capacity) }
+            val shown = visible.take(fit.rows)
+            val rowHeight = (HomeLayoutDefaults.ROW_HEIGHT_DP * density.fontScale).dp
 
-        Column(
-            Modifier.fillMaxSize()
-                .padding(top = topInset, bottom = bottomInset),
-            verticalArrangement = Arrangement.Bottom,
-        ) {
-            // The date and event lines take a tap along their whole row, gutters included, up to the edge strip an
-            // edge swipe owns (the same width the app list reserves for its alphabet).
-            val strip = this@BoxWithConstraints.maxWidth * ScrubberDefaults.STRIP_FRACTION
-            val agendaTap = Modifier.fillMaxWidth().padding(end = strip).clickable(onClick = onAgenda)
-                .padding(start = Tokens.homeGutter, end = (Tokens.homeGutter - strip).coerceAtLeast(0.dp))
-            Column(Modifier.fillMaxWidth()) {
-                // The clock keeps one node and one set of handlers whether or not weather is beside it. Its end gutter is
-                // only layout (the padding sits outside the tag), so with weather it gives that width to the readout.
-                val weather = state.weather
-                Row(
-                    Modifier.fillMaxWidth()
-                        // Before the layer, so what is measured is where the row rests, not where it was pushed to.
-                        .onGloballyPositioned {
-                            val top = it.positionInRoot().y
-                            sheetPush?.placeBlock(
-                                top = top,
-                                bottom = top + it.size.height,
-                                statusTop = with(density) { topInset.toPx() },
-                                windowHeight = this@BoxWithConstraints.constraints.maxHeight.toFloat(),
-                            )
-                        }
-                        .graphicsLayer { translationY = -(sheetPush?.shiftPx ?: 0f) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppText(
-                        state.clock, AppType.clock,
-                        Modifier.padding(start = Tokens.homeGutter, end = if (weather == null) Tokens.homeGutter else 0.dp)
-                            .flushStart(state.clock, AppType.clock)
-                            .testTag("clock").combinedClickable(
-                                onClickLabel = stringResource(R.string.home_clock_alarms),
-                                onLongClickLabel = stringResource(R.string.home_clock_open_app),
-                                onLongClick = onClockHold,
-                                onClick = onClock,
-                            ),
-                    )
-                    if (weather != null) {
-                        HomeWeatherBlock(weather, Modifier.weight(1f).padding(start = 8.dp, end = Tokens.homeGutter), onLongClick = onWeatherHold, onClick = onWeather)
-                    }
-                }
-                AppText(
-                    state.date, AppType.body, Modifier.testTag("date").then(agendaTap),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (state.nextEvent != null) {
-                    // Only the title gives way, so the time and the "+N" stay readable, as in Niagara.
-                    val tail = state.nextEventTail
+            Column(
+                Modifier.fillMaxSize()
+                    .padding(top = topInset, bottom = bottomInset),
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                // The date and event lines take a tap along their whole row, gutters included, up to the edge strip an
+                // edge swipe owns (the same width the app list reserves for its alphabet).
+                val strip = this@BoxWithConstraints.maxWidth * ScrubberDefaults.STRIP_FRACTION
+                val agendaTap = Modifier.fillMaxWidth().padding(end = strip).clickable(onClick = onAgenda)
+                    .padding(start = Tokens.homeGutter, end = (Tokens.homeGutter - strip).coerceAtLeast(0.dp))
+                Column(Modifier.fillMaxWidth()) {
+                    // The clock keeps one node and one set of handlers whether or not weather is beside it. Its end gutter is
+                    // only layout (the padding sits outside the tag), so with weather it gives that width to the readout.
+                    val weather = state.weather
                     Row(
-                        Modifier.testTag("event").padding(top = 4.dp).then(agendaTap)
-                            // One text with the whole line, so it reads and matches as before the split.
-                            .clearAndSetSemantics { text = AnnotatedString(state.nextEvent) },
+                        Modifier.fillMaxWidth()
+                            // Before the layer, so what is measured is where the row rests, not where it was pushed to.
+                            .onGloballyPositioned {
+                                val top = it.positionInRoot().y
+                                sheetPush?.placeBlock(
+                                    top = top,
+                                    bottom = top + it.size.height,
+                                    statusTop = with(density) { topInset.toPx() },
+                                    windowHeight = this@BoxWithConstraints.constraints.maxHeight.toFloat(),
+                                )
+                            }
+                            .graphicsLayer { translationY = -(sheetPush?.shiftPx ?: 0f) },
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppText(
-                            state.nextEvent.removeSuffix(tail), AppType.body,
-                            color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            state.clock, AppType.clock,
+                            Modifier.padding(start = Tokens.homeGutter, end = if (weather == null) Tokens.homeGutter else 0.dp)
+                                .flushStart(state.clock, AppType.clock)
+                                .testTag("clock").combinedClickable(
+                                    onClickLabel = stringResource(R.string.home_clock_alarms),
+                                    onLongClickLabel = stringResource(R.string.home_clock_open_app),
+                                    onLongClick = onClockHold,
+                                    onClick = onClock,
+                                ),
                         )
-                        if (tail.isNotEmpty()) {
-                            AppText(tail, AppType.body, Modifier.testTag("event-tail"), color = Tokens.dimText, maxLines = 1)
+                        if (weather != null) {
+                            HomeWeatherBlock(weather, Modifier.weight(1f).padding(start = 8.dp, end = Tokens.homeGutter), onLongClick = onWeatherHold, onClick = onWeather)
+                        }
+                    }
+                    AppText(
+                        state.date, AppType.body, Modifier.testTag("date").then(agendaTap),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (state.nextEvent != null) {
+                        // Only the title gives way, so the time and the "+N" stay readable, as in Niagara.
+                        val tail = state.nextEventTail
+                        Row(
+                            Modifier.testTag("event").padding(top = 4.dp).then(agendaTap)
+                                // One text with the whole line, so it reads and matches as before the split.
+                                .clearAndSetSemantics { text = AnnotatedString(state.nextEvent) },
+                        ) {
+                            AppText(
+                                state.nextEvent.removeSuffix(tail), AppType.body,
+                                color = Tokens.dimText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (tail.isNotEmpty()) {
+                                AppText(tail, AppType.body, Modifier.testTag("event-tail"), color = Tokens.dimText, maxLines = 1)
+                            }
                         }
                     }
                 }
-            }
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("favorites")) {
-                // One hint instead of an empty gap; it is no favorite, so it never counts toward capacity.
-                AnimatedRows(items = if (state.anyStored) emptyList() else listOf(Unit), key = { "hint" }) { _, _ ->
-                    DotRow(
-                        stringResource(R.string.home_add_favorites),
-                        Modifier.fillMaxWidth().height(rowHeight).testTag("empty-favorites-hint")
-                            .clickable(onClick = onAddFavorites)
-                            .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
-                        ellipsize = false,
-                    )
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("favorites")) {
+                    // One hint instead of an empty gap; it is no favorite, so it never counts toward capacity.
+                    AnimatedRows(items = if (state.anyStored) emptyList() else listOf(Unit), key = { "hint" }) { _, _ ->
+                        DotRow(
+                            stringResource(R.string.home_add_favorites),
+                            Modifier.fillMaxWidth().height(rowHeight).testTag("empty-favorites-hint")
+                                .clickable(onClick = onAddFavorites)
+                                .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
+                            ellipsize = false,
+                        )
+                    }
+                    AnimatedRows(items = shown, key = { it.entry.id }) { row, leaving ->
+                        DotRow(
+                            row.label,
+                            Modifier.fillMaxWidth().height(rowHeight).testTag("favorite-${row.entry.id}")
+                                // A row on its way out can no longer be tapped or used as a gesture target.
+                                .then(if (leaving) Modifier else Modifier.homeGestureTarget(row.entry).clickable { onItem(row.entry) })
+                                .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
+                            archived = row.archived,
+                            archivedTag = "archived-${row.entry.id}",
+                        )
+                    }
                 }
-                AnimatedRows(items = shown, key = { it.entry.id }) { row, leaving ->
-                    DotRow(
-                        row.label,
-                        Modifier.fillMaxWidth().height(rowHeight).testTag("favorite-${row.entry.id}")
-                            // A row on its way out can no longer be tapped or used as a gesture target.
-                            .then(if (leaving) Modifier else Modifier.homeGestureTarget(row.entry).clickable { onItem(row.entry) })
-                            .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
-                        archived = row.archived,
-                        archivedTag = "archived-${row.entry.id}",
-                    )
-                }
+                Spacer(Modifier.height(gapDp))
             }
-            Spacer(Modifier.height(gapDp))
         }
     }
 }

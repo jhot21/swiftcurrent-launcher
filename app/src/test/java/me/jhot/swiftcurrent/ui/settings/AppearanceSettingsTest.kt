@@ -23,8 +23,11 @@ class AppearanceSettingsTest {
 
     private val picked = mutableListOf<String>()
 
-    private fun show(theme: String = "swiftcurrent", dot: String = "theme") = compose.setContent {
-        AppearanceSettings(theme, dot, Palette.Swiftcurrent, onTheme = { picked += "theme:$it" }, onDot = { picked += "dot:$it" })
+    private fun show(theme: String = "swiftcurrent", dot: String = "theme", background: String = "black") = compose.setContent {
+        AppearanceSettings(
+            theme, dot, Palette.Swiftcurrent, onTheme = { picked += "theme:$it" }, onDot = { picked += "dot:$it" },
+            background = background, onBackground = { picked += "bg:$it" },
+        )
     }
 
     @Test
@@ -33,6 +36,23 @@ class AppearanceSettingsTest {
         compose.onNodeWithTag("theme-amber").performClick()
         compose.onNodeWithTag("dot-coral").performClick()
         assertEquals(listOf("theme:amber", "dot:coral"), picked)
+    }
+
+    @Test
+    fun the_darkness_sliders_show_only_with_the_wallpaper() {
+        show()
+        compose.onNodeWithTag("bg-navy").performClick()
+        compose.onNodeWithTag("bg-wallpaper").performScrollTo().performClick()
+        assertEquals(listOf("bg:navy", "bg:wallpaper"), picked)
+        compose.onNodeWithTag("dim").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_wallpaper_offers_both_darknesses() {
+        show(background = "wallpaper")
+        compose.onNodeWithTag("dim").assertExists()
+        compose.onNodeWithTag("page-dim").assertExists()
+        compose.onNodeWithTag("bg-change").assertExists()
     }
 
     @Test

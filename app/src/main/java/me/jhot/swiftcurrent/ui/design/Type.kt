@@ -68,5 +68,5 @@ fun AppText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
-    BasicText(text, modifier, style.copy(color = color, textAlign = textAlign), overflow = overflow, maxLines = maxLines)
+    BasicText(text, modifier, style.copy(color = color, textAlign = textAlign, shadow = LocalTextShadow.current ?: style.shadow), overflow = overflow, maxLines = maxLines)
 }
