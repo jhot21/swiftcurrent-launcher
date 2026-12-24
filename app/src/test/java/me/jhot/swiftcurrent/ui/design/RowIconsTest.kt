@@ -33,7 +33,7 @@ class RowIconsTest {
     private var shown by mutableStateOf<RowIcons?>(null)
 
     private fun icons(style: RowIconStyle, source: RowIconSource = RowIconSource { _, _, _ -> loads++; RowIcon(ImageBitmap(8, 8), false) }) =
-        RowIcons(style, source, 8, Dispatchers.Unconfined)
+        RowIcons(IconChoice(style), source, 8, Dispatchers.Unconfined)
 
     private fun show(target: Target? = app) = compose.setContent {
         CompositionLocalProvider(LocalRowIcons provides shown) { DotRow("Phone", target = target) }

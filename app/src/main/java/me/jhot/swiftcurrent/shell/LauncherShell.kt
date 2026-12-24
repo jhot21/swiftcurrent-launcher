@@ -135,6 +135,7 @@ import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.Backgrounds
 import me.jhot.swiftcurrent.ui.design.HomeCover
+import me.jhot.swiftcurrent.ui.design.IconChoice
 import me.jhot.swiftcurrent.ui.design.LocalHomeCover
 import me.jhot.swiftcurrent.ui.design.LocalRowIcons
 import me.jhot.swiftcurrent.ui.design.LocalSheetPush
@@ -1224,8 +1225,9 @@ private fun rememberRowIcons(deps: LauncherDependencies, model: ShellData, io: C
     // A broken change flow only costs the refresh, as it does for the app list itself.
     val installs by produceState(0, deps) { deps.catalog.changes.catch {}.collect { value++ } }
     val size = with(LocalDensity.current) { Tokens.rowIconSize.roundToPx() }
-    val style = RowIconStyle.of(data.settings.rowIcons)
-    return remember(deps, style, size, installs, data.userShortcuts) { RowIcons(style, deps.rowIcons, size, io) }
+    val settings = data.settings
+    val choice = IconChoice(RowIconStyle.of(settings.rowIcons), settings.iconPack, settings.tintIconPack)
+    return remember(deps, choice, size, installs, data.userShortcuts) { RowIcons(choice, deps.rowIcons, size, io) }
 }
 
 /** Puts the chosen colors in use, before anything under the shell reads them. */

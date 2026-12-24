@@ -25,6 +25,9 @@ enum class RowIconStyle(val id: String) {
     None("none"),
     Apps("apps"),
     Themed("themed"),
+
+    /** From an installed icon pack, which `Settings.iconPack` names. */
+    Pack("pack"),
     ;
 
     companion object {
@@ -32,12 +35,20 @@ enum class RowIconStyle(val id: String) {
     }
 }
 
+/** An installed icon pack. */
+data class IconPack(val packageName: String, val label: String)
+
+/** How icons are to be had. [pack] matters to [RowIconStyle.Pack] only; [tint] draws its icons in the text color. */
+data class IconChoice(val style: RowIconStyle, val pack: String = "", val tint: Boolean = false)
+
 /** [tint] for a one-color icon, which is drawn in the text color. */
 class RowIcon(val bitmap: ImageBitmap, val tint: Boolean)
 
 /** Where row icons come from. Blocking. Null where there is none to show, and the row keeps its dot. */
 fun interface RowIconSource {
-    fun load(target: Target, themed: Boolean, sizePx: Int): RowIcon?
+    fun load(target: Target, choice: IconChoice, sizePx: Int): RowIcon?
+
+    fun packs(): List<IconPack> = emptyList()
 
     companion object {
         val None = RowIconSource { _, _, _ -> null }
@@ -45,11 +56,11 @@ fun interface RowIconSource {
 }
 
 /**
- * The icons of one [style], each loaded once. A new instance is made when the style or what is installed changes,
+ * The icons of one [choice], each loaded once. A new instance is made when the choice or what is installed changes,
  * which is how the cache is emptied.
  */
 class RowIcons(
-    val style: RowIconStyle,
+    val choice: IconChoice,
     private val source: RowIconSource,
     private val sizePx: Int,
     val io: CoroutineDispatcher,
@@ -63,7 +74,7 @@ class RowIcons(
 
     fun load(target: Target): Loaded = cache.getOrPut(target) {
         // Another app's resources can be broken in any way; that costs its icon, never the row.
-        Loaded(runCatching { source.load(target, style == RowIconStyle.Themed, sizePx) }.getOrNull())
+        Loaded(runCatching { source.load(target, choice, sizePx) }.getOrNull())
     }
 }
 
@@ -77,7 +88,7 @@ val LocalRowIcons = compositionLocalOf<RowIcons?> { null }
 @Composable
 fun RowLead(target: Target?) {
     val icons = LocalRowIcons.current
-    val style = icons?.style ?: RowIconStyle.Dot
+    val style = icons?.choice?.style ?: RowIconStyle.Dot
     if (style == RowIconStyle.None) {
         Spacer(Modifier.size(Tokens.dotSize))
         return

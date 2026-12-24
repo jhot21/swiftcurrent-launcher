@@ -9,6 +9,7 @@ import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
+import me.jhot.swiftcurrent.ui.design.RowIconStyle
 
 /** Pure partial writes for `LauncherStore.update`, so each settings change is one atomic step. */
 object SettingsEdits {
@@ -66,6 +67,12 @@ object SettingsEdits {
 
     fun setRowIcons(d: LauncherData, id: String): LauncherData =
         d.copy(settings = d.settings.copy(rowIcons = id))
+
+    fun setIconPack(d: LauncherData, packageName: String): LauncherData =
+        d.copy(settings = d.settings.copy(rowIcons = RowIconStyle.Pack.id, iconPack = packageName))
+
+    fun setTintIconPack(d: LauncherData, on: Boolean): LauncherData =
+        d.copy(settings = d.settings.copy(tintIconPack = on))
 
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))

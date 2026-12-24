@@ -41,6 +41,7 @@ import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
+import me.jhot.swiftcurrent.ui.design.IconPack
 import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.home.HomeUiState
 import me.jhot.swiftcurrent.ui.settings.AdvancedSettings
@@ -327,6 +328,14 @@ fun SettingsHost(
                     onDarkText = { on -> edit { SettingsEdits.setDarkText(it, on) } },
                     onVeil = { v -> edit { SettingsEdits.setVeil(it, v) } },
                     rowIcons = data.settings.rowIcons,
+                    // Asked each time the page opens, so a pack installed since is listed.
+                    iconPacks = produceState(emptyList<IconPack>(), deps) {
+                        value = withContext(io) { runCatching { deps.rowIcons.packs() }.getOrDefault(emptyList()) }
+                    }.value,
+                    iconPack = data.settings.iconPack,
+                    tintIconPack = data.settings.tintIconPack,
+                    onIconPack = { pack -> edit { SettingsEdits.setIconPack(it, pack) } },
+                    onTintIconPack = { on -> edit { SettingsEdits.setTintIconPack(it, on) } },
                     onRowIcons = { id -> edit { SettingsEdits.setRowIcons(it, id) } },
                     sampleApps = apps.take(2).map { it.label to Target.App(it.component) },
                     onChangeWallpaper = { start(Intent(Intent.ACTION_SET_WALLPAPER)) },

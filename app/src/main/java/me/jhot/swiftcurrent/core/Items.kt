@@ -225,6 +225,9 @@ data class Settings(
     val veil: Int = 55,
     /** What leads a row, see `RowIconStyle`. */
     val rowIcons: String = "dot",
+    /** The package of the icon pack in use, and whether its icons are drawn in the text color. */
+    val iconPack: String = "",
+    val tintIconPack: Boolean = false,
     /** A tick on each letter change while scrubbing the app list. Defaulted so older data decodes. */
     val haptics: Boolean = true,
     /**

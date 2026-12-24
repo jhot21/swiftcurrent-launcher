@@ -356,6 +356,9 @@
     <string name="icons_apps">App icons</string>
     <string name="icons_themed">Themed icons</string>
     <string name="icons_themed_desc">One color; apps without one keep the dot</string>
+    <string name="icons_pack_desc">Icon pack; apps it lacks keep the dot</string>
+    <string name="icons_tint">Tint pack icons</string>
+    <string name="icons_tint_desc">Draw them in the text color</string>
     <string name="theme_swiftcurrent">Swiftcurrent</string>
     <string name="theme_you">Wallpaper colors</string>
     <string name="theme_you_desc">Material You, taken from your wallpaper</string>

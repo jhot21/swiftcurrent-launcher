@@ -1,11 +1,15 @@
 package me.jhot.swiftcurrent.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.jhot.swiftcurrent.ui.design.IconPack
 import me.jhot.swiftcurrent.ui.design.Palette
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -53,6 +57,23 @@ class AppearanceSettingsTest {
         compose.onNodeWithTag("dim").assertExists()
         compose.onNodeWithTag("page-dim").assertExists()
         compose.onNodeWithTag("bg-change").assertExists()
+    }
+
+    @Test
+    fun installed_packs_are_offered_and_only_the_chosen_one_can_be_tinted() {
+        var chosen by mutableStateOf("")
+        compose.setContent {
+            AppearanceSettings(
+                "swiftcurrent", "theme", Palette.Swiftcurrent, onTheme = {}, onDot = {},
+                rowIcons = if (chosen.isEmpty()) "dot" else "pack", iconPacks = listOf(IconPack("p.one", "One")),
+                iconPack = chosen, onIconPack = { chosen = it },
+            )
+        }
+        compose.onNodeWithTag("tint-pack").assertDoesNotExist()
+        compose.onNodeWithTag("pack-p.one").performScrollTo().performClick()
+        compose.onNodeWithTag("pack-chosen-p.one", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("tint-pack").assertExists()
+        compose.onNodeWithTag("icons-chosen-dot", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

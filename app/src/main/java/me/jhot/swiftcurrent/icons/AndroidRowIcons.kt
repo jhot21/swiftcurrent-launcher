@@ -12,26 +12,36 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.shortcuts.userShortcutId
+import me.jhot.swiftcurrent.ui.design.IconChoice
 import me.jhot.swiftcurrent.ui.design.RowIcon
 import me.jhot.swiftcurrent.ui.design.RowIconSource
+import me.jhot.swiftcurrent.ui.design.RowIconStyle
 
 /** Icons as the system has them. [userShortcutIcon] gives the stored picture of a shortcut the owner made. */
 class AndroidRowIcons(context: Context, private val userShortcutIcon: (id: String) -> ByteArray?) : RowIconSource {
     private val context = context.applicationContext
     private val packageManager = context.packageManager
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val iconPacks = IconPacks(context)
 
-    override fun load(target: Target, themed: Boolean, sizePx: Int): RowIcon? = when (target) {
-        is Target.App -> app(target.component, themed, sizePx)
-        // A shortcut has no one-color form.
-        is Target.Shortcut -> if (themed) null else shortcut(target.key, sizePx)
+    override fun packs() = iconPacks.installed()
+
+    override fun load(target: Target, choice: IconChoice, sizePx: Int): RowIcon? = when (target) {
+        is Target.App -> app(target.component, choice, sizePx)
+        // Neither themes nor packs cover shortcuts.
+        is Target.Shortcut -> if (choice.style == RowIconStyle.Apps) shortcut(target.key, sizePx) else null
         Target.Folder -> null
     }
 
-    private fun app(component: String, themed: Boolean, sizePx: Int): RowIcon? {
+    private fun app(component: String, choice: IconChoice, sizePx: Int): RowIcon? {
         val name = ComponentName.unflattenFromString(component) ?: return null
+        if (choice.style == RowIconStyle.Pack) {
+            val density = context.resources.displayMetrics.densityDpi
+            val icon = iconPacks.icon(choice.pack, name.flattenToString(), density) ?: return null
+            return RowIcon(icon.toBitmap(sizePx, sizePx).asImageBitmap(), tint = choice.tint)
+        }
         val icon = packageManager.getActivityIcon(name)
-        if (!themed) return full(icon, sizePx)
+        if (choice.style != RowIconStyle.Themed) return full(icon, sizePx)
         val glyph = (icon as? AdaptiveIconDrawable)?.monochrome ?: return null
         return RowIcon(visiblePart(glyph, sizePx).asImageBitmap(), tint = true)
     }

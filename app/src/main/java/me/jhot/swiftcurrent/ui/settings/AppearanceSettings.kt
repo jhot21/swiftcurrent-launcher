@@ -31,6 +31,7 @@ import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Backgrounds
 import me.jhot.swiftcurrent.ui.design.DotColor
 import me.jhot.swiftcurrent.ui.design.DotRow
+import me.jhot.swiftcurrent.ui.design.IconPack
 import me.jhot.swiftcurrent.ui.design.Palette
 import me.jhot.swiftcurrent.ui.design.RowIconStyle
 import me.jhot.swiftcurrent.ui.design.SettingsPage
@@ -66,6 +67,11 @@ fun AppearanceSettings(
     onRowIcons: (String) -> Unit = {},
     /** Installed apps to draw the sample with, so it shows their icons; without any it has stand-in names. */
     sampleApps: List<Pair<String, Target>> = emptyList(),
+    iconPacks: List<IconPack> = emptyList(),
+    iconPack: String = "",
+    tintIconPack: Boolean = false,
+    onIconPack: (String) -> Unit = {},
+    onTintIconPack: (Boolean) -> Unit = {},
 ) {
     val names = mapOf(
         Themes.SWIFTCURRENT to stringResource(R.string.theme_swiftcurrent),
@@ -111,6 +117,11 @@ fun AppearanceSettings(
         Triple(RowIconStyle.Apps, stringResource(R.string.icons_apps), null),
         Triple(RowIconStyle.Themed, stringResource(R.string.icons_themed), stringResource(R.string.icons_themed_desc)),
     )
+    val tintTitle = stringResource(R.string.icons_tint)
+    val tintDesc = stringResource(R.string.icons_tint_desc)
+    val packDesc = stringResource(R.string.icons_pack_desc)
+    val shownStyle = RowIconStyle.of(rowIcons)
+    val shownPack = iconPack.takeIf { shownStyle == RowIconStyle.Pack }
     val youDesc = stringResource(R.string.theme_you_desc)
     val themeSection = stringResource(R.string.appearance_theme_section)
     val dotSection = stringResource(R.string.appearance_dot_section)
@@ -162,11 +173,35 @@ fun AppearanceSettings(
                     description = description,
                     onClick = { onRowIcons(style.id) },
                     modifierTag = "icons-${style.id}",
-                    trailing = if (style == RowIconStyle.of(rowIcons)) {
+                    trailing = if (style == shownStyle) {
                         { Box(Modifier.size(20.dp).testTag("icons-chosen-${style.id}").checkGlyph(Tokens.text, 2.dp)) }
                     } else {
                         null
                     },
+                )
+            }
+            iconPacks.forEach { pack ->
+                row(
+                    icon = {},
+                    title = pack.label,
+                    description = packDesc,
+                    onClick = { onIconPack(pack.packageName) },
+                    modifierTag = "pack-${pack.packageName}",
+                    trailing = if (pack.packageName == shownPack) {
+                        { Box(Modifier.size(20.dp).testTag("pack-chosen-${pack.packageName}").checkGlyph(Tokens.text, 2.dp)) }
+                    } else {
+                        null
+                    },
+                )
+            }
+            if (iconPacks.any { it.packageName == shownPack }) {
+                row(
+                    icon = {},
+                    title = tintTitle,
+                    description = tintDesc,
+                    onClick = { onTintIconPack(!tintIconPack) },
+                    modifierTag = "tint-pack",
+                    trailing = { Toggle(tintIconPack, tintTitle, "toggle-tint-pack", onTintIconPack) },
                 )
             }
             section(backgroundSection)
