@@ -335,6 +335,7 @@
     <string name="appearance_sample_second">Messages</string>
     <string name="appearance_background_section">Background</string>
     <string name="background_black">Black</string>
+    <string name="background_paper">Paper</string>
     <string name="background_slate">Slate</string>
     <string name="background_navy">Navy</string>
     <string name="background_forest">Forest</string>
@@ -345,6 +346,10 @@
     <string name="background_change_wallpaper">Change wallpaper</string>
     <string name="background_dim">Darken Home: %1$d%%</string>
     <string name="background_page_dim">App list and search: %1$d%% dark</string>
+    <string name="appearance_dark_text">Dark text</string>
+    <string name="appearance_dark_text_desc">For pale backgrounds and wallpapers</string>
+    <string name="background_veil">Lighten Home: %1$d%%</string>
+    <string name="background_page_veil">App list and search: %1$d%% light</string>
     <string name="theme_swiftcurrent">Swiftcurrent</string>
     <string name="theme_you">Wallpaper colors</string>
     <string name="theme_you_desc">Material You, taken from your wallpaper</string>

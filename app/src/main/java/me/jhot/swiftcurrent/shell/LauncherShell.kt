@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.shell
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -1219,12 +1221,25 @@ private fun ApplyTheme(model: ShellData, ready: Boolean) {
     val palette = remember(settings.theme, settings.dot, context) {
         Themes.palette(settings.theme, settings.dot) { Themes.materialYou(context) }
     }
-    val shown = remember(palette, settings.background) { Backgrounds.apply(palette, settings.background) }
-    val wallpaper = remember(settings.background, settings.dim, settings.pageDim) {
-        Backgrounds.wallpaper(settings.background, settings.dim, settings.pageDim)
+    val shown = remember(palette, settings.background, settings.darkText) {
+        Backgrounds.apply(palette, settings.background, settings.darkText)
+    }
+    val dim = if (settings.darkText) settings.veil else settings.dim
+    val wallpaper = remember(settings.background, dim, settings.pageDim) {
+        Backgrounds.wallpaper(settings.background, dim, settings.pageDim)
     }
     if (Tokens.palette != shown) Tokens.palette = shown
     if (Tokens.wallpaper != wallpaper) Tokens.wallpaper = wallpaper
+    // The bars' icons have to contrast with whatever is under them.
+    val window = (context as? Activity)?.window
+    LaunchedEffect(window, settings.darkText) {
+        window?.let {
+            WindowCompat.getInsetsController(it, it.decorView).apply {
+                isAppearanceLightStatusBars = settings.darkText
+                isAppearanceLightNavigationBars = settings.darkText
+            }
+        }
+    }
     // Only once the settings are read, or the defaults would switch a wallpaper window back.
     val activity = context as? HomeActivity
     LaunchedEffect(activity, ready, wallpaper != null) {

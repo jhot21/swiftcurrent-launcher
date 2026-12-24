@@ -58,6 +58,12 @@ object SettingsEdits {
     fun setPageDim(d: LauncherData, percent: Int): LauncherData =
         d.copy(settings = d.settings.copy(pageDim = percent))
 
+    fun setDarkText(d: LauncherData, on: Boolean): LauncherData =
+        d.copy(settings = d.settings.copy(darkText = on))
+
+    fun setVeil(d: LauncherData, percent: Int): LauncherData =
+        d.copy(settings = d.settings.copy(veil = percent))
+
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 

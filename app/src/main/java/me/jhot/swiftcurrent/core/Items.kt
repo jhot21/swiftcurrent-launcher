@@ -220,6 +220,9 @@ data class Settings(
     val background: String = "black",
     val dim: Int = 40,
     val pageDim: Int = 70,
+    /** Dark text on pale surfaces; over a wallpaper it is paled by [veil] percent in place of darkened by [dim]. */
+    val darkText: Boolean = false,
+    val veil: Int = 55,
     /** A tick on each letter change while scrubbing the app list. Defaulted so older data decodes. */
     val haptics: Boolean = true,
     /**

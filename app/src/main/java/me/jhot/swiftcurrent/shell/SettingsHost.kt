@@ -321,6 +321,10 @@ fun SettingsHost(
                     onBackground = { id -> edit { SettingsEdits.setBackground(it, id) } },
                     onDim = { v -> edit { SettingsEdits.setDim(it, v) } },
                     onPageDim = { v -> edit { SettingsEdits.setPageDim(it, v) } },
+                    darkText = data.settings.darkText,
+                    veil = data.settings.veil,
+                    onDarkText = { on -> edit { SettingsEdits.setDarkText(it, on) } },
+                    onVeil = { v -> edit { SettingsEdits.setVeil(it, v) } },
                     onChangeWallpaper = { start(Intent(Intent.ACTION_SET_WALLPAPER)) },
                 )
             }

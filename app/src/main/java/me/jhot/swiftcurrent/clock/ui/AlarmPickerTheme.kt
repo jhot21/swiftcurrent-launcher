@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -34,7 +35,9 @@ internal fun AlarmPickerTheme(content: @Composable () -> Unit) {
 /** A picked hour or minute box and the range between two picked days: between the dialog's grey and the accent. */
 internal fun pickerColors(): ColorScheme {
     val selected = AlarmLook.accent.copy(alpha = 0.3f).compositeOver(Tokens.card)
-    return darkColorScheme(
+    // Material's own defaults fill every role not named here, so they have to be of the right brightness.
+    val base = if (Tokens.darkText) lightColorScheme() else darkColorScheme()
+    return base.copy(
         primary = AlarmLook.accent,
         onPrimary = AlarmLook.onAccent,
         primaryContainer = selected,

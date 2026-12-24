@@ -34,6 +34,7 @@ import me.jhot.swiftcurrent.ui.design.Palette
 import me.jhot.swiftcurrent.ui.design.SettingsPage
 import me.jhot.swiftcurrent.ui.design.StepSlider
 import me.jhot.swiftcurrent.ui.design.Themes
+import me.jhot.swiftcurrent.ui.design.Toggle
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.checkGlyph
 
@@ -55,6 +56,10 @@ fun AppearanceSettings(
     onDim: (Int) -> Unit = {},
     onPageDim: (Int) -> Unit = {},
     onChangeWallpaper: () -> Unit = {},
+    darkText: Boolean = false,
+    veil: Int = Backgrounds.VEIL_DEFAULT,
+    onDarkText: (Boolean) -> Unit = {},
+    onVeil: (Int) -> Unit = {},
 ) {
     val names = mapOf(
         Themes.SWIFTCURRENT to stringResource(R.string.theme_swiftcurrent),
@@ -74,7 +79,7 @@ fun AppearanceSettings(
         DotColor.Purple.id to stringResource(R.string.dot_purple),
     )
     val solidNames = mapOf(
-        Backgrounds.BLACK to stringResource(R.string.background_black),
+        Backgrounds.BLACK to stringResource(if (darkText) R.string.background_paper else R.string.background_black),
         "slate" to stringResource(R.string.background_slate),
         "navy" to stringResource(R.string.background_navy),
         "forest" to stringResource(R.string.background_forest),
@@ -85,8 +90,10 @@ fun AppearanceSettings(
     val wallpaperTitle = stringResource(R.string.background_wallpaper)
     val wallpaperDesc = stringResource(R.string.background_wallpaper_desc)
     val changeTitle = stringResource(R.string.background_change_wallpaper)
-    val homeDim = stringResource(R.string.background_dim, dim)
-    val listDim = stringResource(R.string.background_page_dim, pageDim)
+    val homeDim = if (darkText) stringResource(R.string.background_veil, veil) else stringResource(R.string.background_dim, dim)
+    val listDim = stringResource(if (darkText) R.string.background_page_veil else R.string.background_page_dim, pageDim)
+    val darkTitle = stringResource(R.string.appearance_dark_text)
+    val darkDesc = stringResource(R.string.appearance_dark_text_desc)
     val shownBackground = when {
         background == Backgrounds.WALLPAPER || background in Backgrounds.COLORS -> background
         else -> Backgrounds.BLACK
@@ -103,6 +110,7 @@ fun AppearanceSettings(
             section(themeSection)
             Themes.IDS.forEach { id ->
                 val colors = Themes.palette(id, DotColor.THEME) { materialYou }
+                    .let { if (darkText) Backgrounds.apply(it, Backgrounds.BLACK, darkText = true) else it }
                 row(
                     icon = { Swatch(colors.dot, colors.text) },
                     title = names.getValue(id),
@@ -116,14 +124,30 @@ fun AppearanceSettings(
                     },
                 )
             }
+            row(
+                icon = {},
+                title = darkTitle,
+                description = darkDesc,
+                onClick = { onDarkText(!darkText) },
+                modifierTag = "dark-text",
+                trailing = { Toggle(darkText, darkTitle, "toggle-dark-text", onDarkText) },
+            )
             section(dotSection)
             custom {
-                val own = Themes.palette(shownTheme, DotColor.THEME) { materialYou }.dot
-                Dots("dot", listOf(DotColor.THEME to own) + DotColor.entries.map { it.id to it.color }, shownDot, dotNames, onDot)
+                // Each swatch is the dot that choice would draw, darkened under dark text like the dot itself.
+                val colors = (listOf(DotColor.THEME) + DotColor.entries.map { it.id }).map { id ->
+                    val palette = Themes.palette(shownTheme, id) { materialYou }
+                    id to Backgrounds.apply(palette, Backgrounds.BLACK, darkText).dot
+                }
+                Dots("dot", colors, shownDot, dotNames, onDot)
             }
             section(backgroundSection)
             custom {
-                val solids = listOf(Backgrounds.BLACK to Color.Black) + Backgrounds.COLORS.map { it.key to it.value }
+                val solids = if (darkText) {
+                    Backgrounds.PALE.toList()
+                } else {
+                    listOf(Backgrounds.BLACK to Color.Black) + Backgrounds.COLORS.toList()
+                }
                 Dots("bg", solids, shownBackground, solidNames, onBackground)
             }
             val onWallpaper = shownBackground == Backgrounds.WALLPAPER
@@ -140,7 +164,13 @@ fun AppearanceSettings(
                 },
             )
             if (onWallpaper) {
-                custom { Darkness(homeDim, dim, Backgrounds.DIM_MAX, "dim", onDim) }
+                custom {
+                    if (darkText) {
+                        Darkness(homeDim, veil, Backgrounds.DIM_MAX, "dim", onVeil)
+                    } else {
+                        Darkness(homeDim, dim, Backgrounds.DIM_MAX, "dim", onDim)
+                    }
+                }
                 custom { Darkness(listDim, pageDim, 100, "page-dim", onPageDim) }
                 row(icon = {}, title = changeTitle, onClick = onChangeWallpaper, modifierTag = "bg-change")
             }

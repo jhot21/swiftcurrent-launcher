@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /** One color per role. [Swiftcurrent] is the app's own look and the default. */
@@ -49,8 +50,11 @@ object Tokens {
     /** Set while the system wallpaper shows behind the launcher. */
     var wallpaper by mutableStateOf<Wallpaper?>(null)
 
+    /** Whether the colors in use are dark text on pale surfaces. */
+    val darkText: Boolean get() = text.luminance() < 0.5f
+
     /** What Home paints behind itself. */
-    val homeFill: Color get() = wallpaper?.let { Color.Black.copy(alpha = it.home) } ?: background
+    val homeFill: Color get() = wallpaper?.let { (if (darkText) Color.White else Color.Black).copy(alpha = it.home) } ?: background
 
     /** What the app list and search paint behind themselves, [color] being theirs without a wallpaper. */
     fun pageFill(color: Color): Color = wallpaper?.let { color.copy(alpha = it.page) } ?: color
