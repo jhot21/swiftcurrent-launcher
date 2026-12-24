@@ -433,7 +433,7 @@ private fun ShellContent(
     val gestureTargets = remember { HomeGestureTargets() }
 
     // The card opens beside the row it came from; an entry that is not a Home row (a folder inside a pop-up) has no anchor.
-    // One short tick when a gesture opens something, at the owner's chosen strength.
+    // One short tick when a gesture or a tapped folder opens something, at the owner's chosen strength.
     fun gestureTick() {
         if (data.settings.haptics) deps.haptics.gesture(data.settings.gestureHaptic)
     }
@@ -456,7 +456,7 @@ private fun ShellContent(
             // A menu opened over Search ends the search, but only once the launch worked: a failed one keeps the query.
             is TapAction.Launch -> { state.dismissOverlay(); launcher.app(action.component, ::leaveSearch) }
             is TapAction.LaunchShortcut -> { state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(action.key) } }
-            TapAction.OpenPopup -> openPopup(entry)
+            TapAction.OpenPopup -> { gestureTick(); openPopup(entry) }
         }
     }
 
@@ -689,7 +689,8 @@ private fun ShellContent(
                 labelOf = labels::of,
                 onDismiss = state::dismissTop,
                 // A folder opens over this sheet, lined up with its line; anything else launches.
-                onEntry = { e, bounds -> if (e.target is Target.Folder) state.openPopup(e, bounds) else activate(e) },
+                // A folder ticks on a tap as it does on a swipe.
+                onEntry = { e, bounds -> if (e.target is Target.Folder) { gestureTick(); state.openPopup(e, bounds) } else activate(e) },
                 // An app's own menu over this one: its pop-up if it is a favorite, else its shortcuts.
                 onEntrySwipe = { e, bounds -> gestureTick(); openAppMenu(e, bounds) },
                 onShortcut = { shortcut -> state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(shortcut.id) } },

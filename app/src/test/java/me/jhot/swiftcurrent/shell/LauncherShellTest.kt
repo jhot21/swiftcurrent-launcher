@@ -1594,6 +1594,26 @@ class LauncherShellTest {
     }
 
     @Test
+    fun tapping_a_folder_ticks_like_swiping_it_open() {
+        val deps = start()
+        compose.onNodeWithTag("favorite-fav-folder").performClick()
+        waitForTag("popup-edit")
+        assertEquals(listOf("gesture:20"), deps.recordedHaptics.ticks.toList())
+    }
+
+    @Test
+    fun tapping_a_folder_inside_a_popup_ticks_too() {
+        val inner = Entry("inner", Target.Folder, customLabel = "Inner", popup = Popup(listOf(PopupRow.Item(folderMember))))
+        val outer = Entry("outer", Target.Folder, customLabel = "Outer", popup = Popup(listOf(PopupRow.Item(inner))))
+        val deps = start(LauncherData(favorites = listOf(outer)))
+        compose.onNodeWithTag("favorite-outer").performClick()
+        waitForTag("popup-edit")
+        compose.onNodeWithText("Inner").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("gesture:20", "gesture:20"), deps.recordedHaptics.ticks.toList())
+    }
+
+    @Test
     fun no_tick_when_haptics_are_off() {
         val deps = start(LauncherData(favorites = favorites, settings = me.jhot.swiftcurrent.core.Settings(setupSeen = true, haptics = false)))
         compose.onNodeWithTag("favorite-fav-alpha").performTouchInput { longClick() }
