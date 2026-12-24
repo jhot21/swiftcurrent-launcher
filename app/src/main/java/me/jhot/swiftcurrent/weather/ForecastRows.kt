@@ -84,13 +84,20 @@ class PeriodGraph(
     val humidity: List<Int?>,
     val tempUnit: TempUnit,
     val windUnit: WindUnit,
+    /** Where the period ends, when the window runs on past it. */
+    val periodEnd: Instant? = null,
 )
+
+/** The least a graph covers, the length of a whole day or night, so a period nearly over does not shrink to a dot. */
+private val MIN_WINDOW = Duration.ofHours(12)
 
 fun periodGraph(series: ForecastSeries, period: Period, now: Instant, units: Units): PeriodGraph? {
     val from = maxOf(period.start, now)
-    val to = period.end
+    if (from >= period.end) return null
+    // Only as far as the series goes: past it there is nothing to draw.
+    val seriesEnd = series.start.plus(Duration.ofHours(series.temperatureC.size.toLong()))
+    val to = maxOf(period.end, minOf(from.plus(MIN_WINDOW), seriesEnd))
     val spanMillis = Duration.between(from, to).toMillis()
-    if (spanMillis <= 0) return null
     val count = ((spanMillis + MILLIS_PER_HOUR - 1) / MILLIS_PER_HOUR).toInt()
     val indexes = List(count) { n ->
         val sample = from.plus(Duration.ofHours(n.toLong()))
@@ -111,6 +118,7 @@ fun periodGraph(series: ForecastSeries, period: Period, now: Instant, units: Uni
         humidity = slice(series.humidityPercent),
         tempUnit = units.temp,
         windUnit = units.wind,
+        periodEnd = period.end.takeIf { to > it },
     )
     val any = listOf(graph.temperature, graph.feelsLike, graph.wind, graph.gust, graph.precip, graph.sky, graph.humidity)
         .any { list -> list.any { it != null } }

@@ -151,13 +151,44 @@ class ForecastRowsTest {
     )
 
     @Test
-    fun window_is_clipped_to_now_for_the_period_in_progress() {
+    fun window_starts_now_for_the_period_in_progress() {
         val s = series(at("2026-12-16", 6), 48)
         val g = periodGraph(s, dayToday, at("2026-12-16", 10), metric)!!
         assertEquals(at("2026-12-16", 10), g.from)
-        assertEquals(at("2026-12-16", 18), g.to)
-        assertEquals(8, g.temperature.size)
+        assertEquals(at("2026-12-16", 22), g.to)
+        assertEquals(12, g.temperature.size)
         assertEquals(4.0, g.temperature.first()!!, 0.0001)
+    }
+
+    @Test
+    fun a_nearly_over_period_still_shows_twelve_hours_and_marks_where_it_ends() {
+        val g = periodGraph(series(at("2026-12-16", 6), 48), dayToday, at("2026-12-16", 17, 15), metric)!!
+        assertEquals(at("2026-12-17", 5, 15), g.to)
+        assertEquals(at("2026-12-16", 18), g.periodEnd)
+        assertEquals(12, g.temperature.size)
+    }
+
+    @Test
+    fun a_full_period_is_unchanged_and_has_no_end_mark() {
+        val g = periodGraph(series(at("2026-12-16", 6), 48), dayToday, at("2026-12-16", 6), metric)!!
+        assertEquals(at("2026-12-16", 18), g.to)
+        assertNull(g.periodEnd)
+    }
+
+    @Test
+    fun the_window_is_not_stretched_past_the_end_of_the_series() {
+        // Covers 06:00 to 20:00, two hours past the period.
+        val g = periodGraph(series(at("2026-12-16", 6), 14), dayToday, at("2026-12-16", 17), metric)!!
+        assertEquals(at("2026-12-16", 20), g.to)
+        assertEquals(at("2026-12-16", 18), g.periodEnd)
+        val none = periodGraph(series(at("2026-12-16", 6), 12), dayToday, at("2026-12-16", 17), metric)!!
+        assertEquals(at("2026-12-16", 18), none.to)
+        assertNull(none.periodEnd)
+    }
+
+    @Test
+    fun a_period_that_has_ended_has_no_graph() {
+        assertNull(periodGraph(series(at("2026-12-16", 6), 48), dayToday, at("2026-12-16", 18), metric))
     }
 
     @Test
@@ -207,9 +238,9 @@ class ForecastRowsTest {
         val s = series(at("2026-12-16", 0), 48)
         val p = period(at("2026-12-16", 0), at("2026-12-16", 5, 30), true)
         val g = periodGraph(s, p, at("2026-12-16", 2, 30), metric)!!
-        assertEquals(3, g.temperature.size)
+        assertEquals(12, g.temperature.size)
         assertEquals(2.0, g.temperature.first()!!, 0.0001)
-        assertEquals(listOf(3, 3, 3), listOf(g.feelsLike.size, g.wind.size, g.gust.size))
+        assertEquals(listOf(12, 12, 12), listOf(g.feelsLike.size, g.wind.size, g.gust.size))
     }
 
     @Test

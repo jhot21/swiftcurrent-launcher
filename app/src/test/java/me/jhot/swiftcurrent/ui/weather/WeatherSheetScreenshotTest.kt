@@ -62,13 +62,14 @@ class WeatherSheetScreenshotTest {
         sky: (Int) -> Int? = { null },
         humidity: (Int) -> Int? = { null },
         units: Pair<TempUnit, WindUnit> = TempUnit.F to WindUnit.MPH,
+        periodEnd: String? = null,
     ): PeriodGraph {
         val from = Instant.parse(start)
         fun <T> series(f: (Int) -> T?) = List(hours) { f(it) }
         return PeriodGraph(
             from, end?.let { Instant.parse(it) } ?: from.plusSeconds(hours * 3600L),
             series(temperature), series(feelsLike), series(wind), series(gust), series(precip), series(sky), series(humidity),
-            units.first, units.second,
+            units.first, units.second, periodEnd?.let { Instant.parse(it) },
         )
     }
 
@@ -140,6 +141,16 @@ class WeatherSheetScreenshotTest {
         units = TempUnit.C to WindUnit.KMH,
     )
 
+    // Under an hour of the night left: the window runs on into the next day, with a line where the night ends.
+    private val pastThePeriod = graph(
+        hours = 12,
+        start = "2026-12-17T11:15:00Z",
+        end = "2026-12-17T23:15:00Z",
+        temperature = { 28.0 + it * 1.4 },
+        precip = { if (it < 4) 20 else 0 },
+        periodEnd = "2026-12-17T12:00:00Z",
+    )
+
     @Test
     fun weatherGraph_gallery() = gallery(
         "weatherGraph_gallery",
@@ -160,6 +171,12 @@ class WeatherSheetScreenshotTest {
         "weatherGraph_gallery_clipped",
         Scene("in progress, opened at 17:50", inProgress),
         Scene("last ten minutes of a period", lastTenMinutes),
+    )
+
+    @Test
+    fun weatherGraph_gallery_past_period() = gallery(
+        "weatherGraph_gallery_past_period",
+        Scene("45 minutes left, running into the next period", pastThePeriod),
     )
 
     @Test

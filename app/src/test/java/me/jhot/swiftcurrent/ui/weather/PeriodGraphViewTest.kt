@@ -14,6 +14,7 @@ import me.jhot.swiftcurrent.weather.TempUnit
 import me.jhot.swiftcurrent.weather.WindUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,17 @@ class PeriodGraphViewTest {
         sky = List(12) { 40 },
         humidity = List(12) { 70 },
     )
+
+    @Test
+    fun every_panel_carries_where_the_period_ends_as_a_share_of_the_window() {
+        val g = full.run {
+            PeriodGraph(this@PeriodGraphViewTest.from, this@PeriodGraphViewTest.to, temperature, feelsLike, wind, gust, precip, sky, humidity, tempUnit, windUnit, periodEnd = this@PeriodGraphViewTest.from.plusSeconds(3 * 3600))
+        }
+        val panels = graphPanels(g, chicago, Locale.US, use24h = false)
+        assertEquals(4, panels.size)
+        panels.forEach { assertEquals(0.25f, it.periodEndAt!!, 0.0001f) }
+        graphPanels(full, chicago, Locale.US, use24h = false).forEach { assertNull(it.periodEndAt) }
+    }
 
     @Test
     fun a_panel_with_no_values_is_not_in_the_model() {

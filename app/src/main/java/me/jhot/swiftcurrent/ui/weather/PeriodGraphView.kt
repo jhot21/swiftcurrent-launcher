@@ -83,6 +83,8 @@ class GraphPanel(
     val slots: List<GraphSlot>,
     /** What follows a value in the readout: `°` and `%` after each, `mph` or `km/h` once after the last. */
     val unit: String,
+    /** Where the period ends, as a share of the window's width; null when the window ends with it. */
+    val periodEndAt: Float? = null,
 )
 
 /**
@@ -120,6 +122,10 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
         val span = Duration.between(graph.from, graph.to).toMillis().toFloat()
         val format = DateTimeFormatter.ofPattern(timePattern(locale, use24h, minutes = false), locale).withZone(zone)
         instants.map { GraphTick(Duration.between(graph.from, it).toMillis() / span, format.format(it)) }
+    }
+
+    val periodEndAt = graph.periodEnd?.let {
+        Duration.between(graph.from, it).toMillis() / Duration.between(graph.from, graph.to).toMillis().toFloat()
     }
 
     fun List<Double?>.has() = any { it != null }
@@ -179,8 +185,11 @@ internal fun graphPanels(graph: PeriodGraph, zone: ZoneId, locale: Locale, use24
         }
         panels += GraphPanel(PanelKind.SKY, lines, emptyList(), 0.0, 100.0, "0%", "100%", ticks, caption, slots, "%")
     }
-    return panels
+    return panels.map { it.endingAt(periodEndAt) }
 }
+
+private fun GraphPanel.endingAt(at: Float?) =
+    GraphPanel(kind, lines, bars, rangeMin, rangeMax, minLabel, maxLabel, ticks, caption, slots, unit, at)
 
 private val PanelHeight = 56.dp
 private val LabelWidth = 48.dp
@@ -339,6 +348,11 @@ private fun PanelCanvas(panel: GraphPanel, selection: Float?, modifier: Modifier
                 val x = tick.fraction * size.width
                 drawLine(Tokens.dimText, Offset(x, size.height - 4.dp.toPx()), Offset(x, size.height), strokeWidth = 1.dp.toPx())
             }
+        }
+        panel.periodEndAt?.let {
+            val x = it * size.width
+            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+            drawLine(Tokens.dimText, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx(), pathEffect = dash)
         }
         fun y(value: Double): Float {
             val range = panel.rangeMax - panel.rangeMin
