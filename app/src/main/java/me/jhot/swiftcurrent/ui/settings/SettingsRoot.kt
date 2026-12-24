@@ -14,6 +14,7 @@ import me.jhot.swiftcurrent.ui.design.SettingsPage
 fun SettingsRoot(nav: SettingsNav, alarms: Boolean = true) {
     val titles = mapOf(
         SettingsRoute.Home to stringResource(R.string.settings_home),
+        SettingsRoute.Appearance to stringResource(R.string.settings_appearance),
         SettingsRoute.Apps to stringResource(R.string.settings_apps),
         SettingsRoute.Search to stringResource(R.string.settings_search),
         SettingsRoute.Gestures to stringResource(R.string.settings_gestures),
@@ -22,6 +23,7 @@ fun SettingsRoot(nav: SettingsNav, alarms: Boolean = true) {
     )
     val descriptions = mapOf(
         SettingsRoute.Home to stringResource(R.string.settings_home_desc),
+        SettingsRoute.Appearance to stringResource(R.string.settings_appearance_desc),
         SettingsRoute.Apps to stringResource(R.string.settings_apps_desc),
         SettingsRoute.Search to stringResource(R.string.settings_search_desc),
         SettingsRoute.Gestures to stringResource(R.string.settings_gestures_desc),

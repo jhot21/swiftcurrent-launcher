@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Every page inside Settings. Each has one parent, so the page stack is just the chain of parents. */
 enum class SettingsRoute(val parent: SettingsRoute?) {
     Root(null),
-    Home(Root), Apps(Root), Search(Root), Gestures(Root), Alarms(Root), Advanced(Root),
+    Home(Root), Appearance(Root), Apps(Root), Search(Root), Gestures(Root), Alarms(Root), Advanced(Root),
     Calendars(Home), Spacing(Home),
     HiddenApps(Apps), PopupFolders(Apps),
     Shortcuts(Search), HiddenContactMethods(Search), SearchCalendars(Search), SearchEngines(Search),
@@ -15,7 +15,7 @@ enum class SettingsRoute(val parent: SettingsRoute?) {
 
 /** The topics the root lists, in order. */
 val SETTINGS_TOPICS: List<SettingsRoute> = listOf(
-    SettingsRoute.Home, SettingsRoute.Apps, SettingsRoute.Search,
+    SettingsRoute.Home, SettingsRoute.Appearance, SettingsRoute.Apps, SettingsRoute.Search,
     SettingsRoute.Gestures, SettingsRoute.Alarms, SettingsRoute.Advanced,
 )
 

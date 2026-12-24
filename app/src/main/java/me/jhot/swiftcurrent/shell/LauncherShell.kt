@@ -132,6 +132,7 @@ import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.LocalSheetPush
 import me.jhot.swiftcurrent.ui.design.MIN_SHEET_ROOM_DP
 import me.jhot.swiftcurrent.ui.design.SheetPush
+import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.editor.Candidates
 import me.jhot.swiftcurrent.ui.editor.CreatorPicker
@@ -188,6 +189,7 @@ fun LauncherShell(
         onDispose { state.detach(deps.session) }
     }
     val ready by model.ready.collectAsState()
+    ApplyTheme(model)
     val token by deps.session.resetToken.collectAsState()
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.background))
@@ -1188,4 +1190,16 @@ private fun lifecycleText(flow: Flow<String>): String {
     var text by remember { mutableStateOf("") }
     WhileStarted(flow) { flow.collect { text = it } }
     return text
+}
+
+/** Puts the chosen colors in use, before anything under the shell reads them. */
+@Composable
+private fun ApplyTheme(model: ShellData) {
+    val settings = model.data.collectAsState().value.settings
+    val context = LocalContext.current
+    // A new wallpaper recreates the activity, so reading the system colors once per context is enough.
+    val palette = remember(settings.theme, settings.dot, context) {
+        Themes.palette(settings.theme, settings.dot) { Themes.materialYou(context) }
+    }
+    if (Tokens.palette != palette) Tokens.palette = palette
 }

@@ -26,11 +26,11 @@ class SettingsRootTest {
     private fun res(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
 
     @Test
-    fun root_lists_exactly_home_apps_search_gestures_alarms_advanced() {
+    fun root_lists_exactly_home_appearance_apps_search_gestures_alarms_advanced() {
         val nav = SettingsNav()
         compose.setContent { SettingsRoot(nav) }
         val titles = listOf(
-            R.string.settings_home, R.string.settings_apps, R.string.settings_search,
+            R.string.settings_home, R.string.settings_appearance, R.string.settings_apps, R.string.settings_search,
             R.string.settings_gestures, R.string.settings_alarms, R.string.settings_advanced,
         )
         titles.forEach { compose.onNodeWithText(res(it)).assertIsDisplayed() }
@@ -39,7 +39,7 @@ class SettingsRootTest {
         assertEquals(tops.sorted(), tops)
         // Nothing else is a row: every other clickable row would show up here.
         val clickable = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()
-        assertEquals(6, clickable.size)
+        assertEquals(7, clickable.size)
         compose.onNodeWithText(res(R.string.settings_search)).performClick()
         assertEquals(SettingsRoute.Search, nav.current.value)
     }
@@ -48,7 +48,7 @@ class SettingsRootTest {
     fun a_phone_without_alarms_has_no_alarms_topic() {
         compose.setContent { SettingsRoot(SettingsNav(), alarms = false) }
         compose.onAllNodesWithText(res(R.string.settings_alarms)).assertCountEquals(0)
-        assertEquals(5, compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals(6, compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -58,7 +58,7 @@ class SettingsRootTest {
             compose.onAllNodesWithText(it, substring = true, ignoreCase = true).assertCountEquals(0)
         }
         assertEquals(
-            setOf("Root", "Home", "Apps", "Search", "Gestures", "Alarms", "Advanced", "Calendars", "Spacing", "HiddenApps", "PopupFolders", "Shortcuts", "HiddenContactMethods", "SearchCalendars", "SearchEngines"),
+            setOf("Root", "Home", "Appearance", "Apps", "Search", "Gestures", "Alarms", "Advanced", "Calendars", "Spacing", "HiddenApps", "PopupFolders", "Shortcuts", "HiddenContactMethods", "SearchCalendars", "SearchEngines"),
             SettingsRoute.entries.map { it.name }.toSet(),
         )
     }

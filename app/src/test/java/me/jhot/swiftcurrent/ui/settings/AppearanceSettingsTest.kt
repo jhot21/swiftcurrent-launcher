@@ -1,0 +1,45 @@
+package me.jhot.swiftcurrent.ui.settings
+
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.jhot.swiftcurrent.ui.design.Palette
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h1500dp-xxhdpi", sdk = [34])
+class AppearanceSettingsTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val picked = mutableListOf<String>()
+
+    private fun show(theme: String = "swiftcurrent", dot: String = "theme") = compose.setContent {
+        AppearanceSettings(theme, dot, Palette.Swiftcurrent, onTheme = { picked += "theme:$it" }, onDot = { picked += "dot:$it" })
+    }
+
+    @Test
+    fun a_tap_reports_the_theme_or_dot_color() {
+        show()
+        compose.onNodeWithTag("theme-amber").performClick()
+        compose.onNodeWithTag("dot-coral").performClick()
+        assertEquals(listOf("theme:amber", "dot:coral"), picked)
+    }
+
+    @Test
+    fun the_choice_in_use_is_marked_and_an_unknown_one_reads_as_the_default() {
+        show(theme = "neon", dot = "plaid")
+        compose.onNodeWithTag("theme-chosen-swiftcurrent", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("theme-chosen-amber", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("dot-theme").assertIsSelected()
+    }
+}

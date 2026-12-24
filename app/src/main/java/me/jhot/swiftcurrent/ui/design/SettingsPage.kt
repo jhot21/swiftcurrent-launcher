@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 interface SettingsScope {
     fun section(label: String)
 
+    /** Something a row cannot say, such as a sample or a row of swatches. */
+    fun custom(content: @Composable () -> Unit)
+
     fun row(
         icon: @Composable () -> Unit,
         title: String,
@@ -49,6 +52,10 @@ interface SettingsScope {
 
 private class SettingsEntries : SettingsScope {
     val entries = mutableListOf<@Composable () -> Unit>()
+
+    override fun custom(content: @Composable () -> Unit) {
+        entries += content
+    }
 
     override fun section(label: String) {
         entries += { SectionLabel(label) }

@@ -45,7 +45,7 @@ class SettingsNavTest {
     fun the_topics_are_home_apps_search_gestures_alarms_advanced_in_order() {
         assertEquals(
             listOf(
-                SettingsRoute.Home, SettingsRoute.Apps, SettingsRoute.Search,
+                SettingsRoute.Home, SettingsRoute.Appearance, SettingsRoute.Apps, SettingsRoute.Search,
                 SettingsRoute.Gestures, SettingsRoute.Alarms, SettingsRoute.Advanced,
             ),
             SETTINGS_TOPICS,

@@ -38,6 +38,14 @@ class SettingsScreenshotTest {
     }
 
     @Test
+    fun appearance_page() {
+        compose.setContent {
+            AppearanceSettings("swiftcurrent", "theme", me.jhot.swiftcurrent.ui.design.Palette.Swiftcurrent, onTheme = {}, onDot = {})
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/settings_appearance.png")
+    }
+
+    @Test
     fun home_weather_section_states() {
         var state by mutableIntStateOf(0)
         compose.setContent {

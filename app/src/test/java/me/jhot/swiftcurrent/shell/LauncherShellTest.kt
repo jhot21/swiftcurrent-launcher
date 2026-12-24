@@ -527,6 +527,20 @@ class LauncherShellTest {
     }
 
     @Test
+    fun the_stored_theme_is_the_one_drawn() {
+        try {
+            start(LauncherData(favorites = favorites, settings = me.jhot.swiftcurrent.core.Settings(theme = "amber", dot = "coral")))
+            compose.waitForIdle()
+            assertEquals(
+                me.jhot.swiftcurrent.ui.design.Themes.palette("amber", "coral") { error("not asked") },
+                me.jhot.swiftcurrent.ui.design.Tokens.palette,
+            )
+        } finally {
+            me.jhot.swiftcurrent.ui.design.Tokens.palette = me.jhot.swiftcurrent.ui.design.Palette.Swiftcurrent
+        }
+    }
+
+    @Test
     fun a_choice_made_just_before_back_to_the_list_is_stored() {
         val deps = openAlarmSettingsFromTheList()
         fun snooze() = kotlinx.coroutines.runBlocking { deps.alarmStore.settings.first() }.snooze

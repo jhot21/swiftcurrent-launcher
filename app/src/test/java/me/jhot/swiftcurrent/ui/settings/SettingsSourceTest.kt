@@ -12,7 +12,7 @@ class SettingsSourceTest {
     private val pages = setOf(
         "SettingsRoot.kt", "HomeSettings.kt", "AppsSettings.kt", "SearchSettings.kt", "GesturesSettings.kt",
         "AdvancedSettings.kt", "AppShortcutsPage.kt", "CalendarFilterList.kt", "SetupPage.kt", "SearchEnginesPage.kt",
-        "AlarmsSettings.kt",
+        "AlarmsSettings.kt", "AppearanceSettings.kt",
     )
 
     // Logic and helpers with no layout of their own, and the one page that is deliberately not a list:

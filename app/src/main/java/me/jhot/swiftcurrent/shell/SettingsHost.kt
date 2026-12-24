@@ -40,9 +40,11 @@ import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
+import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.home.HomeUiState
 import me.jhot.swiftcurrent.ui.settings.AdvancedSettings
 import me.jhot.swiftcurrent.ui.settings.AlarmsSettings
+import me.jhot.swiftcurrent.ui.settings.AppearanceSettings
 import me.jhot.swiftcurrent.ui.settings.AppsSettings
 import me.jhot.swiftcurrent.ui.settings.BackupController
 import me.jhot.swiftcurrent.ui.settings.BackupOutcome
@@ -304,6 +306,16 @@ fun SettingsHost(
                         onToggle = { id -> edit { CalendarFilter.apply(it, id, calendars.map { c -> c.id }) } },
                     )
                 }
+            }
+            SettingsRoute.Appearance -> {
+                val context = LocalContext.current
+                AppearanceSettings(
+                    theme = data.settings.theme,
+                    dot = data.settings.dot,
+                    materialYou = Themes.materialYou(context),
+                    onTheme = { id -> edit { SettingsEdits.setTheme(it, id) } },
+                    onDot = { id -> edit { SettingsEdits.setDot(it, id) } },
+                )
             }
             SettingsRoute.Apps -> AppsSettings(
                 sortByUsage = data.settings.sortByUsage,
