@@ -110,7 +110,7 @@ fun WebLinkSheet(
                 .clickable(enabled = canSave, role = Role.Button, onClick = ::save)
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { AppText(stringResource(R.string.web_link_save), AppType.body, color = Tokens.black) }
+        ) { AppText(stringResource(R.string.web_link_save), AppType.body, color = Tokens.onFill) }
     }
 }
 

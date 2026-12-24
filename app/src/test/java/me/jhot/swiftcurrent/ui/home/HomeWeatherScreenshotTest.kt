@@ -71,7 +71,7 @@ class HomeWeatherScreenshotTest {
 
     private fun gallery(name: String, vararg scenes: Scene) {
         compose.setContent {
-            Column(Modifier.fillMaxSize().background(Tokens.black).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxSize().background(Tokens.background).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 scenes.forEach { scene ->
                     AppText(scene.label, AppType.caption, color = Tokens.dimText)
                     val density = LocalDensity.current

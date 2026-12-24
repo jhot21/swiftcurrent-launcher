@@ -177,7 +177,7 @@ fun RenameSheet(
                 .clickable(enabled = canSave, role = Role.Button, onClick = ::save)
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { AppText(stringResource(R.string.rename_save), AppType.body, color = Tokens.black) }
+        ) { AppText(stringResource(R.string.rename_save), AppType.body, color = Tokens.onFill) }
     }
     // A picker is a second full-size sheet after this one, so callers place the sheet in a Box, where it stacks on top.
     when (picker) {

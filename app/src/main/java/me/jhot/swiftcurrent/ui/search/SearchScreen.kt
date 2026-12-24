@@ -386,7 +386,7 @@ fun SearchScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Tokens.black)
+                .background(Tokens.background)
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .padding(horizontal = Tokens.pageGutter),
         ) {

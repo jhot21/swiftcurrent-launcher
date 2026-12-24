@@ -53,7 +53,7 @@ fun EditorPage(
                         Modifier
                             .padding(top = 16.dp)
                             .fillMaxWidth()
-                            .background(Tokens.black, Tokens.pillShape)
+                            .background(Tokens.background, Tokens.pillShape)
                             .padding(horizontal = 24.dp, vertical = 18.dp),
                         color = Tokens.dimText,
                     )
@@ -71,7 +71,7 @@ fun EditorPage(
                 .clickable(onClick = onDone)
                 .padding(horizontal = 40.dp, vertical = 18.dp),
         ) {
-            AppText(stringResource(R.string.editor_done), AppType.body, color = Tokens.black)
+            AppText(stringResource(R.string.editor_done), AppType.body, color = Tokens.onFill)
         }
     }
 }

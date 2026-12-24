@@ -125,7 +125,7 @@ private fun Pill(text: String, tag: String, selected: Boolean = false, onClick: 
             .background(if (selected) Tokens.dot else Tokens.card, Tokens.pillShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp),
-    ) { AppText(text, AppType.body, color = if (selected) Tokens.black else Tokens.text) }
+    ) { AppText(text, AppType.body, color = if (selected) Tokens.onFill else Tokens.text) }
 }
 
 @Composable
@@ -183,7 +183,7 @@ internal fun <T> SegmentToggle(
                     .background(if (chosen) Tokens.dot else Color.Transparent, Tokens.pillShape)
                     .selectable(selected = chosen, role = Role.RadioButton, onClick = { if (!chosen) onSelect(value) })
                     .padding(horizontal = 14.dp, vertical = 6.dp),
-            ) { AppText(label, AppType.label, color = if (chosen) Tokens.black else Tokens.dimText) }
+            ) { AppText(label, AppType.label, color = if (chosen) Tokens.onFill else Tokens.dimText) }
         }
     }
 }

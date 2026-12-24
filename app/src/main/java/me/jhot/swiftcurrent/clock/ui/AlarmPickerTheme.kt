@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.clock.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Text
@@ -8,6 +9,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -24,35 +26,38 @@ import me.jhot.swiftcurrent.ui.design.Tokens
  */
 @Composable
 internal fun AlarmPickerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = pickerColors, shapes = pickerShapes, typography = pickerType, content = content)
+    val palette = Tokens.palette
+    val colors = remember(palette) { pickerColors() }
+    MaterialTheme(colorScheme = colors, shapes = pickerShapes, typography = pickerType, content = content)
 }
 
 /** A picked hour or minute box and the range between two picked days: between the dialog's grey and the accent. */
-private val selected = AlarmLook.accent.copy(alpha = 0.3f).compositeOver(Tokens.card)
-
-private val pickerColors = darkColorScheme(
-    primary = AlarmLook.accent,
-    onPrimary = AlarmLook.onAccent,
-    primaryContainer = selected,
-    onPrimaryContainer = Tokens.text,
-    secondaryContainer = selected,
-    onSecondaryContainer = Tokens.text,
-    // AM/PM as Clock: the + button's colour.
-    tertiaryContainer = AlarmLook.accent,
-    onTertiaryContainer = AlarmLook.onAccent,
-    background = Tokens.black,
-    onBackground = Tokens.text,
-    surface = Tokens.card,
-    onSurface = Tokens.text,
-    onSurfaceVariant = Tokens.dimText,
-    surfaceTint = Color.Transparent,
-    surfaceContainerHigh = Tokens.card,
-    // The dial and the hour and minute boxes not picked: a step lighter than the dialog, as in Clock.
-    surfaceContainerHighest = Tokens.chip,
-    outline = AlarmLook.outline,
-    outlineVariant = Tokens.chip,
-    scrim = AlarmLook.scrim,
-)
+internal fun pickerColors(): ColorScheme {
+    val selected = AlarmLook.accent.copy(alpha = 0.3f).compositeOver(Tokens.card)
+    return darkColorScheme(
+        primary = AlarmLook.accent,
+        onPrimary = AlarmLook.onAccent,
+        primaryContainer = selected,
+        onPrimaryContainer = Tokens.text,
+        secondaryContainer = selected,
+        onSecondaryContainer = Tokens.text,
+        // AM/PM as Clock: the + button's colour.
+        tertiaryContainer = AlarmLook.accent,
+        onTertiaryContainer = AlarmLook.onAccent,
+        background = Tokens.background,
+        onBackground = Tokens.text,
+        surface = Tokens.card,
+        onSurface = Tokens.text,
+        onSurfaceVariant = Tokens.dimText,
+        surfaceTint = Color.Transparent,
+        surfaceContainerHigh = Tokens.card,
+        // The dial and the hour and minute boxes not picked: a step lighter than the dialog, as in Clock.
+        surfaceContainerHighest = Tokens.chip,
+        outline = AlarmLook.outline,
+        outlineVariant = Tokens.chip,
+        scrim = AlarmLook.scrim,
+    )
+}
 
 // Clock's corners: 28dp dialogs, 8dp hour and minute boxes. These are Material's own, written out so they stay.
 private val pickerShapes = Shapes(

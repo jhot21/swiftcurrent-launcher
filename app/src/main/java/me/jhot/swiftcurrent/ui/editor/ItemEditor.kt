@@ -194,7 +194,7 @@ private fun Checkbox(checked: Boolean) {
         ),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Spacer(Modifier.size(16.dp).checkGlyph(Tokens.black, 2.dp))
+        if (checked) Spacer(Modifier.size(16.dp).checkGlyph(Tokens.onFill, 2.dp))
     }
 }
 
@@ -355,7 +355,7 @@ private fun SelectedRow(
             }
         }
         Box(
-            Modifier.size(HANDLE_SIZE).testTag("handle-$id").background(Tokens.black, CircleShape)
+            Modifier.size(HANDLE_SIZE).testTag("handle-$id").background(Tokens.background, CircleShape)
                 .semantics { contentDescription = state.strings.reorder }
                 .pointerInput(index, count, heightPx, gapPx) {
                     // A drag the system ends by cancelling this coroutine (the row leaves composition, the keys change, a

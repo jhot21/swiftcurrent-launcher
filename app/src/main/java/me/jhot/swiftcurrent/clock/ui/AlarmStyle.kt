@@ -50,23 +50,23 @@ import java.time.LocalTime
  * greys. Clock's accent-tinted surfaces map to the lighter greys, its dark ones to the darker.
  */
 internal object AlarmLook {
-    val background = Tokens.black
-    val cardOn = Tokens.chip
-    val cardOff = Tokens.surface
-    val textOn = Tokens.text
-    val textOff = Tokens.dimText
+    val background: Color get() = Tokens.background
+    val cardOn: Color get() = Tokens.chip
+    val cardOff: Color get() = Tokens.surface
+    val textOn: Color get() = Tokens.text
+    val textOff: Color get() = Tokens.dimText
 
     /** An alarm's name beside its day: a little dimmer than the day, as in Clock. */
-    val nameOn = Tokens.dot
-    val sheet = Tokens.sheet
-    val row = Tokens.card
-    val pill = Tokens.chip
-    val icon = Tokens.dimText
-    val accent = Tokens.dot
-    val onAccent = Tokens.black
-    val snackbar = Tokens.card
-    val outline = Tokens.dimText.copy(alpha = 0.7f)
-    val handle = Tokens.dimText.copy(alpha = 0.7f)
+    val nameOn: Color get() = Tokens.dot
+    val sheet: Color get() = Tokens.sheet
+    val row: Color get() = Tokens.card
+    val pill: Color get() = Tokens.chip
+    val icon: Color get() = Tokens.dimText
+    val accent: Color get() = Tokens.dot
+    val onAccent: Color get() = Tokens.onFill
+    val snackbar: Color get() = Tokens.card
+    val outline: Color get() = Tokens.dimText.copy(alpha = 0.7f)
+    val handle: Color get() = Tokens.dimText.copy(alpha = 0.7f)
     val scrim = Color.Black.copy(alpha = 0.6f)
 
     val side = 16.dp

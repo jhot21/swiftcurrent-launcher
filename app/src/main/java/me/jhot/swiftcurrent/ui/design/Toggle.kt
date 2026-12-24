@@ -35,7 +35,7 @@ fun Toggle(on: Boolean, label: String, tag: String, onChange: (Boolean) -> Unit)
             .padding(3.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.size(22.dp).background(if (on) Tokens.black else Tokens.dimText, Tokens.pillShape))
+        Box(Modifier.size(22.dp).background(if (on) Tokens.onFill else Tokens.dimText, Tokens.pillShape))
     }
 }
 
@@ -55,8 +55,8 @@ fun CheckBox(checked: Boolean, label: String, tag: String, onChange: (Boolean) -
         if (checked) {
             Canvas(Modifier.size(16.dp)) {
                 val w = 2.dp.toPx()
-                drawLine(Tokens.black, Offset(size.width * 0.1f, size.height * 0.55f), Offset(size.width * 0.4f, size.height * 0.85f), w, StrokeCap.Round)
-                drawLine(Tokens.black, Offset(size.width * 0.4f, size.height * 0.85f), Offset(size.width * 0.9f, size.height * 0.15f), w, StrokeCap.Round)
+                drawLine(Tokens.onFill, Offset(size.width * 0.1f, size.height * 0.55f), Offset(size.width * 0.4f, size.height * 0.85f), w, StrokeCap.Round)
+                drawLine(Tokens.onFill, Offset(size.width * 0.4f, size.height * 0.85f), Offset(size.width * 0.9f, size.height * 0.15f), w, StrokeCap.Round)
             }
         }
     }

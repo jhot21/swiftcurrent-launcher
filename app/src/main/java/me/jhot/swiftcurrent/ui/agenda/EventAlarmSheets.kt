@@ -247,7 +247,7 @@ private fun OptionChip(label: String, selected: Boolean, tag: String, onClick: (
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
-        AppText(label, AppType.label, color = if (selected) Tokens.black else Tokens.text)
+        AppText(label, AppType.label, color = if (selected) Tokens.onFill else Tokens.text)
     }
 }
 
@@ -287,7 +287,7 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { AppText(stringResource(R.string.alarm_save), AppType.body, color = Tokens.black) }
+    ) { AppText(stringResource(R.string.alarm_save), AppType.body, color = Tokens.onFill) }
 }
 
 /** The line icon for one of the other items, the same size and weight as the alarm's. */

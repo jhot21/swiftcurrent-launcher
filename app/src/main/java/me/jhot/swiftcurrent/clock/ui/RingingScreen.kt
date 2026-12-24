@@ -55,12 +55,12 @@ internal enum class RingStage { RINGING, ALARM_OFF, LEAVING }
 
 /** Clock 9.3's ringing screen (docs/scratch/clock/ref 17b, 17f), in this app's greys and font. */
 internal object RingLook {
-    val background = Tokens.surface
-    val text = Tokens.text
-    val snooze = AlarmLook.accent
-    val onSnooze = AlarmLook.onAccent
-    val stop = Tokens.chip
-    val onStop = Tokens.dot
+    val background: Color get() = Tokens.surface
+    val text: Color get() = Tokens.text
+    val snooze: Color get() = AlarmLook.accent
+    val onSnooze: Color get() = AlarmLook.onAccent
+    val stop: Color get() = Tokens.chip
+    val onStop: Color get() = Tokens.dot
 
     val time = AppType.alarmTimeOn.copy(fontSize = 130.sp, lineHeight = 140.sp)
     val label = AppType.row.copy(fontSize = 36.sp, lineHeight = 44.sp, shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 4f), 8f))

@@ -190,7 +190,7 @@ fun LauncherShell(
     val ready by model.ready.collectAsState()
     val token by deps.session.resetToken.collectAsState()
     if (!ready) {
-        Box(Modifier.fillMaxSize().background(Tokens.black))
+        Box(Modifier.fillMaxSize().background(Tokens.background))
     } else {
         key(token) {
             // One instance for the life of the content, so a sheet stays known to it across screens.
@@ -505,7 +505,7 @@ private fun ShellContent(
         )
     }
 
-    Box(Modifier.fillMaxSize().background(Tokens.black)) {
+    Box(Modifier.fillMaxSize().background(Tokens.background)) {
         // Home stays composed under the other screens so a closing list slides off it, but it is
         // hidden from accessibility and its gestures are off while anything covers it.
         Box(if (screen == Screen.Home) Modifier else Modifier.clearAndSetSemantics { }) {

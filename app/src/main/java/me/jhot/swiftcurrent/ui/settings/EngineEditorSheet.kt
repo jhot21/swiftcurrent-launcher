@@ -145,7 +145,7 @@ internal fun EngineEditorSheet(
                 .clickable(role = Role.Button, onClick = ::save)
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { AppText(stringResource(R.string.engine_save), AppType.body, color = Tokens.black) }
+        ) { AppText(stringResource(R.string.engine_save), AppType.body, color = Tokens.onFill) }
         if (stored != null) {
             SheetCard(icon = null, title = stringResource(R.string.engine_delete), modifier = Modifier.testTag("engine-delete"), onClick = { confirming = true })
         }

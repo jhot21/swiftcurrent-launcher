@@ -34,7 +34,7 @@ class WeatherGlyphGalleryTest {
     fun weatherGlyphs_gallery() {
         compose.setContent {
             Column(
-                Modifier.fillMaxSize().background(Tokens.black).padding(12.dp),
+                Modifier.fillMaxSize().background(Tokens.background).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Provisional sizes and strokes for Home and the agenda; #113 and #114 settle their own.

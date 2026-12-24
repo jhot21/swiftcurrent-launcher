@@ -92,7 +92,7 @@ fun HomeScreen(
     sheetPush: SheetPush? = null,
 ) {
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().background(Tokens.black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Tokens.background)) {
         val topInset = with(density) { insets.getTop(density).toDp() }
         val bottomInset = with(density) { insets.getBottom(density).toDp() }
         val metrics = homeMetrics(maxHeight.value, topInset.value, bottomInset.value, density.fontScale, bottomGapDp)
