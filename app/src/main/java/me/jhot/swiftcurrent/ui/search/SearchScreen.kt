@@ -171,7 +171,7 @@ fun SearchScreen(
     now: () -> Long = SystemClock::uptimeMillis,
     // Every scope there is, in menu order: the built-in ones and the owner's.
     scopes: List<Scope> = Scopes.all,
-    // A swipe down just got far enough that letting go will close.
+    // A swipe down just got far enough that letting go will close, or a shorter flick just closed.
     onCloseArmed: () -> Unit = {},
 ) {
     // The field holds its own text, so an edit to it (taking a bang out) is part of the keystroke that caused it and

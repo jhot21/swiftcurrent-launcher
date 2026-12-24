@@ -78,8 +78,8 @@ fun Modifier.swipeRight(onSwipe: () -> Unit): Modifier = composed {
  * [onDismiss], and anything less springs it back to rest, as the Material guidelines describe.
  *
  * With [closeDistancePx] it drives a whole page instead: that fixed distance decides rather than the
- * height, an upward flick always springs back, [onArmed] fires as a drag crosses the distance, and once
- * it is on its way out nothing moves or closes it again.
+ * height, an upward flick always springs back, [onArmed] fires as a drag crosses the distance, or on
+ * release for a flick that closes short of it, and once it is on its way out nothing moves or closes it again.
  */
 @Stable
 class SheetDrag(
@@ -149,8 +149,11 @@ class SheetDrag(
 
     fun release(velocity: Float, flickAllowed: Boolean = true) {
         if (closing) return
+        val ticked = armed
         armed = false
         if (!closes(velocity, flickAllowed)) return springBack()
+        // A flick can close short of the distance, and every swipe that closes the page ticks once.
+        if (closeDistancePx != null && !ticked) onArmed()
         closing = closeDistancePx != null
         settling?.cancel()
         settling = scope.launch {

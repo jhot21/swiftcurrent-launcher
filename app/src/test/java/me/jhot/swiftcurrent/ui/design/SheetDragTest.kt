@@ -66,6 +66,25 @@ class SheetDragTest {
     }
 
     @Test
+    fun aFlickClosingShortOfTheDistance_ticksAsItCloses() {
+        var ticks = 0
+        val d = page { ticks++ }
+        d.dragBy(20f)
+        assertEquals(0, ticks)
+        d.release(1500f)
+        assertEquals(1, ticks)
+    }
+
+    @Test
+    fun aCloseThatAlreadyTicked_doesNotTickAgainOnRelease() {
+        var ticks = 0
+        val d = page { ticks++ }
+        d.dragBy(200f)
+        d.release(1500f)
+        assertEquals(1, ticks)
+    }
+
+    @Test
     fun onceClosing_nothingElseMovesIt() {
         val d = page()
         d.dragBy(200f)

@@ -793,6 +793,7 @@ class SearchScreenTest {
         touch(tag) { flickDown() }
         compose.waitForIdle()
         assertEquals(1, closed)
+        assertEquals(1, armed)
     }
 
     @Test
