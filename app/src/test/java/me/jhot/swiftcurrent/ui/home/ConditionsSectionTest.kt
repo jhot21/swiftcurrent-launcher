@@ -23,8 +23,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import me.jhot.swiftcurrent.R
@@ -343,9 +345,9 @@ class ConditionsSectionTest {
         pickWifi("wifi-current")
         pickWifi("wifi-seen-Office")
         openWifiPicker()
-        compose.onNodeWithTag("wifi-name-add").assertIsNotEnabled()
+        assertEquals(false, exists("wifi-name-add"))
         compose.onNodeWithTag("wifi-name-field").performTextReplacement("   ")
-        compose.onNodeWithTag("wifi-name-add").assertIsNotEnabled()
+        assertEquals(false, exists("wifi-name-add"))
         compose.onNodeWithTag("wifi-name-field").performTextReplacement("Library")
         click("wifi-name-add")
         compose.waitUntil(5_000) { !exists("wifi-name-field") }
@@ -564,15 +566,89 @@ class ConditionsSectionTest {
         assertTrue(says(R.string.conditions_wifi_none_nearby))
     }
 
+    private fun top(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().top
+    private fun type(name: String) {
+        compose.onNodeWithTag("wifi-name-field").performTextReplacement(name)
+        compose.waitForIdle()
+    }
+
     @Test
-    fun the_name_field_stays_above_networks_never_joined_when_connecting() {
+    fun the_name_field_sits_above_every_network() {
         show(conditions = emptyList(), context = near(first), wifi = WifiChoices(WifiState.Off, listOf("Office")))
         openWifiPicker()
         waitForTag("wifi-seen-Lodge")
-        fun top(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().top
-        assertTrue(top("wifi-seen-Office") < top("wifi-name-field") && top("wifi-name-add") < top("wifi-seen-Lodge"))
-        click("wifi-mode-nearby")
-        assertTrue(top("wifi-seen-Lodge") < top("wifi-name-field"))
+        for (mode in listOf("wifi-mode-connected", "wifi-mode-nearby")) {
+            click(mode)
+            assertTrue(top("wifi-name-field") < top("wifi-seen-Office") && top("wifi-name-field") < top("wifi-seen-Lodge"))
+        }
+    }
+
+    @Test
+    fun typing_narrows_the_list_by_any_part_of_a_name_ignoring_case() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        waitForTag("wifi-seen-Cafe")
+        type("FF")
+        assertTrue(exists("wifi-seen-Office"))
+        assertEquals(false, exists("wifi-seen-Cafe"))
+        assertEquals(false, exists("wifi-current"))
+        type("net")
+        assertTrue(exists("wifi-current"))
+    }
+
+    @Test
+    fun adding_is_offered_first_unless_the_name_is_listed() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        waitForTag("wifi-seen-Office")
+        type("Off")
+        assertTrue(top("wifi-name-add") < top("wifi-seen-Office"))
+        type("Office")
+        assertEquals(false, exists("wifi-name-add"))
+        type("HomeNet")
+        assertEquals(false, exists("wifi-name-add"))
+        // Names differ by case, so another casing is still a network of its own.
+        type("office")
+        assertTrue(exists("wifi-name-add"))
+    }
+
+    @Test
+    fun the_keyboards_done_takes_the_listed_name_over_the_typed_casing() {
+        show(conditions = emptyList())
+        openWifiPicker()
+        waitForTag("wifi-seen-Office")
+        type("office")
+        compose.onNodeWithTag("wifi-name-field").performImeAction()
+        compose.waitUntil(5_000) { !exists("wifi-name-field") }
+        save()
+        assertEquals(listOf(listOf<Condition>(Condition.Wifi("Office"))), saved)
+    }
+
+    private val many = WifiChoices(WifiState.Off, (10..39).map { "Network $it" })
+    private fun sheetTop() = compose.onAllNodesWithTag("sheet-surface").onLast().getBoundsInRoot().top
+
+    @Test
+    fun a_long_list_takes_the_height_of_the_screen_and_scrolls_under_the_field() {
+        show(conditions = emptyList(), wifi = many)
+        openWifiPicker()
+        waitForTag("wifi-seen-Network 39")
+        assertTrue("sheet top ${sheetTop()}", sheetTop() < 60.dp)
+        val field = top("wifi-name-field")
+        compose.onNodeWithTag("wifi-seen-Network 39").performScrollTo().assertIsDisplayed()
+        assertEquals(field, top("wifi-name-field"))
+        // Typing goes back to the top, where adding is offered.
+        type("Network 3")
+        compose.onNodeWithTag("wifi-name-add").assertIsDisplayed()
+    }
+
+    @Test
+    fun filtering_does_not_shrink_the_sheet() {
+        show(conditions = emptyList(), wifi = many)
+        openWifiPicker()
+        waitForTag("wifi-seen-Network 39")
+        val before = sheetTop()
+        type("Network 11")
+        assertEquals(before, sheetTop())
     }
 
     @Test

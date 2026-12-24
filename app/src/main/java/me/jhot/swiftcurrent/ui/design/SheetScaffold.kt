@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.design
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -27,13 +29,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private const val SCRIM_ALPHA = 0.6f
@@ -52,11 +58,20 @@ fun SheetScaffold(
     action: (@Composable () -> Unit)? = null,
     /** A dim line under the title. It sits in the space already there, so nothing below moves. */
     subtitle: String? = null,
+    /** Stays put between the title and the content, such as a search field. */
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    /**
+     * For a long list that gets filtered: the sheet may reach the status bar, and never gets shorter while open,
+     * so what is pinned at its top does not move as the list narrows.
+     */
+    tall: Boolean = false,
+    scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SheetFrame(title, onDismiss, action, subtitle) {
+    SheetFrame(title, onDismiss, action, subtitle, tall) {
+        header?.invoke(this)
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
@@ -95,6 +110,7 @@ private fun SheetFrame(
     onDismiss: () -> Unit,
     action: (@Composable () -> Unit)?,
     subtitle: String?,
+    tall: Boolean = false,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -103,16 +119,21 @@ private fun SheetFrame(
     // left here, so the keyboard still lifts the sheet rather than shrinking it.
     val push = LocalSheetPush.current
     val ceiling = push?.ceilingPx ?: 0f
+    val cap = if (tall) Dp.Infinity else SHEET_MAX_HEIGHT
     val tallest = if (push == null || ceiling <= 0f) {
-        SHEET_MAX_HEIGHT
+        cap
     } else {
-        with(LocalDensity.current) { minOf(SHEET_MAX_HEIGHT, (push.windowHeightPx - ceiling).toDp()) }
+        with(LocalDensity.current) { minOf(cap, (push.windowHeightPx - ceiling).toDp()) }
     }
+    // The most a tall sheet has measured, in pixels; the keyboard can still squeeze it below this.
+    var held by remember { mutableIntStateOf(0) }
+    val shortest = with(LocalDensity.current) { held.toDp() }
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = SCRIM_ALPHA * drag.scrimAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+            .then(if (tall) Modifier.statusBarsPadding() else Modifier)
             // The keyboard shortens the room the sheet has, outside its own height cap, so a tall keyboard lifts the
             // whole sheet instead of eating the sheet's height. The scrim above stays full screen. It comes before the
             // navigation bar padding below, which then only pads what the keyboard has not already covered.
@@ -122,11 +143,14 @@ private fun SheetFrame(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = tallest)
+                .heightIn(min = minOf(shortest, tallest), max = tallest)
                 .sheetOffset(drag)
                 .reportSheetTop(drag)
                 .testTag("sheet-surface")
-                .onSizeChanged { drag.height = it.height.toFloat() }
+                .onSizeChanged {
+                    drag.height = it.height.toFloat()
+                    if (tall) held = maxOf(held, it.height)
+                }
                 // Swallow taps so touches on the sheet itself never reach the scrim.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .background(Tokens.sheet, Tokens.sheetShape)

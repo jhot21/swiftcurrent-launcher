@@ -238,8 +238,8 @@
     <string name="conditions_wifi_current">Connected</string>
     <string name="conditions_wifi_hidden">Can\'t read this network\'s name. Location may be off.</string>
     <string name="conditions_wifi_forget">Forget %1$s</string>
-    <string name="conditions_wifi_name">Type a name…</string>
-    <string name="conditions_wifi_add_name">Add network</string>
+    <string name="conditions_wifi_name">Search or type a name…</string>
+    <string name="conditions_wifi_add_name">Add “%1$s”</string>
     <string name="conditions_wifi_needs_permission">Needs precise location · Allow</string>
     <string name="conditions_wifi_location_off">Location is off</string>
     <string name="conditions_wifi_any_ap">Any access point</string>
