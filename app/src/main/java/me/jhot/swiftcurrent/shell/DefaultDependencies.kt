@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarRepository
@@ -51,6 +52,7 @@ import me.jhot.swiftcurrent.core.DataStoreLauncherStore
 import me.jhot.swiftcurrent.core.LauncherStore
 import me.jhot.swiftcurrent.core.db.SwiftcurrentDatabase
 import me.jhot.swiftcurrent.core.minuteTicks
+import me.jhot.swiftcurrent.icons.AndroidRowIcons
 import me.jhot.swiftcurrent.lock.AccessibilityLockController
 import me.jhot.swiftcurrent.lock.LauncherSession
 import me.jhot.swiftcurrent.lock.LockController
@@ -68,6 +70,7 @@ import me.jhot.swiftcurrent.shortcuts.PackageManagerCreatorDiscovery
 import me.jhot.swiftcurrent.shortcuts.ShortcutMessages
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
+import me.jhot.swiftcurrent.ui.design.RowIconSource
 import me.jhot.swiftcurrent.ui.settings.AndroidSetupEnv
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
 import me.jhot.swiftcurrent.weather.AndroidLocationSource
@@ -231,6 +234,11 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     override val contacts: ContactReader = ContentResolverContactReader(app, connectedApps)
 
     override fun packagesChanged() = connectedApps.clear()
+    override val rowIcons: RowIconSource =
+        AndroidRowIcons(app) { id ->
+            // Blocking by contract, and only asked for off the main thread.
+            runBlocking { store.load() }.userShortcuts.firstOrNull { it.id == id }?.iconBytes
+        }
     override val calendar: CalendarRepository = ContentResolverCalendarRepository(app)
 
     // The alarm process's own store, opened here too (one instance per process) so the launcher writes event alarms

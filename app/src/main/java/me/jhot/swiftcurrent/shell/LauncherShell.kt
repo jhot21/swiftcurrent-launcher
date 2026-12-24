@@ -50,6 +50,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.BuildConfig
@@ -135,9 +136,12 @@ import me.jhot.swiftcurrent.ui.applist.EdgeScrub
 import me.jhot.swiftcurrent.ui.design.Backgrounds
 import me.jhot.swiftcurrent.ui.design.HomeCover
 import me.jhot.swiftcurrent.ui.design.LocalHomeCover
+import me.jhot.swiftcurrent.ui.design.LocalRowIcons
 import me.jhot.swiftcurrent.ui.design.LocalSheetPush
 import me.jhot.swiftcurrent.ui.design.MIN_SHEET_ROOM_DP
 import me.jhot.swiftcurrent.ui.design.OverWallpaper
+import me.jhot.swiftcurrent.ui.design.RowIconStyle
+import me.jhot.swiftcurrent.ui.design.RowIcons
 import me.jhot.swiftcurrent.ui.design.SheetPush
 import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.design.Tokens
@@ -207,7 +211,7 @@ fun LauncherShell(
             val sheetPush = remember(density) {
                 with(density) { SheetPush(SHEET_PUSH_GAP.toPx(), MIN_SHEET_ROOM_DP.dp.toPx()) }
             }
-            CompositionLocalProvider(LocalSheetPush provides sheetPush) {
+            CompositionLocalProvider(LocalSheetPush provides sheetPush, LocalRowIcons provides rememberRowIcons(deps, model, ioDispatcher)) {
                 ShellContent(deps, model, state, ioDispatcher, permissions, onStartChecked, sheetPush)
             }
         }
@@ -1210,6 +1214,18 @@ private fun lifecycleText(flow: Flow<String>): String {
     var text by remember { mutableStateOf("") }
     WhileStarted(flow) { flow.collect { text = it } }
     return text
+}
+
+/** The icons for the chosen style, emptied by making a new one whenever something installed or stored changes. */
+@Composable
+private fun rememberRowIcons(deps: LauncherDependencies, model: ShellData, io: CoroutineDispatcher): RowIcons {
+    val data by model.data.collectAsState()
+    // An update can change an app's icon and nothing else about it.
+    // A broken change flow only costs the refresh, as it does for the app list itself.
+    val installs by produceState(0, deps) { deps.catalog.changes.catch {}.collect { value++ } }
+    val size = with(LocalDensity.current) { Tokens.rowIconSize.roundToPx() }
+    val style = RowIconStyle.of(data.settings.rowIcons)
+    return remember(deps, style, size, installs, data.userShortcuts) { RowIcons(style, deps.rowIcons, size, io) }
 }
 
 /** Puts the chosen colors in use, before anything under the shell reads them. */

@@ -350,6 +350,12 @@
     <string name="appearance_dark_text_desc">For pale backgrounds and wallpapers</string>
     <string name="background_veil">Lighten Home: %1$d%%</string>
     <string name="background_page_veil">App list and search: %1$d%% light</string>
+    <string name="appearance_icons_section">Row icons</string>
+    <string name="icons_dot">Dots</string>
+    <string name="icons_none">None</string>
+    <string name="icons_apps">App icons</string>
+    <string name="icons_themed">Themed icons</string>
+    <string name="icons_themed_desc">One color; apps without one keep the dot</string>
     <string name="theme_swiftcurrent">Swiftcurrent</string>
     <string name="theme_you">Wallpaper colors</string>
     <string name="theme_you_desc">Material You, taken from your wallpaper</string>

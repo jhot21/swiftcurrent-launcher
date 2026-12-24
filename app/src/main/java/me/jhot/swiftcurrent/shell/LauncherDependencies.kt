@@ -28,6 +28,7 @@ import me.jhot.swiftcurrent.search.sources.ContactReader
 import me.jhot.swiftcurrent.shortcuts.CreatorDiscovery
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
+import me.jhot.swiftcurrent.ui.design.RowIconSource
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
 import me.jhot.swiftcurrent.weather.NoWeather
 import me.jhot.swiftcurrent.weather.Weather
@@ -86,6 +87,9 @@ interface LauncherDependencies {
 
     /** Installed apps changed, or may have while nothing was following: drop what was learned about them. */
     fun packagesChanged() {}
+
+    /** Icons that can lead a row in place of the dot; none by default so fakes need not provide any. */
+    val rowIcons: RowIconSource get() = RowIconSource.None
 
     val documents: Documents
 

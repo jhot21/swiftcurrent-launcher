@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.collectLatest
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.Section
+import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
@@ -240,6 +241,7 @@ internal fun AppListScreen(
                                     )
                                 }
                                 .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
+                            target = Target.App(app.component),
                             archived = app.archived,
                             archivedTag = "archived-${app.component}",
                             archivedGap = Tokens.listArchivedGap,

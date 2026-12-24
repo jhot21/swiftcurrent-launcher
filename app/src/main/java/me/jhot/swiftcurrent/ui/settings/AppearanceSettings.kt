@@ -25,12 +25,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Backgrounds
 import me.jhot.swiftcurrent.ui.design.DotColor
 import me.jhot.swiftcurrent.ui.design.DotRow
 import me.jhot.swiftcurrent.ui.design.Palette
+import me.jhot.swiftcurrent.ui.design.RowIconStyle
 import me.jhot.swiftcurrent.ui.design.SettingsPage
 import me.jhot.swiftcurrent.ui.design.StepSlider
 import me.jhot.swiftcurrent.ui.design.Themes
@@ -60,6 +62,10 @@ fun AppearanceSettings(
     veil: Int = Backgrounds.VEIL_DEFAULT,
     onDarkText: (Boolean) -> Unit = {},
     onVeil: (Int) -> Unit = {},
+    rowIcons: String = RowIconStyle.Dot.id,
+    onRowIcons: (String) -> Unit = {},
+    /** Installed apps to draw the sample with, so it shows their icons; without any it has stand-in names. */
+    sampleApps: List<Pair<String, Target>> = emptyList(),
 ) {
     val names = mapOf(
         Themes.SWIFTCURRENT to stringResource(R.string.theme_swiftcurrent),
@@ -98,6 +104,13 @@ fun AppearanceSettings(
         background == Backgrounds.WALLPAPER || background in Backgrounds.COLORS -> background
         else -> Backgrounds.BLACK
     }
+    val iconSection = stringResource(R.string.appearance_icons_section)
+    val iconStyles = listOf(
+        Triple(RowIconStyle.Dot, stringResource(R.string.icons_dot), null),
+        Triple(RowIconStyle.None, stringResource(R.string.icons_none), null),
+        Triple(RowIconStyle.Apps, stringResource(R.string.icons_apps), null),
+        Triple(RowIconStyle.Themed, stringResource(R.string.icons_themed), stringResource(R.string.icons_themed_desc)),
+    )
     val youDesc = stringResource(R.string.theme_you_desc)
     val themeSection = stringResource(R.string.appearance_theme_section)
     val dotSection = stringResource(R.string.appearance_dot_section)
@@ -106,7 +119,7 @@ fun AppearanceSettings(
     val shownDot = if (DotColor.entries.any { it.id == dot }) dot else DotColor.THEME
     Box(Modifier.fillMaxSize().testTag("settings-appearance")) {
         SettingsPage(title = stringResource(R.string.settings_appearance)) {
-            custom { Sample() }
+            custom { Sample(sampleApps) }
             section(themeSection)
             Themes.IDS.forEach { id ->
                 val colors = Themes.palette(id, DotColor.THEME) { materialYou }
@@ -140,6 +153,21 @@ fun AppearanceSettings(
                     id to Backgrounds.apply(palette, Backgrounds.BLACK, darkText).dot
                 }
                 Dots("dot", colors, shownDot, dotNames, onDot)
+            }
+            section(iconSection)
+            iconStyles.forEach { (style, title, description) ->
+                row(
+                    icon = {},
+                    title = title,
+                    description = description,
+                    onClick = { onRowIcons(style.id) },
+                    modifierTag = "icons-${style.id}",
+                    trailing = if (style == RowIconStyle.of(rowIcons)) {
+                        { Box(Modifier.size(20.dp).testTag("icons-chosen-${style.id}").checkGlyph(Tokens.text, 2.dp)) }
+                    } else {
+                        null
+                    },
+                )
             }
             section(backgroundSection)
             custom {
@@ -180,7 +208,7 @@ fun AppearanceSettings(
 
 /** A few lines as Home draws them. */
 @Composable
-private fun Sample() {
+private fun Sample(apps: List<Pair<String, Target>>) {
     Column(
         Modifier.padding(horizontal = Tokens.pageGutter).fillMaxWidth()
             .testTag("appearance-sample")
@@ -189,8 +217,10 @@ private fun Sample() {
     ) {
         AppText(stringResource(R.string.appearance_sample_date), AppType.body)
         AppText(stringResource(R.string.appearance_sample_event), AppType.body, color = Tokens.dimText)
-        DotRow(stringResource(R.string.appearance_sample_first), Modifier.height(44.dp).padding(top = 8.dp))
-        DotRow(stringResource(R.string.appearance_sample_second), Modifier.height(36.dp))
+        val first = apps.getOrNull(0)
+        val second = apps.getOrNull(1)
+        DotRow(first?.first ?: stringResource(R.string.appearance_sample_first), Modifier.height(44.dp).padding(top = 8.dp), target = first?.second)
+        DotRow(second?.first ?: stringResource(R.string.appearance_sample_second), Modifier.height(36.dp), target = second?.second)
     }
 }
 

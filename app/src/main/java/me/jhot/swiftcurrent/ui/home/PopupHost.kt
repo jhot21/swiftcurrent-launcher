@@ -168,6 +168,7 @@ fun PopupHost(
                             items.forEach { item ->
                                 PopupLine(
                                     item.label, Modifier.testTag("popup-line-${flat++}"),
+                                    target = item.entry?.target ?: item.shortcut?.let { Target.Shortcut(it.id) },
                                     onClick = { bounds -> item.entry?.let { onEntry(it, bounds) } ?: item.shortcut?.let(onShortcut) },
                                     onSwipe = if (item.entry?.target is Target.App) { bounds -> onEntrySwipe(item.entry, bounds) } else null,
                                 )
@@ -217,7 +218,7 @@ private fun SheetLayout(
 }
 
 @Composable
-private fun PopupLine(label: String, modifier: Modifier, onClick: (Rect) -> Unit, onSwipe: ((Rect) -> Unit)?) {
+private fun PopupLine(label: String, modifier: Modifier, target: Target?, onClick: (Rect) -> Unit, onSwipe: ((Rect) -> Unit)?) {
     val bounds = remember { RowBounds() }
     DotRow(
         label,
@@ -228,5 +229,6 @@ private fun PopupLine(label: String, modifier: Modifier, onClick: (Rect) -> Unit
             .padding(horizontal = Tokens.popupRowPaddingH, vertical = Tokens.popupRowPaddingV),
         dotGap = Tokens.popupDotGap,
         ellipsize = false,
+        target = target,
     )
 }

@@ -194,6 +194,7 @@ fun HomeScreen(
                                 // A row on its way out can no longer be tapped or used as a gesture target.
                                 .then(if (leaving) Modifier else Modifier.homeGestureTarget(row.entry).clickable { onItem(row.entry) })
                                 .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
+                            target = row.entry.target,
                             archived = row.archived,
                             archivedTag = "archived-${row.entry.id}",
                         )

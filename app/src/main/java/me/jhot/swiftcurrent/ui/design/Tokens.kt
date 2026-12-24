@@ -84,6 +84,7 @@ object Tokens {
 
     /** One line of Home or the app list, and the dot that leads every such row (and the editor's). */
     val rowHeight = 56.dp
+    val rowIconSize = 28.dp
     val dotSize = 10.dp
 
     /** The "download again" mark beside an archived app, and its distance from the label on Home. */

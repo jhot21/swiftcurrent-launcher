@@ -223,6 +223,8 @@ data class Settings(
     /** Dark text on pale surfaces; over a wallpaper it is paled by [veil] percent in place of darkened by [dim]. */
     val darkText: Boolean = false,
     val veil: Int = 55,
+    /** What leads a row, see `RowIconStyle`. */
+    val rowIcons: String = "dot",
     /** A tick on each letter change while scrubbing the app list. Defaulted so older data decodes. */
     val haptics: Boolean = true,
     /**

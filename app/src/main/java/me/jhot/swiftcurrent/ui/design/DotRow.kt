@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.core.Target
 
 /** The grey dot that leads a row. */
 @Composable
@@ -43,9 +44,11 @@ fun DotRow(
     archivedGap: Dp = Tokens.archivedIconGap,
     ellipsize: Boolean = true,
     color: Color = Tokens.text,
+    /** What the row opens, for the icon that may stand in for the dot. */
+    target: Target? = null,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Dot()
+        RowLead(target)
         Spacer(Modifier.width(dotGap))
         if (ellipsize) {
             AppText(label, AppType.body, Modifier.weight(1f, fill = false), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)

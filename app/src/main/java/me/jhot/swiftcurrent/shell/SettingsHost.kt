@@ -37,6 +37,7 @@ import me.jhot.swiftcurrent.core.HomeSpacing
 import me.jhot.swiftcurrent.core.LabelFallbacks
 import me.jhot.swiftcurrent.core.Labels
 import me.jhot.swiftcurrent.core.LauncherData
+import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.core.orElse
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
@@ -325,6 +326,9 @@ fun SettingsHost(
                     veil = data.settings.veil,
                     onDarkText = { on -> edit { SettingsEdits.setDarkText(it, on) } },
                     onVeil = { v -> edit { SettingsEdits.setVeil(it, v) } },
+                    rowIcons = data.settings.rowIcons,
+                    onRowIcons = { id -> edit { SettingsEdits.setRowIcons(it, id) } },
+                    sampleApps = apps.take(2).map { it.label to Target.App(it.component) },
                     onChangeWallpaper = { start(Intent(Intent.ACTION_SET_WALLPAPER)) },
                 )
             }

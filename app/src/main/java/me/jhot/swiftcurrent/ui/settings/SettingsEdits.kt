@@ -64,6 +64,9 @@ object SettingsEdits {
     fun setVeil(d: LauncherData, percent: Int): LauncherData =
         d.copy(settings = d.settings.copy(veil = percent))
 
+    fun setRowIcons(d: LauncherData, id: String): LauncherData =
+        d.copy(settings = d.settings.copy(rowIcons = id))
+
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 
