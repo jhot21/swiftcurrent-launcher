@@ -175,7 +175,7 @@ internal fun DrawScope.calendarClock(color: Color) {
     calendarPage(color)
     val r = size.width * 0.2f
     val c = Offset(size.width * 0.74f, size.height * 0.76f)
-    drawCircle(Color.Black, r * 1.25f, c)
+    drawCircle(Tokens.background, r * 1.25f, c)
     drawCircle(color, r, c, style = stroke())
     drawLine(color, c, Offset(c.x, c.y - r * 0.6f), size.width * 0.07f, StrokeCap.Round)
 }

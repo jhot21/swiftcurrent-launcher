@@ -124,7 +124,9 @@ fun IconPickerSheet(
 private fun Choice(name: String, choice: String, load: (String) -> RowIcon?, io: CoroutineDispatcher, onClick: () -> Unit) {
     val icon by produceState<RowIcon?>(null, choice) { value = withContext(io) { runCatching { load(choice) }.getOrNull() } }
     Box(
-        Modifier.size(56.dp).testTag("icon-$choice").semantics { contentDescription = name.replace('_', ' ') }.clickable(onClick = onClick),
+        Modifier.size(56.dp).testTag("icon-$choice").semantics { contentDescription = name.replace('_', ' ') }
+            // A pack can name pictures it does not hold, and picking one would change nothing.
+            .then(if (icon != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         icon?.let { Image(it.bitmap, null, Modifier.size(36.dp), colorFilter = if (it.tint) ColorFilter.tint(Tokens.text) else null) }

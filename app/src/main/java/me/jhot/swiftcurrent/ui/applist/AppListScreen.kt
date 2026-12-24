@@ -217,13 +217,19 @@ internal fun AppListScreen(
                         val key = scrubbedKey
                         this.alpha = othersAlphaFor(key, section.key, scrub.pressed, scrub.othersAlpha.value)
                     }
-                    stickyHeader(key = "h-${section.key}") {
+                    val header: @Composable () -> Unit = {
                         Box(
                             Modifier.fillMaxWidth().height(Tokens.rowHeight).graphicsLayer(onlyHere)
                                 .then(if (Tokens.wallpaper == null) Modifier.background(Tokens.surface) else Modifier)
                                 .padding(horizontal = Tokens.homeGutter).testTag("header-${section.key}"),
                             contentAlignment = Alignment.CenterStart,
                         ) { AppText(section.key.toString(), AppType.heading) }
+                    }
+                    // Over a wallpaper the header has no fill of its own, so a pinned one would sit on the rows passing under it.
+                    if (Tokens.wallpaper == null) {
+                        stickyHeader(key = "h-${section.key}") { header() }
+                    } else {
+                        item(key = "h-${section.key}") { header() }
                     }
                     items(section.apps, key = { it.component }) { app ->
                         val bounds = remember { RowBounds() }

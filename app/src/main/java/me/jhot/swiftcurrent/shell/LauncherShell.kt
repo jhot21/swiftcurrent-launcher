@@ -198,12 +198,14 @@ fun LauncherShell(
     // The session tells the state about a screen-off at the moment it happens; attaching also catches up on
     // anything that happened while no shell was showing.
     DisposableEffect(state, deps.session) {
-        state.attach(deps.session)
-        onDispose { state.detach(deps.session) }
+        val attached = state.attach(deps.session)
+        onDispose { state.detach(deps.session, attached) }
     }
     val ready by model.ready.collectAsState()
     ApplyTheme(model, ready)
     val token by deps.session.resetToken.collectAsState()
+    // Outside the token's key: a screen-off throws the screens away, not icons already loaded.
+    val rowIcons = rememberRowIcons(deps, model, ioDispatcher)
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Tokens.background))
     } else {
@@ -213,7 +215,7 @@ fun LauncherShell(
             val sheetPush = remember(density) {
                 with(density) { SheetPush(SHEET_PUSH_GAP.toPx(), MIN_SHEET_ROOM_DP.dp.toPx()) }
             }
-            CompositionLocalProvider(LocalSheetPush provides sheetPush, LocalRowIcons provides rememberRowIcons(deps, model, ioDispatcher)) {
+            CompositionLocalProvider(LocalSheetPush provides sheetPush, LocalRowIcons provides rowIcons) {
                 ShellContent(deps, model, state, ioDispatcher, permissions, onStartChecked, sheetPush)
             }
         }
@@ -669,6 +671,7 @@ private fun ShellContent(
                     val nav = remember { state.settingsNav() }
                     SettingsHost(
                         deps = deps, model = model, io = io, nav = nav, permissions = permissions,
+                        appearanceScroll = state.appearanceScroll,
                         onExit = { state.leaveSettings(session) },
                         onFavorites = { openEditor(EditorTarget.Favorites) },
                         onSetup = { state.openSettings(SettingsRoute.Advanced); session.openSetup(SetupOrigin.Settings) },
@@ -1239,7 +1242,7 @@ private fun rememberRowIcons(deps: LauncherDependencies, model: ShellData, io: C
     val settings = data.settings
     val choice = IconChoice(RowIconStyle.of(settings.rowIcons), settings.iconPack, settings.tintIconPack)
     return remember(deps, choice, size, installs, data.userShortcuts, data.icons) {
-        RowIcons(choice, deps.rowIcons, size, io, data.icons)
+        RowIcons(choice, deps.rowIcons, size, io, data.icons, data.userShortcuts)
     }
 }
 

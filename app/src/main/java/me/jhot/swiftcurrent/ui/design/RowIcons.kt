@@ -18,6 +18,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.core.IconChoices
 import me.jhot.swiftcurrent.core.Target
+import me.jhot.swiftcurrent.core.UserShortcut
+import me.jhot.swiftcurrent.shortcuts.userShortcutId
 import java.util.concurrent.ConcurrentHashMap
 
 /** What leads a row, by the id that is stored. */
@@ -51,6 +53,9 @@ fun interface RowIconSource {
 
     fun packs(): List<IconPack> = emptyList()
 
+    /** The stored picture of a shortcut the owner made. */
+    fun picture(bytes: ByteArray, sizePx: Int): RowIcon? = null
+
     /** The icon the owner picked, see `IconChoices`; null when it is no longer to be had. */
     fun custom(choice: String, tintPack: Boolean, sizePx: Int): RowIcon? = null
 
@@ -72,6 +77,8 @@ class RowIcons(
     private val sizePx: Int,
     val io: CoroutineDispatcher,
     private val picked: Map<String, String> = emptyMap(),
+    /** The shortcuts the owner made, whose pictures are stored with them. */
+    private val own: List<UserShortcut> = emptyList(),
 ) {
     /** A load that was made, with or without an icon to show for it. */
     class Loaded(val icon: RowIcon?)
@@ -82,22 +89,26 @@ class RowIcons(
 
     fun cached(key: String): Loaded? = cache[key]
 
-    fun load(target: Target, key: String): Loaded = cache.getOrPut(key) {
+    fun load(target: Target, key: String): Loaded {
+        cache[key]?.let { return it }
         // Another app's resources can be broken in any way; that costs its icon, never the row.
-        Loaded(
-            picked[key]?.let { attempt { source.custom(it, choice.tint, sizePx) } }
-                ?: attempt { byStyle(target) },
-        )
+        val chosen = runCatching { picked[key]?.let { source.custom(it, choice.tint, sizePx) } }
+        val icon = chosen.getOrNull()?.let { Result.success(it) } ?: runCatching { byStyle(target) }
+        val loaded = Loaded(icon.getOrNull())
+        // A failure may pass (shortcuts cannot be read until this is the home app), so it is asked again next time.
+        if (chosen.isSuccess && icon.isSuccess) cache[key] = loaded
+        return loaded
     }
 
-    private fun byStyle(target: Target): RowIcon? = when {
-        choice.style == RowIconStyle.Dot -> null
+    private fun byStyle(target: Target): RowIcon? {
+        if (choice.style == RowIconStyle.Dot) return null
         // No app stands behind a folder, so it gets a folder's picture whatever the style.
-        target is Target.Folder -> source.custom(IconChoices.builtin("folder"), tintPack = false, sizePx)
-        else -> source.load(target, choice, sizePx)
+        if (target is Target.Folder) return source.custom(IconChoices.builtin("folder"), tintPack = false, sizePx)
+        val id = (target as? Target.Shortcut)?.let { userShortcutId(it.key) } ?: return source.load(target, choice, sizePx)
+        // Neither themes nor packs cover shortcuts.
+        if (choice.style != RowIconStyle.Apps) return null
+        return own.firstOrNull { it.id == id }?.iconBytes?.let { source.picture(it, sizePx) }
     }
-
-    private fun attempt(load: () -> RowIcon?) = runCatching(load).getOrNull()
 }
 
 /** Null, the default, draws dots everywhere. */

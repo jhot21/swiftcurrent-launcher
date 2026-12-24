@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -129,6 +131,7 @@ fun SettingsHost(
     onMessage: (ShellMessage) -> Unit,
     // The Home screen as it is now, which the spacing page draws as its preview.
     homePreview: HomeUiState = HomeUiState(clock = "", date = "", nextEvent = null, favorites = emptyList(), anyStored = false),
+    appearanceScroll: LazyListState = rememberLazyListState(),
 ) {
     val route by nav.current.collectAsState()
     val data by model.data.collectAsState()
@@ -327,6 +330,7 @@ fun SettingsHost(
                     veil = data.settings.veil,
                     onDarkText = { on -> edit { SettingsEdits.setDarkText(it, on) } },
                     onVeil = { v -> edit { SettingsEdits.setVeil(it, v) } },
+                    listState = appearanceScroll,
                     rowIcons = data.settings.rowIcons,
                     // Asked each time the page opens, so a pack installed since is listed.
                     iconPacks = produceState(emptyList<IconPack>(), deps) {

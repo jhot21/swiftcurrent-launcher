@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ fun AppearanceSettings(
     tintIconPack: Boolean = false,
     onIconPack: (String) -> Unit = {},
     onTintIconPack: (Boolean) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val names = mapOf(
         Themes.SWIFTCURRENT to stringResource(R.string.theme_swiftcurrent),
@@ -129,7 +132,7 @@ fun AppearanceSettings(
     val shownTheme = if (theme in Themes.IDS) theme else Themes.SWIFTCURRENT
     val shownDot = if (DotColor.entries.any { it.id == dot }) dot else DotColor.THEME
     Box(Modifier.fillMaxSize().testTag("settings-appearance")) {
-        SettingsPage(title = stringResource(R.string.settings_appearance)) {
+        SettingsPage(title = stringResource(R.string.settings_appearance), state = listState) {
             custom { Sample(sampleApps) }
             section(themeSection)
             Themes.IDS.forEach { id ->

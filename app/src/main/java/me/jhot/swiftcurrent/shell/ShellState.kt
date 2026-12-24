@@ -1,5 +1,6 @@
 package me.jhot.swiftcurrent.shell
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,7 @@ class ShellState : SessionListener {
         settingsFromSearch = fromSearch
         settingsFromAlarms = fromAlarms
         settingsNav = SettingsNav(start, exitAtStart = fromSearch || fromAlarms)
+        appearanceScroll = LazyListState()
     }
 
     /** Where leaving Settings goes when it was not opened from the alarm list: Home if from search, else the app list. */
@@ -103,6 +105,13 @@ class ShellState : SessionListener {
 
     /** The page stack of the Settings visit in progress. */
     fun settingsNav(): SettingsNav = settingsNav
+
+    /**
+     * How far the Appearance page is scrolled. Kept here because choosing the wallpaper replaces the activity, and the
+     * page must not jump to the top just as its sliders appear.
+     */
+    var appearanceScroll = LazyListState()
+        private set
 
     /** Bumped on each visit from Home so the app list starts at the top; a recreation does not bump it. */
     var listVisit by mutableIntStateOf(0)
@@ -199,14 +208,20 @@ class ShellState : SessionListener {
 
     private var lastScreen: Screen? = null
 
-    fun attach(session: LauncherSession) {
+    private var attaches = 0
+
+    /** Returns what [detach] needs: a new activity can attach before the one it replaces has let go. */
+    fun attach(session: LauncherSession): Int {
+        attaches++
         session.setListener(this)
         screenChanged(session.screen.value)
         resetTokenChanged(session.resetToken.value)
+        return attaches
     }
 
-    fun detach(session: LauncherSession) {
-        session.clearListener(this)
+    /** Only the latest attach can be undone; an earlier holder letting go late changes nothing. */
+    fun detach(session: LauncherSession, attached: Int) {
+        if (attached == attaches) session.clearListener(this)
     }
 
     /** Overlays render above every screen, so one must never outlive a change of screen. */

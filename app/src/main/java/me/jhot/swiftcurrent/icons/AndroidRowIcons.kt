@@ -11,20 +11,24 @@ import android.os.Process
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import me.jhot.swiftcurrent.core.Target
-import me.jhot.swiftcurrent.shortcuts.userShortcutId
 import me.jhot.swiftcurrent.ui.design.IconChoice
 import me.jhot.swiftcurrent.ui.design.RowIcon
 import me.jhot.swiftcurrent.ui.design.RowIconSource
 import me.jhot.swiftcurrent.ui.design.RowIconStyle
 
-/** Icons as the system has them. [userShortcutIcon] gives the stored picture of a shortcut the owner made. */
-class AndroidRowIcons(context: Context, private val userShortcutIcon: (id: String) -> ByteArray?) : RowIconSource {
+/** Icons as the system has them. */
+class AndroidRowIcons(context: Context) : RowIconSource {
     private val context = context.applicationContext
     private val packageManager = context.packageManager
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val iconPacks = IconPacks(context)
 
     override fun packs() = iconPacks.installed()
+
+    override fun picture(bytes: ByteArray, sizePx: Int): RowIcon? {
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        return RowIcon(Bitmap.createScaledBitmap(bitmap, sizePx, sizePx, true).asImageBitmap(), tint = false)
+    }
 
     override fun packIcons(pack: String, component: String?) =
         iconPacks.names(pack, component?.let { ComponentName.unflattenFromString(it)?.flattenToString() })
@@ -70,12 +74,6 @@ class AndroidRowIcons(context: Context, private val userShortcutIcon: (id: Strin
     }
 
     private fun shortcut(key: String, sizePx: Int): RowIcon? {
-        val own = userShortcutId(key)
-        if (own != null) {
-            val bytes = userShortcutIcon(own) ?: return null
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-            return RowIcon(Bitmap.createScaledBitmap(bitmap, sizePx, sizePx, true).asImageBitmap(), tint = false)
-        }
         val query = LauncherApps.ShortcutQuery().setPackage(key.substringBefore('/')).setShortcutIds(listOf(key.substringAfter('/')))
             .setQueryFlags(
                 LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or

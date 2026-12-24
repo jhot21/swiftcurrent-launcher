@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.runBlocking
 import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.CalendarRepository
@@ -234,11 +233,7 @@ class DefaultDependencies(context: Context, override val session: LauncherSessio
     override val contacts: ContactReader = ContentResolverContactReader(app, connectedApps)
 
     override fun packagesChanged() = connectedApps.clear()
-    override val rowIcons: RowIconSource =
-        AndroidRowIcons(app) { id ->
-            // Blocking by contract, and only asked for off the main thread.
-            runBlocking { store.load() }.userShortcuts.firstOrNull { it.id == id }?.iconBytes
-        }
+    override val rowIcons: RowIconSource = AndroidRowIcons(app)
     override val calendar: CalendarRepository = ContentResolverCalendarRepository(app)
 
     // The alarm process's own store, opened here too (one instance per process) so the launcher writes event alarms

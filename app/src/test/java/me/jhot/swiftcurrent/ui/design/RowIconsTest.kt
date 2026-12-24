@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import me.jhot.swiftcurrent.core.Target
+import me.jhot.swiftcurrent.core.UserShortcut
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -111,6 +112,29 @@ class RowIconsTest {
     fun a_picked_icon_that_is_gone_falls_back_to_the_style() {
         val icons = RowIcons(IconChoice(RowIconStyle.Apps), picking, 8, Dispatchers.Unconfined, mapOf("a/.Main" to "pack:p:gone"))
         assertEquals(false, icons.load(app, "a/.Main").icon?.tint)
+        assertEquals(1, loads)
+    }
+
+    /** Shortcut icons cannot be read until this is the home app; that answer must not stick. */
+    @Test
+    fun a_failed_load_is_asked_again() {
+        var fail = true
+        val icons = icons(RowIconStyle.Apps, { _, _, _ -> if (fail) throw SecurityException() else RowIcon(ImageBitmap(8, 8), false) })
+        assertEquals(null, icons.load(app, "a/.Main").icon)
+        fail = false
+        assertEquals(false, icons.load(app, "a/.Main").icon?.tint)
+    }
+
+    @Test
+    fun a_shortcut_the_owner_made_is_drawn_from_its_stored_picture() {
+        val source = object : RowIconSource {
+            override fun load(target: Target, choice: IconChoice, sizePx: Int): RowIcon? = error("not the system's")
+
+            override fun picture(bytes: ByteArray, sizePx: Int) = RowIcon(ImageBitmap(8, 8), false).also { loads++ }
+        }
+        val own = listOf(UserShortcut("7", "a", "Link", "intent:", byteArrayOf(1)))
+        val icons = RowIcons(IconChoice(RowIconStyle.Apps), source, 8, Dispatchers.Unconfined, own = own)
+        assertEquals(false, icons.load(Target.Shortcut("user/7"), "shortcut:user/7").icon?.tint)
         assertEquals(1, loads)
     }
 
