@@ -43,6 +43,12 @@ object SettingsEdits {
         )
     }
 
+    fun setTheme(d: LauncherData, id: String): LauncherData =
+        d.copy(settings = d.settings.copy(theme = id))
+
+    fun setDot(d: LauncherData, id: String): LauncherData =
+        d.copy(settings = d.settings.copy(dot = id))
+
     fun setSortByUsage(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(sortByUsage = on))
 

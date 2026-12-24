@@ -213,7 +213,9 @@ data class Settings(
     /** The calendars search looks for events in, apart from the agenda's. Null means every calendar. */
     val searchCalendars: Set<Long>? = null,
     val disabledShortcuts: Set<String> = emptySet(),
-    val dotColor: Long = 0xFFC9C9C9,
+    /** The color theme's id and the dot color's, see `Themes`. Defaulted so older data and backups decode. */
+    val theme: String = "swiftcurrent",
+    val dot: String = "theme",
     /** A tick on each letter change while scrubbing the app list. Defaulted so older data decodes. */
     val haptics: Boolean = true,
     /**
