@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Favorites
+import me.jhot.swiftcurrent.core.IconChoices
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.LauncherUpdate
 import me.jhot.swiftcurrent.core.Renames
@@ -40,6 +41,11 @@ class ItemActions(
 ) {
     fun rename(entry: Entry, text: String) {
         scope.launch { update { renamed(it, entry, text) } }
+    }
+
+    /** A null [choice] puts the default icon back. */
+    fun setIcon(key: String, choice: String?) {
+        scope.launch { update { IconChoices.set(it, key, choice) } }
     }
 
     /** Conditions live on the favorite only; a folder's library entry never carries them. */

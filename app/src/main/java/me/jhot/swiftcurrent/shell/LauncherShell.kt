@@ -115,6 +115,7 @@ import me.jhot.swiftcurrent.search.sources.webSearchRow
 import me.jhot.swiftcurrent.search.sources.webSuggestionRow
 import me.jhot.swiftcurrent.shell.overlays.ActionSheetOverlay
 import me.jhot.swiftcurrent.shell.overlays.AlarmsOverlay
+import me.jhot.swiftcurrent.shell.overlays.ChangeIconOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventAlarmOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventHideOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
@@ -801,6 +802,15 @@ private fun ShellContent(
                 openSettings = openSettingsPage,
                 onDismiss = state::dismissOverlay,
             )
+            is Overlay.ChangeIcon -> ChangeIconOverlay(
+                overlay = o,
+                data = data,
+                label = labels.of(o.entry),
+                actions = itemActions,
+                deps = deps,
+                io = io,
+                onDismiss = state::dismissOverlay,
+            )
             is Overlay.ActionSheet -> ActionSheetOverlay(
                 overlay = o,
                 data = data,
@@ -810,6 +820,7 @@ private fun ShellContent(
                 onDismiss = state::dismissOverlay,
                 onEditFavorites = { openEditor(EditorTarget.Favorites) },
                 onRename = { state.openRename(it) },
+                onChangeIcon = { state.openChangeIcon(it) },
                 onAppInfo = { launcher.intent(appDetails(ComponentKey(it).packageName)) },
             )
         }
@@ -1227,7 +1238,9 @@ private fun rememberRowIcons(deps: LauncherDependencies, model: ShellData, io: C
     val size = with(LocalDensity.current) { Tokens.rowIconSize.roundToPx() }
     val settings = data.settings
     val choice = IconChoice(RowIconStyle.of(settings.rowIcons), settings.iconPack, settings.tintIconPack)
-    return remember(deps, choice, size, installs, data.userShortcuts) { RowIcons(choice, deps.rowIcons, size, io) }
+    return remember(deps, choice, size, installs, data.userShortcuts, data.icons) {
+        RowIcons(choice, deps.rowIcons, size, io, data.icons)
+    }
 }
 
 /** Puts the chosen colors in use, before anything under the shell reads them. */

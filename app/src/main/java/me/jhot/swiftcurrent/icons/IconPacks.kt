@@ -49,12 +49,22 @@ class IconPacks(context: Context) {
     }
 
     /** What [pack] draws for [component]; null when it does not cover it, or is gone. */
+    fun icon(pack: String, component: String, densityDpi: Int): Drawable? =
+        filter(pack)[component]?.let { drawable(pack, it, densityDpi) }
+
     @Suppress("DiscouragedApi") // A pack's drawables are only known by name.
-    fun icon(pack: String, component: String, densityDpi: Int): Drawable? {
+    fun drawable(pack: String, name: String, densityDpi: Int): Drawable? {
         val resources = packageManager.getResourcesForApplication(pack)
-        val name = filter(pack)[component] ?: return null
         val id = resources.getIdentifier(name, "drawable", pack)
         return if (id == 0) null else resources.getDrawableForDensity(id, densityDpi, null)
+    }
+
+    /** Every drawable the pack maps an app to, the one for [component] first. */
+    fun names(pack: String, component: String?): List<String> {
+        val map = filter(pack)
+        val own = component?.let(map::get)
+        val rest = map.values.toSortedSet()
+        return if (own == null) rest.toList() else listOf(own) + (rest - own)
     }
 
     // Held while parsing, so rows asking together wait for one parse in place of each making their own.

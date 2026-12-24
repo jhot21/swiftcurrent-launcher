@@ -24,6 +24,7 @@ data class ActionSheetCallbacks(
     val onAppInfo: () -> Unit = {},
     val onHide: () -> Unit = {},
     val onRename: () -> Unit = {},
+    val onChangeIcon: () -> Unit = {},
     /** Set where the sheet is for an app in the app list: a way to add or remove it as a favorite. */
     val favorite: FavoriteAction? = null,
     /** False for an app in the app list, where editing the whole list of favorites is not the point. */
@@ -70,6 +71,11 @@ fun ActionSheet(
                 onClick = callbacks.onRename,
             )
         }
+        SheetCard(
+            icon = { Glyph(ActionGlyph.Icon) }, title = stringResource(R.string.action_sheet_change_icon),
+            onClick = callbacks.onChangeIcon,
+            modifier = Modifier.testTag("sheet-change-icon"),
+        )
         callbacks.onDelete?.let { delete ->
             SheetCard(
                 icon = { Glyph(ActionGlyph.Delete) }, title = stringResource(R.string.action_sheet_delete_shortcut),
@@ -97,7 +103,7 @@ internal fun neutralLabelRes(entry: Entry): Int = when (entry.target) {
     Target.Folder -> R.string.editor_new_folder
 }
 
-private enum class ActionGlyph { Edit, Rename, Info, Hide, Delete }
+private enum class ActionGlyph { Edit, Rename, Icon, Info, Hide, Delete }
 
 /** Small line icons on the sheet's chip, drawn like the editor's scrubber glyphs. */
 @Composable
@@ -107,11 +113,19 @@ private fun Glyph(kind: ActionGlyph) {
         when (kind) {
             ActionGlyph.Edit -> lines(w)
             ActionGlyph.Rename -> pencil(Tokens.text, w)
+            ActionGlyph.Icon -> picture(w)
             ActionGlyph.Info -> info(w)
             ActionGlyph.Hide -> hide(w)
             ActionGlyph.Delete -> cross(w)
         }
     }
+}
+
+private fun DrawScope.picture(width: Float) {
+    drawRect(Tokens.text, Offset(size.width * 0.12f, size.height * 0.12f), size * 0.76f, style = Stroke(width))
+    drawCircle(Tokens.text, radius = width, center = Offset(size.width * 0.38f, size.height * 0.38f))
+    drawLine(Tokens.text, Offset(size.width * 0.2f, size.height * 0.8f), Offset(size.width * 0.6f, size.height * 0.52f), width)
+    drawLine(Tokens.text, Offset(size.width * 0.6f, size.height * 0.52f), Offset(size.width * 0.86f, size.height * 0.72f), width)
 }
 
 private fun DrawScope.lines(width: Float) {

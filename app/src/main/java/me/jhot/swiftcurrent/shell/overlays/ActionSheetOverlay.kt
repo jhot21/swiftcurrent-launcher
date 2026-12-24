@@ -25,6 +25,7 @@ internal fun ActionSheetOverlay(
     onDismiss: () -> Unit,
     onEditFavorites: () -> Unit,
     onRename: (Entry) -> Unit,
+    onChangeIcon: (Entry) -> Unit,
     onAppInfo: (component: String) -> Unit,
 ) {
     val entry = overlay.entry
@@ -51,6 +52,7 @@ internal fun ActionSheetOverlay(
             },
             onEditFavorites = onEditFavorites,
             onRename = { onRename(entry) },
+            onChangeIcon = { onChangeIcon(entry) },
             onDelete = if (deletion == Deletion.NONE) {
                 null
             } else {

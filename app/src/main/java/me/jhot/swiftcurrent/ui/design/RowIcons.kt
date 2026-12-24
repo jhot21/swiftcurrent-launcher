@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import me.jhot.swiftcurrent.core.IconChoices
 import me.jhot.swiftcurrent.core.Target
 import java.util.concurrent.ConcurrentHashMap
 
@@ -50,6 +51,12 @@ fun interface RowIconSource {
 
     fun packs(): List<IconPack> = emptyList()
 
+    /** The icon the owner picked, see `IconChoices`; null when it is no longer to be had. */
+    fun custom(choice: String, tintPack: Boolean, sizePx: Int): RowIcon? = null
+
+    /** The names of everything [pack] can draw, the one it draws for [component] first. */
+    fun packIcons(pack: String, component: String?): List<String> = emptyList()
+
     companion object {
         val None = RowIconSource { _, _, _ -> null }
     }
@@ -64,18 +71,33 @@ class RowIcons(
     private val source: RowIconSource,
     private val sizePx: Int,
     val io: CoroutineDispatcher,
+    private val picked: Map<String, String> = emptyMap(),
 ) {
     /** A load that was made, with or without an icon to show for it. */
     class Loaded(val icon: RowIcon?)
 
-    private val cache = ConcurrentHashMap<Target, Loaded>()
+    private val cache = ConcurrentHashMap<String, Loaded>()
 
-    fun cached(target: Target): Loaded? = cache[target]
+    fun isPicked(key: String) = key in picked
 
-    fun load(target: Target): Loaded = cache.getOrPut(target) {
+    fun cached(key: String): Loaded? = cache[key]
+
+    fun load(target: Target, key: String): Loaded = cache.getOrPut(key) {
         // Another app's resources can be broken in any way; that costs its icon, never the row.
-        Loaded(runCatching { source.load(target, choice, sizePx) }.getOrNull())
+        Loaded(
+            picked[key]?.let { attempt { source.custom(it, choice.tint, sizePx) } }
+                ?: attempt { byStyle(target) },
+        )
     }
+
+    private fun byStyle(target: Target): RowIcon? = when {
+        choice.style == RowIconStyle.Dot -> null
+        // No app stands behind a folder, so it gets a folder's picture whatever the style.
+        target is Target.Folder -> source.custom(IconChoices.builtin("folder"), tintPack = false, sizePx)
+        else -> source.load(target, choice, sizePx)
+    }
+
+    private fun attempt(load: () -> RowIcon?) = runCatching(load).getOrNull()
 }
 
 /** Null, the default, draws dots everywhere. */
@@ -83,22 +105,24 @@ val LocalRowIcons = compositionLocalOf<RowIcons?> { null }
 
 /**
  * The dot, or what the owner chose in its place. Everything takes the dot's room in the layout, an icon drawing past
- * it on all sides, so no label moves. A row with no [target] of its own, and a folder, keeps the dot.
+ * it on all sides, so no label moves. A row with no [target] of its own keeps the dot; a folder is told apart by
+ * [entryId]. With dots, only an icon picked by hand shows.
  */
 @Composable
-fun RowLead(target: Target?) {
+fun RowLead(target: Target?, entryId: String = "") {
     val icons = LocalRowIcons.current
     val style = icons?.choice?.style ?: RowIconStyle.Dot
     if (style == RowIconStyle.None) {
         Spacer(Modifier.size(Tokens.dotSize))
         return
     }
-    if (icons == null || style == RowIconStyle.Dot || target == null || target is Target.Folder) {
+    val key = target?.let { IconChoices.key(it, entryId) }
+    if (icons == null || target == null || key == null || (style == RowIconStyle.Dot && !icons.isPicked(key))) {
         Dot()
         return
     }
-    val loaded by produceState(icons.cached(target), icons, target) {
-        value = icons.cached(target) ?: withContext(icons.io) { icons.load(target) }
+    val loaded by produceState(icons.cached(key), icons, key) {
+        value = icons.cached(key) ?: withContext(icons.io) { icons.load(target, key) }
     }
     val state = loaded
     val icon = state?.icon

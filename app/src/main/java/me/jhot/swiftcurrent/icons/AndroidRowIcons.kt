@@ -26,6 +26,22 @@ class AndroidRowIcons(context: Context, private val userShortcutIcon: (id: Strin
 
     override fun packs() = iconPacks.installed()
 
+    override fun packIcons(pack: String, component: String?) =
+        iconPacks.names(pack, component?.let { ComponentName.unflattenFromString(it)?.flattenToString() })
+
+    override fun custom(choice: String, tintPack: Boolean, sizePx: Int): RowIcon? {
+        val (kind, rest) = choice.substringBefore(':') to choice.substringAfter(':')
+        val density = context.resources.displayMetrics.densityDpi
+        return when (kind) {
+            "builtin" -> BuiltinIcons.all[rest]?.let { id ->
+                context.getDrawable(id)?.let { RowIcon(it.toBitmap(sizePx, sizePx).asImageBitmap(), tint = true) }
+            }
+            "pack" -> iconPacks.drawable(rest.substringBefore(':'), rest.substringAfter(':'), density)
+                ?.let { RowIcon(it.toBitmap(sizePx, sizePx).asImageBitmap(), tint = tintPack) }
+            else -> null
+        }
+    }
+
     override fun load(target: Target, choice: IconChoice, sizePx: Int): RowIcon? = when (target) {
         is Target.App -> app(target.component, choice, sizePx)
         // Neither themes nor packs cover shortcuts.

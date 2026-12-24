@@ -31,6 +31,7 @@ sealed interface Overlay {
 
     /** The rename sheet for a Home item; the editor shows its own for its rows. */
     data class Rename(val entry: Entry) : Overlay
+    data class ChangeIcon(val entry: Entry) : Overlay
     data object Agenda : Overlay
 
     /** The forecast sheet, opened from the weather beside the clock. */
@@ -130,6 +131,10 @@ class ShellState : SessionListener {
 
     fun openRename(entry: Entry) {
         _overlay.value = Overlay.Rename(entry)
+    }
+
+    fun openChangeIcon(entry: Entry) {
+        _overlay.value = Overlay.ChangeIcon(entry)
     }
 
     fun openWeather() {

@@ -294,6 +294,8 @@ data class LauncherData(
      * as the app's name until the app is renamed again. Added later, so older data and backups decode empty.
      */
     val appNames: Map<String, String> = emptyMap(),
+    /** Icons picked by hand, see `IconChoices`. Added later, so older data and backups decode empty. */
+    val icons: Map<String, String> = emptyMap(),
     /**
      * The pop-up of an app that is not a favorite, by component, so any app's sheet can be edited. A
      * favorite keeps its pop-up on its own entry; this is only read for an app with no favorite entry.

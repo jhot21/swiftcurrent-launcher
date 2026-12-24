@@ -195,6 +195,7 @@ fun HomeScreen(
                                 .then(if (leaving) Modifier else Modifier.homeGestureTarget(row.entry).clickable { onItem(row.entry) })
                                 .padding(start = Tokens.homeGutter + Tokens.rowDotInset, end = Tokens.homeGutter),
                             target = row.entry.target,
+                            entryId = row.entry.id,
                             archived = row.archived,
                             archivedTag = "archived-${row.entry.id}",
                         )

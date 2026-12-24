@@ -46,9 +46,11 @@ fun DotRow(
     color: Color = Tokens.text,
     /** What the row opens, for the icon that may stand in for the dot. */
     target: Target? = null,
+    /** The row's entry, which is what tells one folder from another. */
+    entryId: String = "",
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        RowLead(target)
+        RowLead(target, entryId)
         Spacer(Modifier.width(dotGap))
         if (ellipsize) {
             AppText(label, AppType.body, Modifier.weight(1f, fill = false), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)

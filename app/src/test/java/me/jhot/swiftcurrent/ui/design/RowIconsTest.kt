@@ -60,26 +60,58 @@ class RowIconsTest {
         compose.waitForIdle()
         val bounds = compose.onNodeWithTag("row-icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(28.dp.value, (bounds.right - bounds.left).value, 0.5f)
-        shown!!.load(app)
+        shown!!.load(app, "a/.Main")
         assertEquals(1, loads)
     }
 
     @Test
     fun a_row_with_no_icon_keeps_the_dot() {
         for (source in listOf(RowIconSource.None, RowIconSource { _, _, _ -> error("broken app") })) {
-            assertEquals(null, icons(RowIconStyle.Apps, source).load(app).icon)
+            assertEquals(null, icons(RowIconStyle.Apps, source).load(app, "a/.Main").icon)
         }
         shown = icons(RowIconStyle.Apps, RowIconSource.None)
         show()
         compose.onNodeWithTag("row-icon", useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** A source that notes which hand-picked or built-in icons it was asked for. */
+    private val asked = mutableListOf<String>()
+    private val picking = object : RowIconSource {
+        override fun load(target: Target, choice: IconChoice, sizePx: Int) = RowIcon(ImageBitmap(8, 8), false).also { loads++ }
+
+        override fun custom(choice: String, tintPack: Boolean, sizePx: Int): RowIcon? {
+            asked += choice
+            return if (choice.endsWith("gone")) null else RowIcon(ImageBitmap(8, 8), true)
+        }
+    }
+
     @Test
-    fun a_folder_is_never_asked_for() {
-        shown = icons(RowIconStyle.Apps)
+    fun a_folder_gets_the_folder_glyph_with_icons_and_the_dot_without() {
+        shown = icons(RowIconStyle.Dot, picking)
         show(Target.Folder)
+        compose.onNodeWithTag("row-icon", useUnmergedTree = true).assertDoesNotExist()
+        shown = icons(RowIconStyle.Apps, picking)
         compose.waitForIdle()
+        compose.onNodeWithTag("row-icon", useUnmergedTree = true).assertExists()
+        assertEquals(listOf("builtin:folder"), asked)
         assertEquals(0, loads)
+    }
+
+    @Test
+    fun a_picked_icon_shows_even_with_dots() {
+        shown = RowIcons(IconChoice(RowIconStyle.Dot), picking, 8, Dispatchers.Unconfined, mapOf("a/.Main" to "builtin:star"))
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("row-icon", useUnmergedTree = true).assertExists()
+        assertEquals(listOf("builtin:star"), asked)
+    }
+
+    /** A pack that was uninstalled: the row goes back to what the style draws. */
+    @Test
+    fun a_picked_icon_that_is_gone_falls_back_to_the_style() {
+        val icons = RowIcons(IconChoice(RowIconStyle.Apps), picking, 8, Dispatchers.Unconfined, mapOf("a/.Main" to "pack:p:gone"))
+        assertEquals(false, icons.load(app, "a/.Main").icon?.tint)
+        assertEquals(1, loads)
     }
 
     @Test
