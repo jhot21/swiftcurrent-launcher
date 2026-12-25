@@ -156,6 +156,33 @@ class BackupTest {
         }
     }
 
+    /** Written by `Backup.export` as tagged `v0.11.0`, before there were appearance settings. */
+    @Test
+    fun a_backup_from_0_11_restores_with_the_original_look() {
+        val old = javaClass.getResource("/backup-0.11.0.json")!!.readText()
+        val data = (Backup.import(old) as ImportResult.Ok).data
+        assertEquals(listOf("Browser", "Work"), data.favorites.map { it.customLabel })
+        assertEquals(1, data.folders.single().popup!!.rows.size)
+        assertEquals(setOf("pkg.hidden"), data.hiddenApps)
+        assertEquals(emptyMap<String, String>(), data.icons)
+        // Everything 0.11 did not know keeps its default; what it did know is restored.
+        assertEquals(
+            Settings(sortByUsage = false, haptics = false, bottomGapDp = 40, setupSeen = true),
+            data.settings,
+        )
+    }
+
+    @Test
+    fun appearance_settings_and_picked_icons_survive_export_and_import() {
+        val look = Settings(
+            theme = "amber", dot = "coral", background = "wallpaper", dim = 20, pageDim = 50, darkText = true, veil = 30,
+            rowIcons = "pack", iconPack = "pkg.icons", tintIconPack = true, hideStatusBar = true,
+        )
+        val d = LauncherData(settings = look, icons = mapOf("folder:f" to IconChoices.builtin("star")))
+        val back = (Backup.import(Backup.export(d)) as ImportResult.Ok).data
+        assertEquals(d, back)
+    }
+
     @Test
     fun import_corrupt_json_is_rejected() {
         assertTrue(Backup.import("{not json") is ImportResult.Rejected)
