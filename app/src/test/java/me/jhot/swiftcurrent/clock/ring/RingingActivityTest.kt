@@ -18,6 +18,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import me.jhot.swiftcurrent.Look
+import me.jhot.swiftcurrent.StoredLook
 import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.VolumeButtons
@@ -26,6 +28,9 @@ import me.jhot.swiftcurrent.clock.engine.ClockGraph
 import me.jhot.swiftcurrent.clock.engine.FakeScheduler
 import me.jhot.swiftcurrent.clock.store.ClockDatabase
 import me.jhot.swiftcurrent.clock.store.RoomAlarmStore
+import me.jhot.swiftcurrent.ui.design.Backgrounds
+import me.jhot.swiftcurrent.ui.design.Palette
+import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +90,18 @@ class RingingActivityTest {
             scenario.onActivity { finishing = it.isFinishing }
             finishing
         }.getOrDefault(true)
+
+    @Test
+    fun theRingIsDrawnInTheChosenColors() {
+        StoredLook.write(context, Look(theme = "swiftcurrent", dot = "theme", background = "navy", darkText = false))
+        graph.ringer.show(Ringing(gym, "Gym"))
+        try {
+            launch()
+            assertEquals(Backgrounds.COLORS.getValue("navy"), Tokens.background)
+        } finally {
+            Tokens.palette = Palette.Swiftcurrent
+        }
+    }
 
     @Test
     fun showsTheRing_andANewerAlarmTakingOver() {

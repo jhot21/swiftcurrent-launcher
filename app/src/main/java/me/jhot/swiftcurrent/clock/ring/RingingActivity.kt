@@ -25,6 +25,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.jhot.swiftcurrent.R
+import me.jhot.swiftcurrent.StoredLook
 import me.jhot.swiftcurrent.clock.Settings
 import me.jhot.swiftcurrent.clock.Token
 import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
@@ -59,6 +60,7 @@ class RingingActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StoredLook.use(this)
         // The screen stays on while the alarm rings; it is Clock's immersive screen, and the volume keys set the alarm
         // volume.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

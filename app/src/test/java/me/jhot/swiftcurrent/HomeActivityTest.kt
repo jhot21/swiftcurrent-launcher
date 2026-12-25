@@ -17,6 +17,8 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class HomeActivityTest {
+    private val onWallpaper = Look.DEFAULT.copy(background = "wallpaper")
+
     // Robolectric has no direct getter for decorFitsSystemWindows. enableEdgeToEdge also applies its
     // automatic bar style, which shows up in the decor view's system UI flags (0 without the call).
     @Test
@@ -31,14 +33,14 @@ class HomeActivityTest {
     @Test
     fun the_window_is_made_for_the_wallpaper_when_that_is_stored() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        WindowStyle.setWallpaper(app, true)
+        StoredLook.write(app, onWallpaper)
         try {
             val activity = Robolectric.buildActivity(HomeActivity::class.java).create().get()
             val shows = activity.theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowShowWallpaper))
             assertTrue(shows.getBoolean(0, false))
             shows.recycle()
         } finally {
-            WindowStyle.setWallpaper(app, false)
+            StoredLook.write(app, Look.DEFAULT)
         }
     }
 
@@ -48,15 +50,15 @@ class HomeActivityTest {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         try {
-            activity.matchWallpaper(false)
+            activity.matchWallpaper(Look.DEFAULT)
             assertEquals(null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
-            activity.matchWallpaper(true)
+            activity.matchWallpaper(onWallpaper)
             val again = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
             assertEquals(HomeActivity::class.java.name, again.component?.className)
             assertTrue(again.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK != 0)
-            assertTrue(WindowStyle.wallpaper(app))
+            assertTrue(StoredLook.read(app)?.wallpaper == true)
         } finally {
-            WindowStyle.setWallpaper(app, false)
+            StoredLook.write(app, Look.DEFAULT)
         }
     }
 

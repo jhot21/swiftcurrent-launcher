@@ -1,13 +1,10 @@
 package me.jhot.swiftcurrent
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.shell.LauncherShell
@@ -24,9 +21,9 @@ class HomeActivity : ComponentActivity() {
     private var showsWallpaper = false
 
     /** Called once the settings are read; starts over if this instance has the wrong kind of window. */
-    fun matchWallpaper(on: Boolean) {
-        if (WindowStyle.wallpaper(this) != on) WindowStyle.setWallpaper(this, on)
-        if (showsWallpaper == on) return
+    fun matchWallpaper(look: Look) {
+        StoredLook.write(this, look)
+        if (showsWallpaper == look.wallpaper) return
         // Not recreate(): a relaunch keeps the old window, and with it the old buffer format.
         // The intent this one was started with, so a Home instance stays one.
         val again = Intent(intent).setClass(this, HomeActivity::class.java).putExtra(STARTED_OVER, true)
@@ -82,16 +79,14 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        showsWallpaper = WindowStyle.wallpaper(this)
+        showsWallpaper = StoredLook.read(this)?.wallpaper == true
         if (showsWallpaper) setTheme(R.style.Theme_Swiftcurrent_Wallpaper)
         super.onCreate(savedInstanceState)
+        val look = StoredLook.use(this)
         // A recreation replays the original intent; only a fresh launch is a tap on the icon.
         if (savedInstanceState == null && !intent.getBooleanExtra(STARTED_OVER, false)) openSettingsForIconTap(intent)
-        // Light icons on any system theme: every screen is dark, and the default style follows the theme.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
+        // Light icons on any system theme unless the owner chose dark text; the default style follows the system theme.
+        edgeToEdge(look?.darkText == true)
         setContent {
             val app = application as SwiftcurrentApp
             LauncherShell(app.dependencies, state = app.shellState, model = app.shellData)

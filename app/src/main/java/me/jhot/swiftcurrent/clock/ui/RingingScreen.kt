@@ -63,7 +63,12 @@ internal object RingLook {
     val onStop: Color get() = Tokens.dot
 
     val time = AppType.alarmTimeOn.copy(fontSize = 130.sp, lineHeight = 140.sp)
-    val label = AppType.row.copy(fontSize = 36.sp, lineHeight = 44.sp, shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 4f), 8f))
+    val label get() = AppType.row.copy(
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
+        // Lifts the name off the page: a dark shadow under dark letters would only smear them.
+        shadow = Shadow((if (Tokens.darkText) Color.White else Color.Black).copy(alpha = 0.6f), Offset(0f, 4f), 8f),
+    )
     val button = AppType.row.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium)
 
     /** The time's size, fixed whatever the font scale: 130 sp at 1x. */

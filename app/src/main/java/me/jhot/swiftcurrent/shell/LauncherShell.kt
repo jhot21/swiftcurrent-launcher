@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.jhot.swiftcurrent.BuildConfig
 import me.jhot.swiftcurrent.HomeActivity
+import me.jhot.swiftcurrent.Look
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaFormatter
@@ -1264,11 +1265,15 @@ private fun ApplyTheme(model: ShellData, ready: Boolean) {
     val wallpaper = remember(settings.background, dim, settings.pageDim) {
         Backgrounds.wallpaper(settings.background, dim, settings.pageDim)
     }
-    if (Tokens.palette != shown) Tokens.palette = shown
-    if (Tokens.wallpaper != wallpaper) Tokens.wallpaper = wallpaper
+    // Until the settings are read these are only the defaults, which would paint over the stored look the activity set.
+    if (ready) {
+        if (Tokens.palette != shown) Tokens.palette = shown
+        if (Tokens.wallpaper != wallpaper) Tokens.wallpaper = wallpaper
+    }
     // The bars' icons have to contrast with whatever is under them.
     val window = (context as? Activity)?.window
-    LaunchedEffect(window, settings.darkText) {
+    LaunchedEffect(window, ready, settings.darkText) {
+        if (!ready) return@LaunchedEffect
         window?.let {
             WindowCompat.getInsetsController(it, it.decorView).apply {
                 isAppearanceLightStatusBars = settings.darkText
@@ -1278,7 +1283,8 @@ private fun ApplyTheme(model: ShellData, ready: Boolean) {
     }
     // Only once the settings are read, or the defaults would switch a wallpaper window back.
     val activity = context as? HomeActivity
-    LaunchedEffect(activity, ready, wallpaper != null) {
-        if (ready) activity?.matchWallpaper(wallpaper != null)
+    val look = Look(settings.theme, settings.dot, settings.background, settings.darkText)
+    LaunchedEffect(activity, ready, look) {
+        if (ready) activity?.matchWallpaper(look)
     }
 }

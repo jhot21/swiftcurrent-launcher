@@ -1,12 +1,9 @@
 package me.jhot.swiftcurrent.shell
 
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -15,9 +12,12 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.jhot.swiftcurrent.StoredLook
+import me.jhot.swiftcurrent.edgeToEdge
 import me.jhot.swiftcurrent.shortcuts.LauncherAppsPinSource
 import me.jhot.swiftcurrent.shortcuts.PendingPin
 import me.jhot.swiftcurrent.shortcuts.PinRequestSource
+import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.home.PinConfirmDialog
 
 /**
@@ -30,10 +30,10 @@ class PinShortcutActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
+        // Not StoredLook.use: that paints the window, and this one is see-through.
+        val look = StoredLook.read(this)
+        look?.let { runCatching { Tokens.palette = it.palette(this) } }
+        edgeToEdge(look?.darkText == true)
         val density = resources.displayMetrics.densityDpi
         var pin by mutableStateOf<PendingPin?>(null)
         // Any app can start this activity with a request whose binder is its own, so reading the request
