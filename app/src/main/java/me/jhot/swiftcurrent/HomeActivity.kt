@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import me.jhot.swiftcurrent.clock.engine.ClockCommands
 import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.shell.LauncherShell
+import me.jhot.swiftcurrent.ui.design.Backgrounds
+import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.settings.SettingsRoute
 
 class HomeActivity : ComponentActivity() {
@@ -18,12 +20,14 @@ class HomeActivity : ComponentActivity() {
     private var homeIntentPending = false
 
     /** What this instance's window was made with. */
-    private var showsWallpaper = false
+    var showsWallpaper = false
+        private set
 
     /** Called once the settings are read; starts over if this instance has the wrong kind of window. */
     fun matchWallpaper(look: Look) {
         StoredLook.write(this, look)
-        if (showsWallpaper == look.wallpaper) return
+        // The new instance goes by what is stored, so if that could not be saved it would start over again and again.
+        if (showsWallpaper == look.wallpaper || (StoredLook.read(this)?.wallpaper == true) != look.wallpaper) return
         // Not recreate(): a relaunch keeps the old window, and with it the old buffer format.
         // The intent this one was started with, so a Home instance stays one.
         val again = Intent(intent).setClass(this, HomeActivity::class.java).putExtra(STARTED_OVER, true)
@@ -83,10 +87,13 @@ class HomeActivity : ComponentActivity() {
         if (showsWallpaper) setTheme(R.style.Theme_Swiftcurrent_Wallpaper)
         super.onCreate(savedInstanceState)
         val look = StoredLook.use(this)
+        // As far as the stored look knows them; the settings have the last word once they are read.
+        Tokens.wallpaper = look?.let { Backgrounds.wallpaper(it.background, it.dim, it.pageDim) }
         // A recreation replays the original intent; only a fresh launch is a tap on the icon.
         if (savedInstanceState == null && !intent.getBooleanExtra(STARTED_OVER, false)) openSettingsForIconTap(intent)
         // Light icons on any system theme unless the owner chose dark text; the default style follows the system theme.
         edgeToEdge(look?.darkText == true)
+        if (look?.hideStatusBar == true) showStatusBar(false)
         setContent {
             val app = application as SwiftcurrentApp
             LauncherShell(app.dependencies, state = app.shellState, model = app.shellData)

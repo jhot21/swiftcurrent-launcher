@@ -45,11 +45,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -132,6 +131,7 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutSnapshot
 import me.jhot.swiftcurrent.shortcuts.userShortcutAppLabel
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
+import me.jhot.swiftcurrent.showStatusBar
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
@@ -210,7 +210,7 @@ fun LauncherShell(
     // Outside the token's key: a screen-off throws the screens away, not icons already loaded.
     val rowIcons = rememberRowIcons(deps, model, ioDispatcher)
     if (!ready) {
-        Box(Modifier.fillMaxSize().background(Tokens.background))
+        Box(Modifier.fillMaxSize().background(Tokens.homeFill))
     } else {
         key(token) {
             // One instance for the life of the content, so a sheet stays known to it across screens.
@@ -872,6 +872,7 @@ private fun Layer(enter: Boolean = false, content: @Composable () -> Unit) {
     }
 }
 
+private const val LOOK_SETTLE_MS = 300L
 private val SHEET_PUSH_GAP = 8.dp
 private const val LAYER_ENTER_MS = 180
 private val LAYER_RISE = 32.dp
@@ -1286,18 +1287,15 @@ private fun ApplyTheme(model: ShellData, ready: Boolean) {
         }
     }
     LaunchedEffect(window, ready, settings.hideStatusBar) {
-        if (!ready) return@LaunchedEffect
-        window?.let {
-            WindowCompat.getInsetsController(it, it.decorView).apply {
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (settings.hideStatusBar) hide(WindowInsetsCompat.Type.statusBars()) else show(WindowInsetsCompat.Type.statusBars())
-            }
-        }
+        if (ready) (context as? Activity)?.showStatusBar(!settings.hideStatusBar)
     }
     // Only once the settings are read, or the defaults would switch a wallpaper window back.
     val activity = context as? HomeActivity
-    val look = Look(settings.theme, settings.dot, settings.background, settings.darkText)
+    val look = Look.of(settings)
     LaunchedEffect(activity, ready, look) {
-        if (ready) activity?.matchWallpaper(look)
+        if (!ready || activity == null) return@LaunchedEffect
+        // A darkness slider changes the look at every step; only where it comes to rest is worth writing.
+        if (activity.showsWallpaper == look.wallpaper) delay(LOOK_SETTLE_MS)
+        activity.matchWallpaper(look)
     }
 }

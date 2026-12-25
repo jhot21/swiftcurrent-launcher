@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -98,6 +99,21 @@ class RingingActivityTest {
         try {
             launch()
             assertEquals(Backgrounds.COLORS.getValue("navy"), Tokens.background)
+        } finally {
+            Tokens.palette = Palette.Swiftcurrent
+        }
+    }
+
+    /** The screen fades in from nothing, so the window is what shows first. */
+    @Test
+    fun theWindowUnderTheRingIsTheRingsOwnColor() {
+        StoredLook.write(context, Look.DEFAULT.copy(background = "wallpaper", darkText = true))
+        graph.ringer.show(Ringing(gym, "Gym"))
+        try {
+            launch().onActivity {
+                val shown = it.window.decorView.background as android.graphics.drawable.ColorDrawable
+                assertEquals(Tokens.surface.toArgb(), shown.color)
+            }
         } finally {
             Tokens.palette = Palette.Swiftcurrent
         }

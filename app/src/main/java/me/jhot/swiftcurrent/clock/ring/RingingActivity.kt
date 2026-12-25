@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.clock.ring
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.media.AudioManager
 import android.os.Bundle
 import android.text.format.DateFormat
@@ -16,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -32,6 +34,7 @@ import me.jhot.swiftcurrent.clock.engine.AndroidScheduler
 import me.jhot.swiftcurrent.clock.engine.ClockGraph
 import me.jhot.swiftcurrent.clock.ui.RingStage
 import me.jhot.swiftcurrent.clock.ui.RingingScreen
+import me.jhot.swiftcurrent.ui.design.Tokens
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -60,7 +63,8 @@ class RingingActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        StoredLook.use(this)
+        // The screen fades in from nothing, so until then the window has to be its color already.
+        if (StoredLook.use(this) != null) window.setBackgroundDrawable(ColorDrawable(Tokens.surface.toArgb()))
         // The screen stays on while the alarm rings; it is Clock's immersive screen, and the volume keys set the alarm
         // volume.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

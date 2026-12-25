@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.drawable.ColorDrawable
 import android.util.AtomicFile
 import androidx.compose.ui.graphics.toArgb
+import me.jhot.swiftcurrent.core.Settings
 import me.jhot.swiftcurrent.ui.design.Backgrounds
 import me.jhot.swiftcurrent.ui.design.DotColor
 import me.jhot.swiftcurrent.ui.design.Palette
@@ -12,15 +13,32 @@ import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.design.Tokens
 import java.io.File
 
-/** The part of the settings that decides colors and the kind of window. */
-data class Look(val theme: String, val dot: String, val background: String, val darkText: Boolean) {
+/** The part of the settings that decides what the first frame looks like. */
+data class Look(
+    val theme: String,
+    val dot: String,
+    val background: String,
+    val darkText: Boolean,
+    /** How much the wallpaper is darkened on Home, or paled under dark text, in percent. */
+    val dim: Int = Settings().dim,
+    /** The same behind the app list and search. */
+    val pageDim: Int = Settings().pageDim,
+    val hideStatusBar: Boolean = false,
+) {
     val wallpaper: Boolean get() = background == Backgrounds.WALLPAPER
 
     fun palette(context: Context): Palette =
         Backgrounds.apply(Themes.palette(theme, dot) { Themes.materialYou(context) }, background, darkText)
 
     companion object {
-        val DEFAULT = Look(Themes.SWIFTCURRENT, DotColor.THEME, Backgrounds.BLACK, darkText = false)
+        fun of(settings: Settings) = Look(
+            settings.theme, settings.dot, settings.background, settings.darkText,
+            dim = if (settings.darkText) settings.veil else settings.dim,
+            pageDim = settings.pageDim,
+            hideStatusBar = settings.hideStatusBar,
+        )
+
+        val DEFAULT = of(Settings())
     }
 }
 
@@ -31,19 +49,25 @@ data class Look(val theme: String, val dot: String, val background: String, val 
  */
 object StoredLook {
     fun read(context: Context): Look? = runCatching {
-        val lines = file(context).readFully().decodeToString().split('\n')
-        if (lines.size != 5 || lines[4] != END) return null
-        Look(lines[0], lines[1], lines[2], lines[3].toBooleanStrict())
+        // Read plainly: AtomicFile would delete the new file another process is in the middle of writing.
+        val lines = path(context).readText().split('\n')
+        if (lines.size != 8 || lines[7] != END) return null
+        Look(
+            lines[0], lines[1], lines[2], lines[3].toBooleanStrict(),
+            dim = lines[4].toInt(), pageDim = lines[5].toInt(), hideStatusBar = lines[6].toBooleanStrict(),
+        )
     }.getOrNull()
 
     /** Writes only a change, so an owner who never chose a look gets no file at all. */
     fun write(context: Context, look: Look) {
-        if ((read(context) ?: Look.DEFAULT) == look) return
-        val file = file(context)
+        val stored = read(context)
+        if (stored == look || (look == Look.DEFAULT && !path(context).exists())) return
+        val file = AtomicFile(path(context))
         runCatching {
             val out = file.startWrite()
             try {
-                out.write(listOf(look.theme, look.dot, look.background, look.darkText, END).joinToString("\n").toByteArray())
+                val fields = with(look) { listOf(theme, dot, background, darkText, dim, pageDim, hideStatusBar, END) }
+                out.write(fields.joinToString("\n").toByteArray())
                 file.finishWrite(out)
             } catch (e: java.io.IOException) {
                 file.failWrite(out)
@@ -64,7 +88,7 @@ object StoredLook {
         return look
     }
 
-    private fun file(context: Context) = AtomicFile(File(context.createDeviceProtectedStorageContext().filesDir, "look"))
+    private fun path(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "look")
 
     private const val END = "end"
 }

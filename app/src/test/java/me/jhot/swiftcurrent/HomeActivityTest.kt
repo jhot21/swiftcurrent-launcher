@@ -62,6 +62,37 @@ class HomeActivityTest {
         }
     }
 
+    /** Otherwise the new activity would read the old look, start over again, and go on for ever. */
+    @Test
+    fun a_look_that_cannot_be_saved_does_not_start_over() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        // A folder where the new file would go makes every write fail.
+        val blocker = java.io.File(app.createDeviceProtectedStorageContext().filesDir.apply { mkdirs() }, "look.new")
+        assertTrue(blocker.mkdirs())
+        try {
+            activity.matchWallpaper(onWallpaper)
+            assertEquals(null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+        } finally {
+            blocker.delete()
+        }
+    }
+
+    /** The first frame is drawn before the settings are read, and the wallpaper must not flash black behind it. */
+    @Test
+    fun the_stored_dimming_is_in_use_before_the_first_frame() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        StoredLook.write(app, onWallpaper.copy(dim = 25, pageDim = 90))
+        try {
+            Robolectric.buildActivity(HomeActivity::class.java).create()
+            assertEquals(me.jhot.swiftcurrent.ui.design.Wallpaper(0.25f, 0.9f), me.jhot.swiftcurrent.ui.design.Tokens.wallpaper)
+        } finally {
+            StoredLook.write(app, Look.DEFAULT)
+            me.jhot.swiftcurrent.ui.design.Tokens.wallpaper = null
+            me.jhot.swiftcurrent.ui.design.Tokens.palette = me.jhot.swiftcurrent.ui.design.Palette.Swiftcurrent
+        }
+    }
+
     private val homeIntent get() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
 
     // Android pauses a singleTask activity before it delivers onNewIntent, so a Home press on a

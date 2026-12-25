@@ -34,6 +34,7 @@ import me.jhot.swiftcurrent.ui.home.HomeGestureHost
 import me.jhot.swiftcurrent.ui.home.HomeRow
 import me.jhot.swiftcurrent.ui.home.HomeScreen
 import me.jhot.swiftcurrent.ui.home.HomeUiState
+import me.jhot.swiftcurrent.ui.settings.HomeSpacingPage
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -114,6 +115,14 @@ class AppearanceScreenshotTest {
         showHome(RowIcons(IconChoice(RowIconStyle.Apps), source, 84, Dispatchers.Unconfined, mapOf("pkg.Maps/.Main" to "builtin:star")))
         compose.waitForIdle()
         shot("home_icons")
+    }
+
+    /** The preview is Home outside its gesture host, and is dimmed like Home all the same. */
+    @Test
+    fun spacing_preview_over_the_wallpaper() {
+        look(Backgrounds.WALLPAPER, darkText = false)
+        compose.setContent { OverPicture { HomeSpacingPage(home, 0, {}) } }
+        shot("spacing_wallpaper")
     }
 
     @Test

@@ -58,7 +58,9 @@ fun HomeSpacingPage(
     var fits by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val total = preview.favorites.count { !it.missing }
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("settings-spacing")) {
+    // Home is dimmed by its gesture host, which the preview does without.
+    val dimming = if (Tokens.wallpaper != null) Modifier.background(Tokens.homeFill) else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(dimming).testTag("settings-spacing")) {
         val insets = SteadyInsets.systemBars
         val metrics = homeMetrics(
             heightDp = maxHeight.value,

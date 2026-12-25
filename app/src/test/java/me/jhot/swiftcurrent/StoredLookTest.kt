@@ -57,6 +57,30 @@ class StoredLookTest {
     }
 
     @Test
+    fun the_dimming_and_the_status_bar_are_part_of_the_look() {
+        val look = Look.DEFAULT.copy(background = "wallpaper", dim = 25, pageDim = 90, hideStatusBar = true)
+        StoredLook.write(context, look)
+        assertEquals(look, StoredLook.read(context))
+    }
+
+    /** A half-written file belongs to whoever is writing it; reading must not sweep it away. */
+    @Test
+    fun reading_leaves_a_write_in_progress_alone() {
+        StoredLook.write(context, navy)
+        val writing = File(context.createDeviceProtectedStorageContext().filesDir, "look.new")
+        writing.writeText("in progress")
+        assertEquals(navy, StoredLook.read(context))
+        assertEquals("in progress", writing.readText())
+    }
+
+    @Test
+    fun a_broken_file_is_replaced_even_by_the_default() {
+        File(context.createDeviceProtectedStorageContext().filesDir.apply { mkdirs() }, "look").writeText("half a li")
+        StoredLook.write(context, Look.DEFAULT)
+        assertEquals(Look.DEFAULT, StoredLook.read(context))
+    }
+
+    @Test
     fun the_add_shortcut_screen_takes_the_colors_when_it_starts_the_app() {
         StoredLook.write(context, navy)
         PinShortcutActivity.sourceOverride = me.jhot.swiftcurrent.shortcuts.PinRequestSource { null }
