@@ -726,6 +726,8 @@ private fun ShellContent(
                 onEntrySwipe = { e, bounds -> gestureTick(); openAppMenu(e, bounds) },
                 onShortcut = { shortcut -> state.dismissOverlay(); launcher.run(::leaveSearch) { launcher.shortcut(shortcut.id) } },
                 onEdit = ::openEditor,
+                // A line in a menu may exist nowhere else, so its icon is changed from here.
+                onLongPress = { e -> gestureTick(); state.openChangeIcon(e) },
             )
             // Drawn above, under whatever is opened from it.
             Overlay.Agenda -> Unit
@@ -813,7 +815,7 @@ private fun ShellContent(
                 actions = itemActions,
                 deps = deps,
                 io = io,
-                onDismiss = state::dismissOverlay,
+                onDismiss = state::dismissTop,
             )
             is Overlay.ActionSheet -> ActionSheetOverlay(
                 overlay = o,

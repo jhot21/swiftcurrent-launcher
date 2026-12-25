@@ -3,6 +3,7 @@ package me.jhot.swiftcurrent.ui.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +89,8 @@ fun PopupHost(
     onEntry: (Entry, Rect) -> Unit = { _, _ -> },
     onEntrySwipe: (Entry, Rect) -> Unit = { _, _ -> },
     onShortcut: (ShortcutRowModel) -> Unit = {},
+    // A long press on a line; a shortcut is stood in for by an entry named after it.
+    onLongPress: (Entry) -> Unit = {},
     onEdit: (() -> Unit)? = null,
     anchor: Rect? = null,
 ) {
@@ -171,6 +174,11 @@ fun PopupHost(
                                     target = item.entry?.target ?: item.shortcut?.let { Target.Shortcut(it.id) },
                                     entryId = item.entry?.id.orEmpty(),
                                     onClick = { bounds -> item.entry?.let { onEntry(it, bounds) } ?: item.shortcut?.let(onShortcut) },
+                                    onLongClick = {
+                                        val pressed = item.entry
+                                            ?: item.shortcut?.let { Entry(it.id, Target.Shortcut(it.id), customLabel = it.label) }
+                                        pressed?.let(onLongPress)
+                                    },
                                     onSwipe = if (item.entry?.target is Target.App) { bounds -> onEntrySwipe(item.entry, bounds) } else null,
                                 )
                             }
@@ -219,13 +227,25 @@ private fun SheetLayout(
 }
 
 @Composable
-private fun PopupLine(label: String, modifier: Modifier, target: Target?, entryId: String, onClick: (Rect) -> Unit, onSwipe: ((Rect) -> Unit)?) {
+private fun PopupLine(
+    label: String,
+    modifier: Modifier,
+    target: Target?,
+    entryId: String,
+    onClick: (Rect) -> Unit,
+    onLongClick: () -> Unit,
+    onSwipe: ((Rect) -> Unit)?,
+) {
     val bounds = remember { RowBounds() }
     DotRow(
         label,
         modifier.fillMaxWidth()
             .onGloballyPositioned(bounds::track)
-            .clickable { onClick(bounds.now()) }
+            .combinedClickable(
+                onClick = { onClick(bounds.now()) },
+                onLongClickLabel = stringResource(R.string.action_sheet_change_icon),
+                onLongClick = onLongClick,
+            )
             .then(if (onSwipe != null) Modifier.swipeRight { onSwipe(bounds.now()) } else Modifier)
             .padding(horizontal = Tokens.popupRowPaddingH, vertical = Tokens.popupRowPaddingV),
         dotGap = Tokens.popupDotGap,

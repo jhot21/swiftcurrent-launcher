@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -64,6 +65,9 @@ import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.applist.scrubTag
+import me.jhot.swiftcurrent.ui.design.IconChoice
+import me.jhot.swiftcurrent.ui.design.RowIcon
+import me.jhot.swiftcurrent.ui.design.RowIconSource
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.editor.EditorSections
 import org.junit.Assert.assertEquals
@@ -1761,6 +1765,28 @@ class LauncherShellTest {
     private val alphaWithPopup = LauncherData(
         favorites = listOf(Entry("fav-alpha", Target.App(ALPHA), popup = Popup(listOf(PopupRow.Item(Entry("pkg.bravo/.Main", Target.App("pkg.bravo/.Main"))))))),
     )
+
+    /** A line that exists only inside a menu has no other place to change its icon from. */
+    @Test
+    fun a_long_press_on_a_menu_line_changes_its_icon_and_the_menu_comes_back() {
+        val deps = start(alphaWithPopup)
+        // A picture for every choice: a cell without one cannot be picked.
+        deps.rowIcons = object : RowIconSource {
+            override fun load(target: Target, choice: IconChoice, sizePx: Int): RowIcon? = null
+
+            override fun custom(choice: String, tintPack: Boolean, sizePx: Int) = RowIcon(ImageBitmap(8, 8), tint = false)
+        }
+        searchMenuWithOneItem(deps)
+        compose.onNodeWithTag("popup-line-0", useUnmergedTree = true).performTouchInput { longClick() }
+        waitForTag("icon-builtin:star")
+        assertTrue(deps.launches.isEmpty())
+        compose.onNodeWithTag("icon-builtin:star", useUnmergedTree = true).performClick()
+        waitForNoTag("icon-builtin:star")
+        waitForTag("popup-sheet")
+        compose.waitUntil(5_000) {
+            kotlinx.coroutines.runBlocking { deps.store.load() }.icons == mapOf("pkg.bravo/.Main" to "builtin:star")
+        }
+    }
 
     @Test
     fun launching_from_a_menu_over_search_ends_the_search() {

@@ -47,6 +47,15 @@ class ShellStateTest {
     }
 
     @Test
+    fun the_icon_picker_opened_from_a_popup_gives_the_popup_back() {
+        val s = ShellState()
+        s.openPopup(a)
+        s.openChangeIcon(a)
+        s.dismissTop()
+        assertEquals(Overlay.Popup(a), s.overlay.value)
+    }
+
+    @Test
     fun a_popup_opened_over_a_popup_stacks_and_closing_returns_to_the_one_beneath() {
         val s = ShellState()
         s.openPopup(a)

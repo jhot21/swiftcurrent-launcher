@@ -46,6 +46,7 @@ import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
 import me.jhot.swiftcurrent.shortcuts.ShortcutProvider
 import me.jhot.swiftcurrent.shortcuts.UserShortcuts
+import me.jhot.swiftcurrent.ui.design.RowIconSource
 import me.jhot.swiftcurrent.ui.settings.SetupEnv
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -247,6 +248,8 @@ internal class FakePermissions : PermissionRequester {
 
 // Setup is already seen unless a test is about first run, so the page does not cover every other test's Home.
 internal class FakeDependencies(data: LauncherData, apps: List<AppInfo>, setupSeen: Boolean = true) : LauncherDependencies {
+    override var rowIcons: RowIconSource = RowIconSource.None
+
     // Declared first: the alarm objects below take clock::zone while the class is being built.
     override val clock: Clock = object : Clock {
         override fun nowMs() = nowMillis

@@ -28,6 +28,7 @@ internal fun PopupOverlay(
     onEntrySwipe: (Entry, Rect) -> Unit,
     onShortcut: (ShortcutRowModel) -> Unit,
     onEdit: (EditorTarget) -> Unit,
+    onLongPress: (Entry) -> Unit,
 ) {
     generateSequence(overlay) { it.below }.toList().asReversed().forEach { frame ->
         key(frame) {
@@ -41,6 +42,7 @@ internal fun PopupOverlay(
                 onEntry = onEntry,
                 onEntrySwipe = onEntrySwipe,
                 onShortcut = onShortcut,
+                onLongPress = onLongPress,
                 // A favorite and any app have a pop-up to edit (an app that is no favorite keeps it in appPopups);
                 // a folder opened inside another pop-up does not.
                 onEdit = if (frame.entry.target is Target.App || data.favorites.any { it.id == frame.entry.id }) {

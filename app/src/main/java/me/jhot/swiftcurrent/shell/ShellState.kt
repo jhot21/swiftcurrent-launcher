@@ -32,7 +32,9 @@ sealed interface Overlay {
 
     /** The rename sheet for a Home item; the editor shows its own for its rows. */
     data class Rename(val entry: Entry) : Overlay
-    data class ChangeIcon(val entry: Entry) : Overlay
+
+    /** [below]: the pop-up it was opened from, which closing gives back. */
+    data class ChangeIcon(val entry: Entry, val below: Popup? = null) : Overlay
     data object Agenda : Overlay
 
     /** The forecast sheet, opened from the weather beside the clock. */
@@ -143,7 +145,7 @@ class ShellState : SessionListener {
     }
 
     fun openChangeIcon(entry: Entry) {
-        _overlay.value = Overlay.ChangeIcon(entry)
+        _overlay.value = Overlay.ChangeIcon(entry, below = _overlay.value as? Overlay.Popup)
     }
 
     fun openWeather() {
@@ -195,7 +197,11 @@ class ShellState : SessionListener {
 
     /** Closes only the top pop-up of a stack, returning to the one beneath; anything else closes outright. */
     fun dismissTop() {
-        _overlay.value = (_overlay.value as? Overlay.Popup)?.below ?: Overlay.None
+        _overlay.value = when (val top = _overlay.value) {
+            is Overlay.Popup -> top.below
+            is Overlay.ChangeIcon -> top.below
+            else -> null
+        } ?: Overlay.None
     }
 
     /**
