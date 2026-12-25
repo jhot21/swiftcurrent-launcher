@@ -40,6 +40,13 @@ A minimal Android launcher built around efficiency and quick access to the thing
   in touch way faster than tapping through various messaging and calling apps. Results are ranked by how
   often you use them.
 
+- **Your own look**
+
+  The default is light text on black. Change it to another color theme (including colors taken from your
+  wallpaper) or dot color, show your wallpaper behind the launcher with adjustable dimming, switch to dark
+  text for pale backgrounds, hide the status bar, or lead each row with a dot, nothing, the app's icon,
+  its themed icon or an icon from an icon pack. Any app, shortcut or folder can have an icon you picked.
+
 ## Screenshots
 
 <p>
@@ -87,14 +94,15 @@ nothing you did not put there.
   The star at the top of the strip goes to favorites and the ring at the bottom opens Settings.
 - **Swipe right on an item** for its pop-up: an app's own shortcuts, a folder's contents, or the actions
   you can take on it.
-- **Long-press an item** to rename it, pick its shortcuts, add it to favorites or hide it.
+- **Long-press an item** to rename it, change its icon, pick its shortcuts, add it to favorites or hide it.
+  Long-pressing a line in a pop-up goes straight to its icon.
 - **Swipe down** to open the notification shade.
 - **Double-tap the alphabet** to lock the screen. That needs the accessibility service, which Android may
   hide behind "allow restricted settings" in App info for anything installed outside a store.
 
 Favorites can be apps, app shortcuts or folders, and the list has its own editor for order and contents.
-Settings covers home spacing, hidden apps, pop-up folders, which shortcuts search shows, gesture and
-haptic options, and backup and restore of your setup.
+Settings covers appearance, home spacing, hidden apps, pop-up folders, which shortcuts search shows,
+gesture and haptic options, and backup and restore of your setup.
 
 ## Context favorites
 
