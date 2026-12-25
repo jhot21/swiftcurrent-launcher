@@ -75,6 +75,8 @@ fun AppearanceSettings(
     onIconPack: (String) -> Unit = {},
     onTintIconPack: (Boolean) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    hideStatusBar: Boolean = false,
+    onHideStatusBar: (Boolean) -> Unit = {},
 ) {
     val names = mapOf(
         Themes.SWIFTCURRENT to stringResource(R.string.theme_swiftcurrent),
@@ -109,6 +111,8 @@ fun AppearanceSettings(
     val listDim = stringResource(if (darkText) R.string.background_page_veil else R.string.background_page_dim, pageDim)
     val darkTitle = stringResource(R.string.appearance_dark_text)
     val darkDesc = stringResource(R.string.appearance_dark_text_desc)
+    val statusTitle = stringResource(R.string.appearance_hide_status_bar)
+    val statusDesc = stringResource(R.string.appearance_hide_status_bar_desc)
     val shownBackground = when {
         background == Backgrounds.WALLPAPER || background in Backgrounds.COLORS -> background
         else -> Backgrounds.BLACK
@@ -158,6 +162,14 @@ fun AppearanceSettings(
                 onClick = { onDarkText(!darkText) },
                 modifierTag = "dark-text",
                 trailing = { Toggle(darkText, darkTitle, "toggle-dark-text", onDarkText) },
+            )
+            row(
+                icon = {},
+                title = statusTitle,
+                description = statusDesc,
+                onClick = { onHideStatusBar(!hideStatusBar) },
+                modifierTag = "hide-status-bar",
+                trailing = { Toggle(hideStatusBar, statusTitle, "toggle-hide-status-bar", onHideStatusBar) },
             )
             section(dotSection)
             custom {

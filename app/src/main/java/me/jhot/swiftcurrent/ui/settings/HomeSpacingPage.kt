@@ -13,8 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +31,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.core.HomeSpacing
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.StepSlider
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.home.FavoritesCapacity
@@ -59,7 +59,7 @@ fun HomeSpacingPage(
     val total = preview.favorites.count { !it.missing }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().testTag("settings-spacing")) {
-        val insets = WindowInsets.systemBars
+        val insets = SteadyInsets.systemBars
         val metrics = homeMetrics(
             heightDp = maxHeight.value,
             topInsetDp = with(density) { insets.getTop(density).toDp().value },
@@ -79,7 +79,7 @@ fun HomeSpacingPage(
         )
         Column(
             Modifier.align(if (controlsAtBottom) Alignment.BottomCenter else Alignment.TopCenter)
-                .then(if (controlsAtBottom) Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
+                .then(if (controlsAtBottom) Modifier.navigationBarsPadding() else Modifier.windowInsetsPadding(SteadyInsets.statusBars))
                 .testTag(if (controlsAtBottom) "spacing-controls-bottom" else "spacing-controls-top")
                 .padding(horizontal = Tokens.pageGutter, vertical = 16.dp)
                 .fillMaxWidth()

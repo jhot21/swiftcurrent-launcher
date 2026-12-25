@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +39,7 @@ import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
 import me.jhot.swiftcurrent.ui.design.OverWallpaper
 import me.jhot.swiftcurrent.ui.design.SheetPush
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.weather.HomeWeather
 
@@ -84,7 +84,7 @@ fun HomeScreen(
     onWeatherHold: () -> Unit = {},
     // A long press on the time: the phone's own clock app.
     onClockHold: () -> Unit = {},
-    insets: WindowInsets = WindowInsets.systemBars,
+    insets: WindowInsets = SteadyInsets.systemBars,
     // How many favorites fit, reported for the spacing preview (HomeSpacingPage), which says when a row drops off.
     onCapacity: (Int) -> Unit = {},
     // Space under the last favorite beyond the system bar, in dp: the owner's setting.

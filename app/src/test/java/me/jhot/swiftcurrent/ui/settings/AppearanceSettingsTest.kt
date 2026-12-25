@@ -43,6 +43,15 @@ class AppearanceSettingsTest {
     }
 
     @Test
+    fun the_status_bar_switch_reports_what_was_asked() {
+        compose.setContent {
+            AppearanceSettings("swiftcurrent", "theme", Palette.Swiftcurrent, onTheme = {}, onDot = {}, onHideStatusBar = { picked += "hide:$it" })
+        }
+        compose.onNodeWithTag("hide-status-bar").performClick()
+        assertEquals(listOf("hide:true"), picked)
+    }
+
+    @Test
     fun the_darkness_sliders_show_only_with_the_wallpaper() {
         show()
         compose.onNodeWithTag("bg-navy").performClick()

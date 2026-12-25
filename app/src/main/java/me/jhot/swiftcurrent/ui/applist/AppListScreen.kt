@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -67,6 +66,7 @@ import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.DotRow
 import me.jhot.swiftcurrent.ui.design.LocalHomeCover
 import me.jhot.swiftcurrent.ui.design.RowBounds
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.searchGlyph
 import me.jhot.swiftcurrent.ui.design.swipeRight
@@ -108,7 +108,7 @@ internal fun AppListScreen(
     onScrubTap: (Char) -> Unit,
     onClose: () -> Unit = {},
     state: LazyListState = rememberLazyListState(),
-    insets: WindowInsets = WindowInsets.systemBars,
+    insets: WindowInsets = SteadyInsets.systemBars,
     haptics: Boolean = true,
     // When given, plays the scrub tick (its strength is the owner's choice); otherwise the system's own feedback does.
     onTick: (() -> Unit)? = null,

@@ -331,6 +331,8 @@ fun SettingsHost(
                     onDim = { v -> edit { SettingsEdits.setDim(it, v) } },
                     onPageDim = { v -> edit { SettingsEdits.setPageDim(it, v) } },
                     darkText = data.settings.darkText,
+                    hideStatusBar = data.settings.hideStatusBar,
+                    onHideStatusBar = { on -> edit { SettingsEdits.setHideStatusBar(it, on) } },
                     veil = data.settings.veil,
                     onDarkText = { on -> edit { SettingsEdits.setDarkText(it, on) } },
                     onVeil = { v -> edit { SettingsEdits.setVeil(it, v) } },

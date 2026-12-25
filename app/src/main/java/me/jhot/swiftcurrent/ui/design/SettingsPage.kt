@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -97,7 +97,7 @@ fun SettingsPage(
         ) {
             item {
                 Box(
-                    Modifier.fillMaxWidth().statusBarsPadding().height(220.dp),
+                    Modifier.fillMaxWidth().windowInsetsPadding(SteadyInsets.statusBars).height(220.dp),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     AppText(
@@ -112,7 +112,7 @@ fun SettingsPage(
         }
         AnimatedVisibility(
             visible = collapsed,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp),
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(SteadyInsets.statusBars).padding(top = 12.dp),
             enter = fadeIn(),
             exit = fadeOut(),
         ) {

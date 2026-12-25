@@ -59,6 +59,9 @@ object SettingsEdits {
     fun setPageDim(d: LauncherData, percent: Int): LauncherData =
         d.copy(settings = d.settings.copy(pageDim = percent))
 
+    fun setHideStatusBar(d: LauncherData, on: Boolean): LauncherData =
+        d.copy(settings = d.settings.copy(hideStatusBar = on))
+
     fun setDarkText(d: LauncherData, on: Boolean): LauncherData =
         d.copy(settings = d.settings.copy(darkText = on))
 

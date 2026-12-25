@@ -348,6 +348,8 @@
     <string name="background_page_dim">App list and search: %1$d%% dark</string>
     <string name="appearance_dark_text">Dark text</string>
     <string name="appearance_dark_text_desc">For pale backgrounds and wallpapers</string>
+    <string name="appearance_hide_status_bar">Hide status bar</string>
+    <string name="appearance_hide_status_bar_desc">Pull down on Home for notifications</string>
     <string name="background_veil">Lighten Home: %1$d%%</string>
     <string name="background_page_veil">App list and search: %1$d%% light</string>
     <string name="appearance_icons_section">Row icons</string>

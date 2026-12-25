@@ -228,6 +228,7 @@ data class Settings(
     /** The package of the icon pack in use, and whether its icons are drawn in the text color. */
     val iconPack: String = "",
     val tintIconPack: Boolean = false,
+    val hideStatusBar: Boolean = false,
     /** A tick on each letter change while scrubbing the app list. Defaulted so older data decodes. */
     val haptics: Boolean = true,
     /**

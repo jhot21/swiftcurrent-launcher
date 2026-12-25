@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -115,6 +114,7 @@ import me.jhot.swiftcurrent.ui.design.RowBounds
 import me.jhot.swiftcurrent.ui.design.SheetCard
 import me.jhot.swiftcurrent.ui.design.SheetDrag
 import me.jhot.swiftcurrent.ui.design.SheetScaffold
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.gearGlyph
 import me.jhot.swiftcurrent.ui.design.swipeRight
@@ -397,7 +397,7 @@ fun SearchScreen(
             Modifier
                 .fillMaxSize()
                 .then(if (Tokens.wallpaper != null) Modifier else Modifier.background(Tokens.background))
-                .windowInsetsPadding(WindowInsets.systemBars)
+                .windowInsetsPadding(SteadyInsets.systemBars)
                 .padding(horizontal = Tokens.pageGutter),
         ) {
             Column(

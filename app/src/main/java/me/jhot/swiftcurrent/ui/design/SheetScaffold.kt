@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -133,7 +133,7 @@ private fun SheetFrame(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = SCRIM_ALPHA * drag.scrimAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-            .then(if (tall) Modifier.statusBarsPadding() else Modifier)
+            .then(if (tall) Modifier.windowInsetsPadding(SteadyInsets.statusBars) else Modifier)
             // The keyboard shortens the room the sheet has, outside its own height cap, so a tall keyboard lifts the
             // whole sheet instead of eating the sheet's height. The scrim above stays full screen. It comes before the
             // navigation bar padding below, which then only pads what the keyboard has not already covered.

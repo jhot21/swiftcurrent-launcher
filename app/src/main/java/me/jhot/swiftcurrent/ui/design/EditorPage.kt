@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -40,7 +40,7 @@ fun EditorPage(
     Box(Modifier.fillMaxSize().background(Tokens.surface)) {
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(SteadyInsets.statusBars),
             // Room under the last row so the floating Done never covers it.
             contentPadding = PaddingValues(start = Tokens.pageGutter, end = endPadding, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(Tokens.editorRowGap),

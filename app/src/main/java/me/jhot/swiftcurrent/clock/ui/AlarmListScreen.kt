@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +55,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.clock.Problem
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.gearGlyph
 import me.jhot.swiftcurrent.ui.design.plusGlyph
@@ -99,7 +99,7 @@ fun AlarmListScreen(
             // The toolbar takes a lighter grey once the cards scroll under it, as Clock's does.
             Row(
                 Modifier.fillMaxWidth().background(if (scrolled) AlarmLook.cardOff else AlarmLook.background)
-                    .windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(start = 24.dp, end = 4.dp),
+                    .windowInsetsPadding(SteadyInsets.statusBars).height(64.dp).padding(start = 24.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(stringResource(R.string.alarms_title), AppType.toolbar, Modifier.weight(1f))
@@ -232,7 +232,7 @@ private fun OverflowMenu(onDismiss: () -> Unit, onSettings: () -> Unit) {
         Column(
             // Below the toolbar's button, as Clock's (ref 14a): the status bar's own height, read raw since the inset is
             // already used up above this, then 56dp.
-            Modifier.align(Alignment.TopEnd).padding(WindowInsets.statusBars.asPaddingValues())
+            Modifier.align(Alignment.TopEnd).padding(SteadyInsets.statusBars.asPaddingValues())
                 .padding(top = 56.dp, end = 12.dp).widthIn(min = 196.dp)
                 .background(AlarmLook.snackbar, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
         ) {

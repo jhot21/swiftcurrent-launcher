@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -46,6 +45,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +147,7 @@ import me.jhot.swiftcurrent.ui.design.OverWallpaper
 import me.jhot.swiftcurrent.ui.design.RowIconStyle
 import me.jhot.swiftcurrent.ui.design.RowIcons
 import me.jhot.swiftcurrent.ui.design.SheetPush
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Themes
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.editor.Candidates
@@ -842,7 +844,7 @@ private fun ShellContent(
                 },
                 onDismiss = state::dismissMessage,
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .windowInsetsPadding(SteadyInsets.systemBars)
                     .padding(Tokens.pageGutter),
             )
         }
@@ -1052,7 +1054,7 @@ private fun EditorHost(
     }
 
     val density = LocalDensity.current
-    val insets = WindowInsets.systemBars
+    val insets = SteadyInsets.systemBars
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val capacity = homeMetrics(
             heightDp = maxHeight.value,
@@ -1280,6 +1282,15 @@ private fun ApplyTheme(model: ShellData, ready: Boolean) {
             WindowCompat.getInsetsController(it, it.decorView).apply {
                 isAppearanceLightStatusBars = settings.darkText
                 isAppearanceLightNavigationBars = settings.darkText
+            }
+        }
+    }
+    LaunchedEffect(window, ready, settings.hideStatusBar) {
+        if (!ready) return@LaunchedEffect
+        window?.let {
+            WindowCompat.getInsetsController(it, it.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (settings.hideStatusBar) hide(WindowInsetsCompat.Type.statusBars()) else show(WindowInsetsCompat.Type.statusBars())
             }
         }
     }

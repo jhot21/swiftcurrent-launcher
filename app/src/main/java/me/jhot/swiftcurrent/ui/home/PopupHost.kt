@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +45,7 @@ import me.jhot.swiftcurrent.ui.design.DotRow
 import me.jhot.swiftcurrent.ui.design.LocalSheetPush
 import me.jhot.swiftcurrent.ui.design.RowBounds
 import me.jhot.swiftcurrent.ui.design.SheetHandle
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.dragSheet
 import me.jhot.swiftcurrent.ui.design.rememberSheetDrag
@@ -101,7 +101,7 @@ fun PopupHost(
     val density = LocalDensity.current
     // Also no higher than the pushed-up clock allows.
     val topPx = maxOf(
-        WindowInsets.statusBars.getTop(density) + with(density) { Tokens.popupTopOffset.roundToPx() / 2 },
+        SteadyInsets.statusBars.getTop(density) + with(density) { Tokens.popupTopOffset.roundToPx() / 2 },
         ceil(LocalSheetPush.current?.ceilingPx ?: 0f).toInt(),
     )
     val navInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }

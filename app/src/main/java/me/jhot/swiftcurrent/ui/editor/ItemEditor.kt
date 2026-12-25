@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -65,6 +64,7 @@ import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.Dot
 import me.jhot.swiftcurrent.ui.design.EditorPage
+import me.jhot.swiftcurrent.ui.design.SteadyInsets
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.checkGlyph
 import me.jhot.swiftcurrent.ui.design.chevronGlyph
@@ -107,7 +107,7 @@ fun ItemEditor(
     onCreateFolder: (me.jhot.swiftcurrent.core.Entry) -> Unit = {},
     onRename: (me.jhot.swiftcurrent.core.Entry) -> Unit = {},
     onSelectHiddenApps: () -> Unit = {},
-    insets: WindowInsets = WindowInsets.systemBars,
+    insets: WindowInsets = SteadyInsets.systemBars,
 ) {
     BackHandler(onBack = onDone)
     val density = LocalDensity.current
