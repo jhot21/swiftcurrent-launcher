@@ -59,6 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.ui.design.AppText
@@ -105,7 +106,7 @@ internal fun AppListScreen(
     onLaunch: (AppInfo) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
-    onScrubTap: (Char) -> Unit,
+    onScrubTap: (ScrubMark) -> Unit,
     onClose: () -> Unit = {},
     state: LazyListState = rememberLazyListState(),
     insets: WindowInsets = SteadyInsets.systemBars,
@@ -132,7 +133,7 @@ internal fun AppListScreen(
     }
     // Jumps are queued and conflated: a finger from Home drives the scrubber before the list is
     // composed, so scrolling inline could land late and override a newer letter.
-    val jumps = remember { Channel<Char>(Channel.CONFLATED) }
+    val jumps = remember { Channel<ScrubMark>(Channel.CONFLATED) }
     // Measured, never assumed: the visible area is the list's own viewport, so rotation, font scale and a short screen all follow.
     val viewportPx = remember { mutableIntStateOf(0) }
     // While a finger is down only this letter's block is drawn; null when the letter has no section ('#' without apps).
@@ -156,9 +157,10 @@ internal fun AppListScreen(
     // frame. Keep it unseen until that jump lands; a press on the star or cog sends no jump, so a short timeout lets go too.
     var awaitingJump by remember { mutableStateOf(edgeScrub?.active == true) }
     LaunchedEffect(jumps) {
-        for (c in jumps) {
-            val span = headerIndex[c]
-            if (c == '#' || span == null) {
+        for (mark in jumps) {
+            val c = (mark as? ScrubMark.Letter)?.char
+            val span = c?.let { headerIndex[it] }
+            if (c == null || c == '#' || span == null) {
                 listState.scrollToItem(0)
             } else {
                 val block = ScrubTarget.blockHeight(rowPx, rowPx, span.rows)
@@ -282,13 +284,13 @@ internal fun AppListScreen(
             letters = letters,
             topPadding = topInset,
             bottomPadding = trackBottom,
-            onJump = { c ->
+            onJump = { mark ->
                 // Fires on the press and on every letter change while dragging, which is the tick we want.
                 if (hapticsOn) tick?.invoke() ?: haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                scrubbedKey = c.takeIf { headerIndex.containsKey(it) }
-                jumps.trySend(c)
+                scrubbedKey = (mark as? ScrubMark.Letter)?.char?.takeIf { headerIndex.containsKey(it) }
+                jumps.trySend(mark)
             },
-            onPress = { c -> scrubTap(c) },
+            onPress = { mark -> scrubTap(mark) },
             onCog = onSettings,
             // The star is the way back to favorites: the same slide Back runs, then onClose.
             onStar = { closing = true },

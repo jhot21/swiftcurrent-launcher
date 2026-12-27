@@ -43,6 +43,7 @@ import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.agenda.AgendaHiding
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.events.eventLink
 import me.jhot.swiftcurrent.core.Condition
@@ -63,13 +64,11 @@ import me.jhot.swiftcurrent.search.sources.ShortcutSource
 import me.jhot.swiftcurrent.search.sources.UserShortcutSource
 import me.jhot.swiftcurrent.shortcuts.Creator
 import me.jhot.swiftcurrent.shortcuts.userShortcutKey
-import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.applist.scrubTag
 import me.jhot.swiftcurrent.ui.design.IconChoice
 import me.jhot.swiftcurrent.ui.design.RowIcon
 import me.jhot.swiftcurrent.ui.design.RowIconSource
 import me.jhot.swiftcurrent.ui.design.Tokens
-import me.jhot.swiftcurrent.ui.editor.EditorSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -139,9 +138,9 @@ class LauncherShellTest {
     }
 
     // A letter's centre in the scrubber strip's own coordinates, where touch input is injected.
-    private fun touchPointOf(c: Char): Offset {
+    private fun touchPointOf(mark: ScrubMark): Offset {
         val strip = compose.onNodeWithTag("scrubber").getBoundsInRoot()
-        val letter = compose.onNodeWithTag(scrubTag(c), useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onNodeWithTag(scrubTag(mark), useUnmergedTree = true).getBoundsInRoot()
         val density = compose.activity.resources.displayMetrics.density
         return Offset(
             ((strip.right - strip.left).value / 2f) * density,
@@ -166,14 +165,14 @@ class LauncherShellTest {
     fun scrubbing_to_a_short_letter_centres_its_block_and_lifting_keeps_it_there() {
         val deps = start()
         openList(deps)
-        tapLetter('B')
+        tapLetter(ScrubMark.Letter('B'))
         compose.waitUntil(5_000) { blockIsCentred('B', rows = 1) }
         compose.waitForIdle()
         assertTrue(blockIsCentred('B', rows = 1))
     }
 
-    private fun tapLetter(c: Char) {
-        val at = touchPointOf(c)
+    private fun tapLetter(mark: ScrubMark) {
+        val at = touchPointOf(mark)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
     }
 
@@ -1160,11 +1159,11 @@ class LauncherShellTest {
         val deps = start()
         openList(deps)
         val tokenBefore = deps.session.resetToken.value
-        tapLetter('B')
+        tapLetter(ScrubMark.Letter('B'))
         // The first tap only jumps; B (a short block) is now centred, away from the top.
         compose.waitUntil(5_000) { blockIsCentred('B', rows = 1) }
         assertEquals(0, deps.fakeLock.calls)
-        tapLetter('C')
+        tapLetter(ScrubMark.Letter('C'))
         compose.waitUntil(5_000) { deps.fakeLock.calls == 1 }
         waitForNoTag("applist")
         assertEquals(Screen.Home, deps.session.screen.value)
@@ -1179,8 +1178,8 @@ class LauncherShellTest {
         val deps = start()
         deps.fakeLock.result = LockResult.Failed
         openList(deps)
-        tapLetter('B')
-        tapLetter('C')
+        tapLetter(ScrubMark.Letter('B'))
+        tapLetter(ScrubMark.Letter('C'))
         waitForTag("shell-message")
         compose.onNodeWithText(res(R.string.lock_failed)).assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText(res(R.string.lock_service_disabled)).fetchSemanticsNodes().isEmpty())
@@ -1192,8 +1191,8 @@ class LauncherShellTest {
         val deps = start()
         deps.fakeLock.result = LockResult.ServiceDisabled
         openList(deps)
-        tapLetter('B')
-        tapLetter('C')
+        tapLetter(ScrubMark.Letter('B'))
+        tapLetter(ScrubMark.Letter('C'))
         waitForTag("shell-message")
         compose.onNodeWithText("Turn on the Swiftcurrent accessibility service to lock the screen.").assertIsDisplayed()
         // Nothing was locked, so the list stays.
@@ -1315,7 +1314,7 @@ class LauncherShellTest {
         compose.waitUntil(5_000) { exists("clock") }
         openFavoritesEditor()
         fun tick(key: String) {
-            val at = touchPointOf(EditorSections.SHORTCUTS)
+            val at = touchPointOf(ScrubMark.Shortcuts)
             compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
             // Tasker's three shortcuts are one collapsible group; the first tick opens it, and it stays open after.
             waitForTag("group-Tasker")
@@ -1690,7 +1689,7 @@ class LauncherShellTest {
     fun swiping_right_on_an_app_in_the_list_shows_its_menu_and_closing_it_keeps_the_scroll_position() {
         val deps = start()
         openList(deps)
-        tapLetter('M')
+        tapLetter(ScrubMark.Letter('M'))
         compose.waitForIdle()
         val tag = "row-pkg.mike 1/.Main"
         waitForTag(tag)
@@ -1923,7 +1922,7 @@ class LauncherShellTest {
     fun a_sheet_for_an_app_from_the_list_has_an_edit_button_that_saves_the_pop_up_for_that_app() {
         val deps = start()
         openList(deps)
-        tapLetter('M')
+        tapLetter(ScrubMark.Letter('M'))
         val component = "pkg.mike 1/.Main"
         waitForTag("row-$component")
         compose.onNodeWithTag("row-$component", useUnmergedTree = true).performTouchInput { swipe(Offset(100f, centerY), Offset(600f, centerY)) }
@@ -1944,7 +1943,7 @@ class LauncherShellTest {
         compose.waitForIdle()
         // A second tap on the strip soon after the first counts as a double tap (by the fake clock), so let the window pass.
         deps.nowMillis += 5_000
-        tapLetter('M')
+        tapLetter(ScrubMark.Letter('M'))
         compose.waitForIdle()
         waitForTag("row-$component")
         compose.onNodeWithTag("row-$component", useUnmergedTree = true).performTouchInput { swipe(Offset(100f, centerY), Offset(600f, centerY)) }
@@ -1976,7 +1975,7 @@ class LauncherShellTest {
         val saved = deps.fakeStore.data.folders.single { it.id == "fav-folder" }
         assertEquals(Popup(listOf(PopupRow.Item(folderMember))), saved.popup)
         // And it can be ticked again with its pop-up intact.
-        tapLetter(EditorSections.FOLDERS)
+        tapLetter(ScrubMark.Folders)
         compose.onNodeWithTag("pick-Folders-fav-folder").performClick()
         compose.waitUntil(5_000) { deps.fakeStore.data.favorites.any { it.id == "fav-folder" } }
         assertEquals(Popup(listOf(PopupRow.Item(folderMember))), deps.fakeStore.data.favorites.single { it.id == "fav-folder" }.popup)
@@ -1986,7 +1985,7 @@ class LauncherShellTest {
     fun created_folder_persists_even_when_it_is_unticked() {
         val deps = start()
         openFavoritesEditor()
-        tapLetter(EditorSections.ADVANCED)
+        tapLetter(ScrubMark.Advanced)
         compose.onNodeWithTag("action-CreateFolder").performClick()
         compose.waitUntil(5_000) { deps.fakeStore.data.folders.any { it.target == Target.Folder && it.id != "fav-folder" } }
         val created = deps.fakeStore.data.folders.first { it.id != "fav-folder" }
@@ -1995,7 +1994,7 @@ class LauncherShellTest {
         waitForTag("rename-field")
         back()
         waitForNoTag("rename-field")
-        tapLetter(EditorSections.SELECTED)
+        tapLetter(ScrubMark.Selected)
         compose.onNodeWithTag("toggle-sel-${created.id}").performClick()
         compose.waitUntil(5_000) { deps.fakeStore.data.favorites.none { it.id == created.id } }
         assertTrue(deps.fakeStore.data.folders.any { it.id == created.id })
@@ -2150,9 +2149,9 @@ class LauncherShellTest {
     fun settings_opens_from_the_cog_and_back_returns_to_the_list_or_home() {
         val deps = start()
         openList(deps)
-        tapLetter('M')
+        tapLetter(ScrubMark.Letter('M'))
         compose.waitUntil(5_000) { !exists("header-A") }
-        val at = touchPointOf(ScrubberDefaults.COG)
+        val at = touchPointOf(ScrubMark.Cog)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         waitForTag("settings-root")
         compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty().let { assertTrue(it) }
@@ -2550,7 +2549,7 @@ class LauncherShellTest {
 
     private fun openAddShortcutPicker(creator: Creator = mapsCreator) {
         openFavoritesEditor()
-        val at = touchPointOf(EditorSections.ADVANCED)
+        val at = touchPointOf(ScrubMark.Advanced)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         waitForTag("action-AddShortcut")
         compose.onNodeWithTag("action-AddShortcut").performClick()
@@ -2602,7 +2601,7 @@ class LauncherShellTest {
         waitForNoTag("web-link-url")
 
         val pick = "pick-Shortcuts-user/${made.id}"
-        val at = touchPointOf(EditorSections.SHORTCUTS)
+        val at = touchPointOf(ScrubMark.Shortcuts)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         waitForTag(pick)
     }
@@ -2653,7 +2652,7 @@ class LauncherShellTest {
 
         // It appears among the editor's shortcuts and can be picked as a favorite.
         val pick = "pick-Shortcuts-user/${made.id}"
-        val at = touchPointOf(EditorSections.SHORTCUTS)
+        val at = touchPointOf(ScrubMark.Shortcuts)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         waitForTag(pick)
         compose.onNodeWithTag(pick).performClick()
@@ -2827,7 +2826,7 @@ class LauncherShellTest {
     fun the_editor_persists_the_candidate_label_as_customLabel_and_home_agrees() {
         val deps = start(LauncherData(favorites = favorites))
         openFavoritesEditor()
-        val at = touchPointOf(EditorSections.SHORTCUTS)
+        val at = touchPointOf(ScrubMark.Shortcuts)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         val pick = "pick-Shortcuts-$TASKER/work"
         waitForTag(pick)

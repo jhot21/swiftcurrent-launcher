@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.lock
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,10 +54,10 @@ class LockControllerTest {
         var now = 0L
         val results = mutableListOf<LockResult>()
         val handler = ScrubTapHandler(DoubleTapDetector(300), lock, session, { now }, results::add)
-        handler.onScrubTap('A')
+        handler.onScrubTap(ScrubMark.Letter('A'))
         assertEquals(0, lock.calls)
         now = 100
-        handler.onScrubTap('B')
+        handler.onScrubTap(ScrubMark.Letter('B'))
         assertEquals(1, lock.calls)
         assertEquals(listOf<LockResult>(LockResult.Locked), results)
         assertEquals(Screen.Home, session.screen.value)
@@ -69,8 +70,8 @@ class LockControllerTest {
         session.navigate(Screen.AppList)
         val results = mutableListOf<LockResult>()
         val handler = ScrubTapHandler(DoubleTapDetector(300), lock, session, { 0L }, results::add)
-        handler.onScrubTap('A')
-        handler.onScrubTap('A')
+        handler.onScrubTap(ScrubMark.Letter('A'))
+        handler.onScrubTap(ScrubMark.Letter('A'))
         assertEquals(listOf<LockResult>(LockResult.ServiceDisabled), results)
         assertEquals(Screen.AppList, session.screen.value)
         assertTrue(session.resetToken.value == 0)
@@ -84,8 +85,8 @@ class LockControllerTest {
         session.navigate(Screen.AppList)
         val results = mutableListOf<LockResult>()
         val handler = ScrubTapHandler(DoubleTapDetector(300), lock, session, { 0L }, results::add)
-        handler.onScrubTap('A')
-        handler.onScrubTap('A')
+        handler.onScrubTap(ScrubMark.Letter('A'))
+        handler.onScrubTap(ScrubMark.Letter('A'))
         assertEquals(listOf<LockResult>(LockResult.Failed), results)
         assertEquals(Screen.AppList, session.screen.value)
         assertEquals(0, session.resetToken.value)

@@ -17,13 +17,13 @@ import androidx.compose.ui.unit.IntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
 import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.lock.Screen
-import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
 import me.jhot.swiftcurrent.ui.applist.scrubTag
 import me.jhot.swiftcurrent.ui.edge.ScrubberExclusion
 import org.junit.Assert.assertEquals
@@ -83,8 +83,8 @@ class EdgeScrubShellTest {
     // top slot, which starts two thirds down the screen.
     private fun alphabetY(): Float = compose.onRoot().getBoundsInRoot().bottom.value * density * 0.8f
 
-    private fun letterY(c: Char): Float {
-        val b = compose.onNodeWithTag(scrubTag(c), useUnmergedTree = true).getBoundsInRoot()
+    private fun letterY(mark: ScrubMark): Float {
+        val b = compose.onNodeWithTag(scrubTag(mark), useUnmergedTree = true).getBoundsInRoot()
         return (b.top + b.bottom).value / 2f * density
     }
 
@@ -140,13 +140,13 @@ class EdgeScrubShellTest {
     fun edge_swipe_up_opens_the_list_and_scrubs_in_one_gesture() {
         val deps = start()
         downOnEdge()
-        finger { moveTo(Offset(edgeX(), letterY('M'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('M')))) }
         // Still down: the list is revealed, scrolled to M, and the bubble says M.
         assertTrue(listShown())
         compose.onNodeWithTag("header-M", useUnmergedTree = true).assertIsDisplayed()
         assertFalse(exists("header-A"))
         bubbleShows('M')
-        finger { moveTo(Offset(edgeX(), letterY('S'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('S')))) }
         compose.onNodeWithTag("header-S", useUnmergedTree = true).assertIsDisplayed()
         bubbleShows('S')
         assertEquals(Screen.AppList, deps.session.screen.value)
@@ -157,7 +157,7 @@ class EdgeScrubShellTest {
     fun release_after_scrubbing_keeps_the_list_open_at_that_letter() {
         val deps = start()
         downOnEdge()
-        finger { moveTo(Offset(edgeX(), letterY('M'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('M')))) }
         finger { up() }
         assertEquals(Screen.AppList, deps.session.screen.value)
         assertTrue(listShown())
@@ -173,7 +173,7 @@ class EdgeScrubShellTest {
     fun edge_swipe_up_to_the_star_and_lift_returns_home() {
         val deps = start()
         downOnEdge()
-        finger { moveTo(Offset(edgeX(), letterY(ScrubberDefaults.STAR))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Star))) }
         // The list is revealed under the finger and the bubble says star: it is an action slot.
         assertTrue(listShown())
         compose.onNodeWithTag("scrub-bubble-glyph-star", useUnmergedTree = true).assertIsDisplayed()
@@ -188,7 +188,7 @@ class EdgeScrubShellTest {
         val deps = start()
         downOnEdge()
         // A little above the star, as a swipe up to it really ends; the bubble shows the star there.
-        finger { moveTo(Offset(edgeX(), letterY(ScrubberDefaults.STAR) - 60f)) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Star) - 60f)) }
         compose.onNodeWithTag("scrub-bubble-glyph-star", useUnmergedTree = true).assertIsDisplayed()
         finger { up() }
         waitForNoTag("scrubber")
@@ -211,7 +211,7 @@ class EdgeScrubShellTest {
     fun sliding_up_to_the_star_after_resting_on_a_letter_and_lifting_goes_back_to_favorites() {
         val deps = start()
         downOnEdgeAt(alphabetY())
-        finger { moveTo(Offset(edgeX(), letterY(ScrubberDefaults.STAR) - 600f)) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Star) - 600f)) }
         finger { up() }
         waitForNoTag("scrubber")
         assertEquals(Screen.Home, deps.session.screen.value)
@@ -260,7 +260,7 @@ class EdgeScrubShellTest {
         val deps = start()
         // On the alphabet: the star is an action slot now, so its press is not a tap.
         downOnEdgeAt(alphabetY())
-        finger { moveTo(Offset(edgeX(), letterY('M'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('M')))) }
         finger { up() }
         assertEquals(0, deps.fakeLock.calls)
         // A tap near the opening touch's letter, within the double-tap timeout, locks.
@@ -274,7 +274,7 @@ class EdgeScrubShellTest {
     fun cancel_during_scrub_does_not_leave_a_stuck_scrub() {
         val deps = start()
         downOnEdge()
-        finger { moveTo(Offset(edgeX(), letterY('M'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('M')))) }
         finger { cancel() }
         // The list had been revealed, so it stays open at M, with the press ended.
         assertEquals(Screen.AppList, deps.session.screen.value)
@@ -340,7 +340,7 @@ class EdgeScrubShellTest {
     fun a_screen_lock_reset_cancels_a_scrub_in_progress() {
         val deps = start()
         downOnEdge()
-        finger { moveTo(Offset(edgeX(), letterY('M'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('M')))) }
         compose.runOnUiThread { deps.session.onScreenOff() }
         waitForNoTag("scrubber")
         assertEquals(Screen.Home, deps.session.screen.value)
@@ -351,7 +351,7 @@ class EdgeScrubShellTest {
         assertFalse(exists("scrubber"))
         // A new edge swipe works, from the top of a fresh list.
         downOnEdge()
-        finger { moveTo(Offset(edgeX(), letterY('M'))) }
+        finger { moveTo(Offset(edgeX(), letterY(ScrubMark.Letter('M')))) }
         finger { up() }
         assertEquals(Screen.AppList, deps.session.screen.value)
         compose.onNodeWithTag("header-M", useUnmergedTree = true).assertIsDisplayed()

@@ -1,5 +1,7 @@
 package me.jhot.swiftcurrent.lock
 
+import me.jhot.swiftcurrent.catalog.ScrubMark
+
 /** Glue between the scrubber's fresh touch-downs and locking. The list has already jumped on a first tap. */
 class ScrubTapHandler(
     private val detector: DoubleTapDetector,
@@ -8,8 +10,8 @@ class ScrubTapHandler(
     private val nowMs: () -> Long,
     private val onLockResult: (LockResult) -> Unit,
 ) {
-    fun onScrubTap(letter: Char) {
-        when (detector.onTap(letter, nowMs())) {
+    fun onScrubTap(mark: ScrubMark) {
+        when (detector.onTap(mark, nowMs())) {
             is TapOutcome.Jump -> Unit
             TapOutcome.Lock -> {
                 val result = lock.lock()

@@ -15,6 +15,7 @@ import me.jhot.swiftcurrent.HomeActivity
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.SwiftcurrentApp
 import me.jhot.swiftcurrent.WatchdogTimeout
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.LauncherData
 import me.jhot.swiftcurrent.core.Popup
@@ -161,9 +162,9 @@ class RecreationTest {
         scenario.close()
     }
 
-    private fun scrubTo(c: Char) {
+    private fun scrubTo(mark: ScrubMark) {
         val strip = compose.onNodeWithTag("scrubber").getBoundsInRoot()
-        val letter = compose.onNodeWithTag(me.jhot.swiftcurrent.ui.applist.scrubTag(c), useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onNodeWithTag(me.jhot.swiftcurrent.ui.applist.scrubTag(mark), useUnmergedTree = true).getBoundsInRoot()
         val density = androidx.test.core.app.ApplicationProvider.getApplicationContext<SwiftcurrentApp>().resources.displayMetrics.density
         val at = androidx.compose.ui.geometry.Offset(
             ((strip.right - strip.left).value / 2f) * density,
@@ -177,7 +178,7 @@ class RecreationTest {
         val scenario = launch()
         compose.runOnUiThread { app.shellState.openEditor(EditorTarget.Favorites); app.session.navigate(Screen.Editor) }
         waitForTag("editor-header-Selected")
-        scrubTo(me.jhot.swiftcurrent.ui.editor.EditorSections.ADVANCED)
+        scrubTo(ScrubMark.Advanced)
         waitForTag("action-CreateFolder")
         compose.onNodeWithTag("action-CreateFolder").performClick()
         waitForTag("rename-field")
@@ -201,7 +202,7 @@ class RecreationTest {
             compose.runOnUiThread { app.shellState.openEditor(EditorTarget.Favorites); app.session.navigate(Screen.Editor) }
             waitForTag("editor-header-Selected")
             // Edit A: tick the folder into Selected, and let the store have it before the recreation.
-            scrubTo(me.jhot.swiftcurrent.ui.editor.EditorSections.FOLDERS)
+            scrubTo(ScrubMark.Folders)
             compose.onNodeWithTag("pick-Folders-${folder.id}").performClick()
             compose.waitUntil(10_000) { runBlocking { store.load().favorites.any { it.id == folder.id } } }
             scenario.recreate()

@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.editor
 
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.PopupRow
@@ -69,13 +70,6 @@ sealed interface EditorRow {
 }
 
 object EditorSections {
-    // Identifiers only; the scrubber draws these as icons. Distinct from every letter and '#'.
-    const val SELECTED = '✓'
-    const val SUGGESTIONS = '✦'
-    const val SHORTCUTS = '⚓'
-    const val FOLDERS = '◇'
-    const val ADVANCED = '+'
-
     fun appEntry(app: AppInfo) = Entry(app.component, Target.App(app.component))
 
     // The label is saved with the entry so Home can show it without asking the shortcut service.
@@ -164,29 +158,32 @@ object EditorSections {
         return (exact ?: next ?: letters.last()).index
     }
 
-    /** What a scrubber character stands for, or null for a letter. */
-    fun iconOf(c: Char): EditorIcon? = when (c) {
-        SELECTED -> EditorIcon.Selected
-        SUGGESTIONS -> EditorIcon.Suggestions
-        '#' -> EditorIcon.Hash
-        SHORTCUTS -> EditorIcon.Shortcuts
-        FOLDERS -> EditorIcon.Folders
-        ADVANCED -> EditorIcon.Advanced
+    /** What a scrubber mark stands for, or null for a letter. */
+    fun iconOf(mark: ScrubMark): EditorIcon? = when (mark) {
+        ScrubMark.Selected -> EditorIcon.Selected
+        ScrubMark.Suggestions -> EditorIcon.Suggestions
+        ScrubMark.Letter('#') -> EditorIcon.Hash
+        ScrubMark.Shortcuts -> EditorIcon.Shortcuts
+        ScrubMark.Folders -> EditorIcon.Folders
+        ScrubMark.Advanced -> EditorIcon.Advanced
         else -> null
     }
 
     /** Check, sparkle, `#`, the letters that have apps, then shortcuts, folders and advanced. `#` always stays. */
-    fun letters(sections: List<Section>): List<Char> = buildList {
-        add(SELECTED)
-        add(SUGGESTIONS)
-        add('#')
-        sections.forEach { if (it.key != '#') add(it.key) }
-        add(SHORTCUTS)
-        add(FOLDERS)
-        add(ADVANCED)
+    fun letters(sections: List<Section>): List<ScrubMark> = buildList {
+        add(ScrubMark.Selected)
+        add(ScrubMark.Suggestions)
+        add(ScrubMark.Letter('#'))
+        sections.forEach { if (it.key != '#') add(ScrubMark.Letter(it.key)) }
+        add(ScrubMark.Shortcuts)
+        add(ScrubMark.Folders)
+        add(ScrubMark.Advanced)
     }
 
-    /** Scrubber character to row index; `#` and the icons use [indexFor]. */
-    fun indexForScrub(c: Char, rows: List<EditorRow>): Int =
-        iconOf(c)?.let { indexFor(it, rows) } ?: indexForChar(c, rows)
+    /** Scrubber mark to row index; `#` and the icons use [indexFor]. */
+    fun indexForScrub(mark: ScrubMark, rows: List<EditorRow>): Int =
+        iconOf(mark)?.let { indexFor(it, rows) } ?: when (mark) {
+            is ScrubMark.Letter -> indexForChar(mark.char, rows)
+            else -> -1
+        }
 }

@@ -1,9 +1,10 @@
 package me.jhot.swiftcurrent.lock
 
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import kotlin.math.abs
 
 sealed interface TapOutcome {
-    data class Jump(val letter: Char) : TapOutcome
+    data class Jump(val mark: ScrubMark) : TapOutcome
     data object Lock : TapOutcome
 }
 
@@ -17,23 +18,27 @@ sealed interface TapOutcome {
  */
 class DoubleTapDetector(private val timeoutMs: Long) {
     private var lastTapMs: Long? = null
-    private var lastLetter: Char = ' '
+    private var lastSlot: Int = NON_LETTER_SLOT
 
-    fun onTap(letter: Char, nowMs: Long): TapOutcome {
+    fun onTap(mark: ScrubMark, nowMs: Long): TapOutcome {
         val last = lastTapMs
-        if (last != null && nowMs - last in 0..timeoutMs && abs(slot(letter) - slot(lastLetter)) <= MAX_LETTER_DISTANCE) {
+        if (last != null && nowMs - last in 0..timeoutMs && abs(slot(mark) - lastSlot) <= MAX_LETTER_DISTANCE) {
             lastTapMs = null
             return TapOutcome.Lock
         }
         lastTapMs = nowMs
-        lastLetter = letter
-        return TapOutcome.Jump(letter)
+        lastSlot = slot(mark)
+        return TapOutcome.Jump(mark)
     }
 
-    // The '#' slot sits just before A on the strip.
-    private fun slot(c: Char) = if (c == '#') '@'.code else c.code
+    // The '#' slot sits just before A on the strip. Other marks are off the alphabet, so only a second tap on the same slot pairs with them.
+    private fun slot(mark: ScrubMark): Int = when (mark) {
+        is ScrubMark.Letter -> if (mark.char == '#') '@'.code else mark.char.code
+        else -> NON_LETTER_SLOT
+    }
 
     companion object {
         const val MAX_LETTER_DISTANCE = 3
+        private const val NON_LETTER_SLOT = -1_000
     }
 }

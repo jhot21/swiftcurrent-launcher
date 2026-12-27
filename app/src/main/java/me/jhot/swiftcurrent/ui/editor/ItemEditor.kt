@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.ui.applist.Scrubber
 import me.jhot.swiftcurrent.ui.applist.ScrubberDefaults
@@ -167,15 +168,15 @@ fun ItemEditor(
             letters = letters,
             topPadding = topInset,
             bottomPadding = bottomInset + 24.dp,
-            onJump = { c ->
-                val target = EditorSections.indexForScrub(c, currentRows)
+            onJump = { mark ->
+                val target = EditorSections.indexForScrub(mark, currentRows)
                 // Undispatched so the jump happens inside the touch event, as in the app list.
                 if (target >= 0) scope.launch(start = CoroutineStart.UNDISPATCHED) { listState.scrollToItem(PAGE_PREFIX_ITEMS + target) }
             },
             onPress = {},
             onCog = {},
             modifier = Modifier.align(Alignment.TopEnd).width(strip),
-            glyph = { c, color, modifier -> EditorGlyph(c, color, modifier) },
+            glyph = { mark, color, modifier -> EditorGlyph(mark, color, modifier) },
         )
     }
 }
@@ -398,10 +399,10 @@ private fun SelectedRow(
 
 /** Scrubber entries: letters and `#` as text, the six jump targets as small line icons. */
 @Composable
-private fun EditorGlyph(c: Char, color: Color, modifier: Modifier) {
-    val icon = EditorSections.iconOf(c)
+private fun EditorGlyph(mark: ScrubMark, color: Color, modifier: Modifier) {
+    val icon = EditorSections.iconOf(mark)
     if (icon == null || icon == EditorIcon.Hash) {
-        AppText(c.toString(), AppType.label, modifier, color = color)
+        AppText((mark as? ScrubMark.Letter)?.char?.toString().orEmpty(), AppType.label, modifier, color = color)
         return
     }
     val glyph = modifier.size(ScrubberDefaults.starSize)

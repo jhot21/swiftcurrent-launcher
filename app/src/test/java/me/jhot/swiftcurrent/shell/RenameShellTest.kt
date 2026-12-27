@@ -27,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.context.WifiProblem
 import me.jhot.swiftcurrent.core.Condition
@@ -37,7 +38,6 @@ import me.jhot.swiftcurrent.core.PopupRow
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.ui.applist.scrubTag
-import me.jhot.swiftcurrent.ui.editor.EditorSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -97,9 +97,9 @@ class RenameShellTest {
         waitForTag("editor-header-Selected")
     }
 
-    private fun scrubTo(c: Char) {
+    private fun scrubTo(mark: ScrubMark) {
         val strip = compose.onNodeWithTag("scrubber").getBoundsInRoot()
-        val letter = compose.onNodeWithTag(scrubTag(c), useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onNodeWithTag(scrubTag(mark), useUnmergedTree = true).getBoundsInRoot()
         val density = compose.activity.resources.displayMetrics.density
         val at = Offset(
             ((strip.right - strip.left).value / 2f) * density,
@@ -110,7 +110,7 @@ class RenameShellTest {
 
     private fun createFolder() {
         openEditor()
-        scrubTo(EditorSections.ADVANCED)
+        scrubTo(ScrubMark.Advanced)
         waitForTag("action-CreateFolder")
         compose.onNodeWithTag("action-CreateFolder").performClick()
     }
@@ -205,7 +205,7 @@ class RenameShellTest {
         compose.waitUntil(5_000) { storedFolders(deps).any { it.customLabel == "Work" } }
         val made = storedFolders(deps).first { it.customLabel == "Work" }
         assertEquals("Work", deps.fakeStore.data.favorites.first { it.id == made.id }.customLabel)
-        scrubTo(EditorSections.SELECTED)
+        scrubTo(ScrubMark.Selected)
         waitForTag("sel-${made.id}")
         compose.onNodeWithTag("sel-${made.id}").assert(hasAnyDescendant(hasText("Work")))
     }
@@ -220,7 +220,7 @@ class RenameShellTest {
         compose.waitUntil(5_000) { storedFolders(deps).size == 2 }
         val made = storedFolders(deps).first { it.id != "fav-folder" }
         assertNull(made.customLabel)
-        scrubTo(EditorSections.SELECTED)
+        scrubTo(ScrubMark.Selected)
         waitForTag("sel-${made.id}")
         compose.onNodeWithTag("sel-${made.id}").assert(hasAnyDescendant(hasText(res(R.string.editor_new_folder))))
         // The editor is still open under the dismissed sheet.
@@ -438,7 +438,7 @@ class RenameShellTest {
             deps.session.navigate(Screen.Editor)
         }
         waitForTag("editor-header-Selected")
-        scrubTo(EditorSections.FOLDERS)
+        scrubTo(ScrubMark.Folders)
         waitForTag("pick-Folders-fav-folder")
         compose.onNodeWithTag("pick-Folders-fav-folder").performClick()
         // The app's own shortcuts row is there by default; the folder is the one item.

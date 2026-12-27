@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.core.Condition
 import me.jhot.swiftcurrent.core.Entry
@@ -109,9 +110,9 @@ class ItemEditorScreenTest {
         )
     }
 
-    private fun tap(c: Char) {
+    private fun tap(mark: ScrubMark) {
         val strip = compose.onNodeWithTag("scrubber").getBoundsInRoot()
-        val letter = compose.onNodeWithTag(scrubTag(c), useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onNodeWithTag(scrubTag(mark), useUnmergedTree = true).getBoundsInRoot()
         val density = compose.activity.resources.displayMetrics.density
         val at = Offset(
             ((strip.right - strip.left).value / 2f) * density,
@@ -182,7 +183,7 @@ class ItemEditorScreenTest {
     fun an_apps_shortcuts_sit_in_a_group_that_opens_and_closes_and_announces_which() {
         val many = (1..3).map { ShortcutCandidate("net.t/$it", "Task $it", "Tasker") }
         show(favorites(candidates = editorCandidates(shortcuts = many)))
-        tap(EditorSections.SHORTCUTS)
+        tap(ScrubMark.Shortcuts)
         compose.onNodeWithTag("group-Tasker").assertIsDisplayed()
         compose.onNodeWithText(strings.groupSummary(3, 0)).assertIsDisplayed()
         compose.onAllNodesWithTag("pick-Shortcuts-net.t/1").assertCountEquals(0)
@@ -210,21 +211,21 @@ class ItemEditorScreenTest {
     fun scrubber_icons_jump_to_selected_suggestions_hash_shortcuts_folders_advanced() {
         show(favorites())
         // The A-Z list is long, so each jump really moves the list.
-        tap(EditorSections.ADVANCED)
+        tap(ScrubMark.Advanced)
         compose.onNodeWithTag("editor-header-Advanced").assertIsDisplayed()
         compose.onAllNodesWithTag("editor-header-Selected").assertCountEquals(0)
-        tap(EditorSections.FOLDERS)
+        tap(ScrubMark.Folders)
         compose.onNodeWithTag("editor-header-Folders").assertIsDisplayed()
-        tap(EditorSections.SHORTCUTS)
+        tap(ScrubMark.Shortcuts)
         compose.onNodeWithTag("editor-header-Shortcuts").assertIsDisplayed()
-        tap('#')
+        tap(ScrubMark.Letter('#'))
         compose.onNodeWithTag("editor-header-#").assertIsDisplayed()
         compose.onAllNodesWithTag("editor-header-Shortcuts").assertCountEquals(0)
-        tap('D')
+        tap(ScrubMark.Letter('D'))
         compose.onNodeWithTag("editor-header-D").assertIsDisplayed()
-        tap(EditorSections.SUGGESTIONS)
+        tap(ScrubMark.Suggestions)
         compose.onNodeWithTag("editor-header-Suggestions").assertIsDisplayed()
-        tap(EditorSections.SELECTED)
+        tap(ScrubMark.Selected)
         compose.onNodeWithTag("editor-header-Selected").assertIsDisplayed()
         // Selected sits at the top of the list, with its first row under it.
         compose.onNodeWithTag("sel-fav-alpha").assertIsDisplayed()
@@ -291,7 +292,7 @@ class ItemEditorScreenTest {
         var folders = 0
         val state = favorites()
         show(state, onAddShortcut = { shortcuts++ }, onCreateFolder = { folders++ }, onSelectHiddenApps = { hidden++ })
-        tap(EditorSections.ADVANCED)
+        tap(ScrubMark.Advanced)
         compose.onNodeWithTag("action-AddShortcut").performClick()
         compose.onNodeWithTag("action-SelectHiddenApps").performClick()
         compose.onNodeWithTag("action-CreateFolder").performClick()
@@ -306,7 +307,7 @@ class ItemEditorScreenTest {
     fun creating_a_folder_reports_the_new_folder_so_it_can_be_named() {
         val made = mutableListOf<Entry>()
         show(favorites(), onCreateFolder = { made += it })
-        tap(EditorSections.ADVANCED)
+        tap(ScrubMark.Advanced)
         compose.onNodeWithTag("action-CreateFolder").performClick()
         compose.waitForIdle()
         assertEquals(listOf("folder-1"), made.map { it.id })

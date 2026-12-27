@@ -22,6 +22,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.agenda.CalendarInfo
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.clock.VolumeButtons
 import me.jhot.swiftcurrent.core.Backup
 import me.jhot.swiftcurrent.core.Entry
@@ -32,7 +33,6 @@ import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.shortcuts.ShortcutAccess
 import me.jhot.swiftcurrent.ui.applist.scrubTag
-import me.jhot.swiftcurrent.ui.editor.EditorSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -188,7 +188,7 @@ class SettingsShellTest {
         compose.onNodeWithText(res(R.string.settings_home_favorites)).performClick()
         waitForTag("editor-header-Selected")
         val strip = compose.onNodeWithTag("scrubber").getBoundsInRoot()
-        val letter = compose.onNodeWithTag(scrubTag(EditorSections.ADVANCED), useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onNodeWithTag(scrubTag(ScrubMark.Advanced), useUnmergedTree = true).getBoundsInRoot()
         val d = compose.activity.resources.displayMetrics.density
         val at = Offset(((strip.right - strip.left).value / 2f) * d, ((letter.top + letter.bottom).value / 2f - strip.top.value) * d)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }

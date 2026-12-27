@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import me.jhot.swiftcurrent.WatchdogTimeout
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.ui.design.Tokens
 import org.junit.Assert.assertEquals
@@ -57,14 +58,14 @@ class AppListScreenTest {
     private fun headerIndex(key: Char): Int =
         sections.takeWhile { it.key != key }.sumOf { 1 + it.apps.size }
 
-    private fun tagOf(c: Char) = scrubTag(c)
+    private fun tagOf(mark: ScrubMark) = scrubTag(mark)
 
     private fun show(
         state: LazyListState = LazyListState(),
         onLaunch: (AppInfo) -> Unit = {},
         onSearch: () -> Unit = {},
         onSettings: () -> Unit = {},
-        onScrubTap: (Char) -> Unit = {},
+        onScrubTap: (ScrubMark) -> Unit = {},
         onClose: () -> Unit = {},
         onSwipeRight: (AppInfo, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
         scrub: ScrubState = ScrubState(),
@@ -77,9 +78,9 @@ class AppListScreenTest {
     private fun bottom(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().bottom.value
 
     // A letter's centre in the scrubber strip's own coordinates, where touch input is injected.
-    private fun touchPointOf(c: Char): Offset {
+    private fun touchPointOf(mark: ScrubMark): Offset {
         val strip = compose.onNodeWithTag("scrubber").getBoundsInRoot()
-        val letter = compose.onNodeWithTag(tagOf(c), useUnmergedTree = true).getBoundsInRoot()
+        val letter = compose.onNodeWithTag(tagOf(mark), useUnmergedTree = true).getBoundsInRoot()
         val density = compose.activity.resources.displayMetrics.density
         return Offset(
             ((strip.right - strip.left).value / 2f) * density,
@@ -94,7 +95,7 @@ class AppListScreenTest {
                 AppListScreen(sections, {}, {}, {}, {}, haptics = haptics)
             }
         }
-        val at = touchPointOf('M')
+        val at = touchPointOf(ScrubMark.Letter('M'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         return fake
@@ -114,15 +115,15 @@ class AppListScreenTest {
 
     @Test
     fun letters_without_apps_are_not_in_the_scrubber() {
-        val expected = listOf(ScrubberDefaults.STAR, '#') + words.keys.sorted() + ScrubberDefaults.COG
+        val expected = listOf(ScrubMark.Star, ScrubMark.Letter('#')) + words.keys.sorted().map(ScrubMark::Letter) + ScrubMark.Cog
         assertEquals(expected, scrubberLetters(sections))
         show()
         expected.forEach { compose.onNodeWithTag(tagOf(it), useUnmergedTree = true).assertIsDisplayed() }
         listOf('F', 'H', 'K', 'N', 'R', 'Y').forEach {
-            compose.onAllNodesWithTag(tagOf(it), useUnmergedTree = true).assertCountEquals(0)
+            compose.onAllNodesWithTag(tagOf(ScrubMark.Letter(it)), useUnmergedTree = true).assertCountEquals(0)
         }
         // Even with no digit apps the # jump stays, so the strip keeps its shape.
-        assertEquals('#', scrubberLetters(sections.drop(1))[1])
+        assertEquals(ScrubMark.Letter('#'), scrubberLetters(sections.drop(1))[1])
     }
 
     @Test
@@ -163,10 +164,10 @@ class AppListScreenTest {
 
     @Test
     fun touching_the_scrubber_shows_letters_and_bubble_immediately() {
-        val taps = mutableListOf<Char>()
+        val taps = mutableListOf<ScrubMark>()
         show(onScrubTap = { taps += it })
         compose.onAllNodesWithTag("scrub-bubble", useUnmergedTree = true).assertCountEquals(0)
-        val at = touchPointOf('M')
+        val at = touchPointOf(ScrubMark.Letter('M'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(at) }
         // One frame only: anything that waits for slop, a delay or an entry animation fails here.
@@ -174,7 +175,7 @@ class AppListScreenTest {
         compose.onNodeWithTag("scrub-bubble", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("scrub-bubble-letter", useUnmergedTree = true).assertTextEquals("M")
         scrubberLetters(sections).forEach { compose.onNodeWithTag(tagOf(it), useUnmergedTree = true).assertIsDisplayed() }
-        assertEquals(listOf('M'), taps)
+        assertEquals(listOf(ScrubMark.Letter('M')), taps)
 
         compose.onNodeWithTag("scrubber").performTouchInput { up() }
         compose.mainClock.advanceTimeByFrame()
@@ -185,8 +186,8 @@ class AppListScreenTest {
     fun dragging_across_letters_jumps_to_the_letter_under_the_finger() {
         val state = LazyListState()
         show(state = state)
-        val from = touchPointOf('A')
-        val to = touchPointOf('C')
+        val from = touchPointOf(ScrubMark.Letter('A'))
+        val to = touchPointOf(ScrubMark.Letter('C'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(from); moveTo(to) }
         compose.mainClock.advanceTimeByFrame()
@@ -202,11 +203,11 @@ class AppListScreenTest {
     // Task 11 locks on a double tap: drag jumps a few ms apart must never look like taps.
     @Test
     fun a_drag_across_letters_calls_onScrubTap_exactly_once() {
-        val taps = mutableListOf<Char>()
+        val taps = mutableListOf<ScrubMark>()
         show(onScrubTap = { taps += it })
-        val from = touchPointOf('A')
-        val b = touchPointOf('B')
-        val to = touchPointOf('C')
+        val from = touchPointOf(ScrubMark.Letter('A'))
+        val b = touchPointOf(ScrubMark.Letter('B'))
+        val to = touchPointOf(ScrubMark.Letter('C'))
         compose.onNodeWithTag("scrubber").performTouchInput {
             down(from)
             moveTo(from + Offset(0f, 1f))
@@ -217,28 +218,28 @@ class AppListScreenTest {
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf('A'), taps)
+        assertEquals(listOf(ScrubMark.Letter('A')), taps)
     }
 
     @Test
     fun two_separate_presses_call_onScrubTap_twice() {
-        val taps = mutableListOf<Char>()
+        val taps = mutableListOf<ScrubMark>()
         show(onScrubTap = { taps += it })
-        val a = touchPointOf('A')
-        val c = touchPointOf('C')
+        val a = touchPointOf(ScrubMark.Letter('A'))
+        val c = touchPointOf(ScrubMark.Letter('C'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(a); up() }
         compose.onNodeWithTag("scrubber").performTouchInput { down(c); up() }
         compose.onNodeWithTag("scrubber").performTouchInput { down(c); up() }
         compose.waitForIdle()
-        assertEquals(listOf('A', 'C', 'C'), taps)
+        assertEquals(listOf(ScrubMark.Letter('A'), ScrubMark.Letter('C'), ScrubMark.Letter('C')), taps)
     }
 
     @Test
     fun lifting_on_the_cog_opens_settings() {
         var settings = 0
         show(onSettings = { settings++ })
-        val cog = touchPointOf(ScrubberDefaults.COG)
-        val z = touchPointOf('Z')
+        val cog = touchPointOf(ScrubMark.Cog)
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         // Pressing elsewhere and sliding onto the cog counts too: only the lift point matters.
         compose.onNodeWithTag("scrubber").performTouchInput { down(z); moveTo(cog + Offset(0f, 3f)); up() }
         compose.waitForIdle()
@@ -259,7 +260,7 @@ class AppListScreenTest {
     fun overshooting_Z_downward_highlights_the_cog_but_lift_far_below_does_nothing() {
         var settings = 0
         show(onSettings = { settings++ })
-        val z = touchPointOf('Z')
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(z); moveTo(Offset(centerX, height - 2f)) }
         compose.mainClock.advanceTimeByFrame()
@@ -276,7 +277,7 @@ class AppListScreenTest {
         var searched = 0
         show(onSearch = { searched++ })
         compose.onNodeWithTag("applist-search").assertIsDisplayed()
-        val z = touchPointOf('Z')
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(z) }
         compose.mainClock.advanceTimeBy(ScrubberDefaults.SEARCH_FADE_MS + 64L)
@@ -292,7 +293,7 @@ class AppListScreenTest {
     fun other_rows_fade_in_when_the_finger_lifts() {
         val scrub = ScrubState()
         show(scrub = scrub)
-        val z = touchPointOf('Z')
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(z) }
         compose.mainClock.advanceTimeByFrame()
@@ -310,7 +311,7 @@ class AppListScreenTest {
     fun a_new_press_during_the_reveal_hides_the_others_again() {
         val scrub = ScrubState()
         show(scrub = scrub)
-        val z = touchPointOf('Z')
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(z) }
         compose.mainClock.advanceTimeByFrame()
@@ -332,7 +333,7 @@ class AppListScreenTest {
     fun a_press_shorter_than_a_frame_still_fades_the_others_in() {
         val scrub = ScrubState()
         show(scrub = scrub)
-        val z = touchPointOf('Z')
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         compose.mainClock.autoAdvance = false
         // A finger from Home can land and lift before the list has composed once, so no frame sees it pressed.
         compose.onNodeWithTag("scrubber").performTouchInput { down(z); up() }
@@ -394,10 +395,10 @@ class AppListScreenTest {
 
     @Test
     fun tap_on_a_letter_centres_its_block_at_once() {
-        val taps = mutableListOf<Char>()
+        val taps = mutableListOf<ScrubMark>()
         val state = LazyListState()
         show(state = state, onScrubTap = { taps += it })
-        val at = touchPointOf('M')
+        val at = touchPointOf(ScrubMark.Letter('M'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         // Two frames: an animated scroll would still be in flight.
@@ -406,7 +407,7 @@ class AppListScreenTest {
         val above = top("header-M") - top("applist")
         val below = visibleBottom() - bottom(lastRowOf('M'))
         assertTrue("above $above below $below", above > 0f && Math.abs(above - below) <= Tokens.rowHeight.value)
-        assertEquals(listOf('M'), taps)
+        assertEquals(listOf(ScrubMark.Letter('M')), taps)
     }
 
     @Test
@@ -414,7 +415,7 @@ class AppListScreenTest {
         val tall = listOf(section('A', "Alpha", 3), section('B', "Bravo", 40), section('C', "Charlie", 3))
         val state = LazyListState()
         compose.setContent { AppListScreen(tall, {}, {}, {}, {}, {}, state) }
-        val at = touchPointOf('B')
+        val at = touchPointOf(ScrubMark.Letter('B'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         assertEquals(top("applist"), top("header-B"), 0.5f)
@@ -424,7 +425,7 @@ class AppListScreenTest {
     fun the_first_letter_cannot_centre_and_stops_at_the_top_of_the_list() {
         val state = LazyListState(firstVisibleItemIndex = headerIndex('M'))
         show(state = state)
-        val at = touchPointOf('A')
+        val at = touchPointOf(ScrubMark.Letter('A'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         assertEquals(0, state.firstVisibleItemIndex)
@@ -435,7 +436,7 @@ class AppListScreenTest {
     fun the_last_letter_stops_at_the_end_of_the_list_without_a_gap() {
         val state = LazyListState()
         show(state = state)
-        val at = touchPointOf('Z')
+        val at = touchPointOf(ScrubMark.Letter('Z'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         assertTrue("list end is in view", !state.canScrollForward)
@@ -446,7 +447,7 @@ class AppListScreenTest {
     fun hash_jumps_to_the_top() {
         val state = LazyListState(firstVisibleItemIndex = headerIndex('M'))
         show(state = state)
-        val at = touchPointOf('#')
+        val at = touchPointOf(ScrubMark.Letter('#'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         assertEquals(0, state.firstVisibleItemIndex)
@@ -457,7 +458,7 @@ class AppListScreenTest {
         val state = LazyListState(firstVisibleItemIndex = headerIndex('M'))
         var closed = 0
         show(state = state, onClose = { closed++ })
-        val at = touchPointOf(ScrubberDefaults.STAR)
+        val at = touchPointOf(ScrubMark.Star)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         // Neither scrolled nor left open: the list stayed put and the lift closed it.
@@ -467,13 +468,13 @@ class AppListScreenTest {
 
     @Test
     fun the_star_never_feeds_the_double_tap_lock() {
-        val taps = mutableListOf<Char>()
+        val taps = mutableListOf<ScrubMark>()
         show(onScrubTap = { taps += it })
-        val at = touchPointOf(ScrubberDefaults.STAR)
+        val at = touchPointOf(ScrubMark.Star)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         // Like the cog: an action slot is not a letter, so it never arms a lock.
-        assertEquals(emptyList<Char>(), taps)
+        assertEquals(emptyList<ScrubMark>(), taps)
     }
 
     @Test
@@ -481,8 +482,8 @@ class AppListScreenTest {
         val state = LazyListState(firstVisibleItemIndex = headerIndex('M'))
         var closed = 0
         show(state = state, onClose = { closed++ })
-        val a = touchPointOf('A')
-        val star = touchPointOf(ScrubberDefaults.STAR)
+        val a = touchPointOf(ScrubMark.Letter('A'))
+        val star = touchPointOf(ScrubMark.Star)
         compose.mainClock.autoAdvance = false
         // Pressing elsewhere and sliding onto the star counts too: only the lift point matters.
         compose.onNodeWithTag("scrubber").performTouchInput { down(a); moveTo(star + Offset(0f, 3f)); up() }
@@ -504,8 +505,8 @@ class AppListScreenTest {
         val state = LazyListState(firstVisibleItemIndex = headerIndex('M'))
         var closed = 0
         show(state = state, onClose = { closed++ })
-        val a = touchPointOf('A')
-        val star = touchPointOf(ScrubberDefaults.STAR)
+        val a = touchPointOf(ScrubMark.Letter('A'))
+        val star = touchPointOf(ScrubMark.Star)
         compose.mainClock.autoAdvance = false
         // The bubble shows the star for a finger above the strip, so a lift up there is the star too:
         // this is how a swipe up to the star really ends, well past it, not on its 13 dp.
@@ -522,8 +523,8 @@ class AppListScreenTest {
     fun dragging_onto_the_star_and_back_does_not_close_the_list() {
         var closed = 0
         show(onClose = { closed++ })
-        val a = touchPointOf('A')
-        val star = touchPointOf(ScrubberDefaults.STAR)
+        val a = touchPointOf(ScrubMark.Letter('A'))
+        val star = touchPointOf(ScrubMark.Star)
         compose.onNodeWithTag("scrubber").performTouchInput { down(a); moveTo(star); moveTo(a); up() }
         compose.waitForIdle()
         assertEquals(0, closed)
@@ -533,7 +534,7 @@ class AppListScreenTest {
     fun a_cancelled_scrub_on_the_star_does_not_close_the_list() {
         var closed = 0
         show(onClose = { closed++ })
-        val star = touchPointOf(ScrubberDefaults.STAR)
+        val star = touchPointOf(ScrubMark.Star)
         compose.onNodeWithTag("scrubber").performTouchInput { down(star); cancel() }
         compose.waitForIdle()
         assertEquals(0, closed)
@@ -555,24 +556,24 @@ class AppListScreenTest {
     @Test
     fun cog_is_last_and_calls_onSettings() {
         var settings = 0
-        val taps = mutableListOf<Char>()
+        val taps = mutableListOf<ScrubMark>()
         show(onSettings = { settings++ }, onScrubTap = { taps += it })
-        assertEquals(ScrubberDefaults.COG, scrubberLetters(sections).last())
-        assertTrue(top(tagOf(ScrubberDefaults.COG)) > top(tagOf('Z')))
-        val at = touchPointOf(ScrubberDefaults.COG)
+        assertEquals(ScrubMark.Cog, scrubberLetters(sections).last())
+        assertTrue(top(tagOf(ScrubMark.Cog)) > top(tagOf(ScrubMark.Letter('Z'))))
+        val at = touchPointOf(ScrubMark.Cog)
         compose.onNodeWithTag("scrubber").performTouchInput { down(at); up() }
         compose.waitForIdle()
         assertEquals(1, settings)
         // The cog is not a letter, so it never feeds the double-tap lock.
-        assertEquals(emptyList<Char>(), taps)
+        assertEquals(emptyList<ScrubMark>(), taps)
     }
 
     @Test
     fun dragging_past_the_cog_and_back_does_not_open_settings() {
         var settings = 0
         show(onSettings = { settings++ })
-        val cog = touchPointOf(ScrubberDefaults.COG)
-        val z = touchPointOf('Z')
+        val cog = touchPointOf(ScrubMark.Cog)
+        val z = touchPointOf(ScrubMark.Letter('Z'))
         compose.onNodeWithTag("scrubber").performTouchInput { down(z); moveTo(cog); moveTo(z); up() }
         compose.waitForIdle()
         assertEquals(0, settings)
@@ -617,7 +618,7 @@ class AppListScreenTest {
     @Test
     fun appList_scrubbing() {
         show()
-        val at = touchPointOf('G')
+        val at = touchPointOf(ScrubMark.Letter('G'))
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("scrubber").performTouchInput { down(at) }
         compose.mainClock.advanceTimeBy(500)

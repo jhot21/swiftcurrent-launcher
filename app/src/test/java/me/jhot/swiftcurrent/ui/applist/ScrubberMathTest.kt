@@ -1,11 +1,12 @@
 package me.jhot.swiftcurrent.ui.applist
 
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScrubberMathTest {
-    private val letters = listOf(ScrubberDefaults.STAR, '#') + ('A'..'E') + ScrubberDefaults.COG
+    private val letters = listOf(ScrubMark.Star, ScrubMark.Letter('#')) + ('A'..'E').map(ScrubMark::Letter) + ScrubMark.Cog
     private val top = 100f
     private val bottom = 100f + 20f * letters.size // 20px per slot
     private val slot = (bottom - top) / letters.size
@@ -14,10 +15,10 @@ class ScrubberMathTest {
 
     // The draw path uses these two directly; the tests go through them too, so the two helpers the
     // app used to expose for tests only are gone.
-    private fun letterAt(y: Float, trackTop: Float, trackBottom: Float, xs: List<Char>) =
+    private fun letterAt(y: Float, trackTop: Float, trackBottom: Float, xs: List<ScrubMark>) =
         xs[ScrubberMath.indexAt(y, trackTop, trackBottom, xs.size)]
 
-    private fun fisheye(xs: List<Char>, y: Float, trackTop: Float, trackBottom: Float, radius: Float) =
+    private fun fisheye(xs: List<ScrubMark>, y: Float, trackTop: Float, trackBottom: Float, radius: Float) =
         List(xs.size) { ScrubberMath.offsetAt(it, xs.size, y, trackTop, trackBottom, radius) }
 
     @Test
@@ -29,8 +30,8 @@ class ScrubberMathTest {
             assertEquals("slot $i", letters[i], letterAt(centerOf(i), top, bottom, letters))
         }
         // Slot edges belong to the slot below the line.
-        assertEquals('#', letterAt(top + slot, top, bottom, letters))
-        assertEquals(ScrubberDefaults.STAR, letterAt(top + slot - 0.01f, top, bottom, letters))
+        assertEquals(ScrubMark.Letter('#'), letterAt(top + slot, top, bottom, letters))
+        assertEquals(ScrubMark.Star, letterAt(top + slot - 0.01f, top, bottom, letters))
     }
 
     @Test
@@ -80,7 +81,7 @@ class ScrubberMathTest {
 
     @Test
     fun fisheye_with_one_letter_does_not_divide_by_zero() {
-        val one = listOf('A')
+        val one = listOf(ScrubMark.Letter('A'))
         val offsets = fisheye(one, 110f, 100f, 120f, 50f)
         assertEquals(listOf(1f), offsets)
         val collapsed = fisheye(one, 100f, 100f, 100f, 50f)
@@ -125,7 +126,7 @@ class ScrubberMathTest {
         val n = letters.size
         var y = top - 300f
         while (y < bottom + 50f) {
-            val bubbleShowsStar = letters[ScrubberMath.indexAt(y, top, bottom, n)] == '\u2606'
+            val bubbleShowsStar = letters[ScrubberMath.indexAt(y, top, bottom, n)] == ScrubMark.Star
             assertEquals("y=$y", bubbleShowsStar, ScrubberMath.onFirstSlot(y, top, bottom, n))
             y += 2.3f
         }

@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
@@ -52,12 +53,6 @@ import kotlin.math.roundToInt
 
 /** Every number the app list and its scrubber use, so the feel is tuned in one place. */
 object ScrubberDefaults {
-    /** Favorites jump; drawn as an outlined star. */
-    const val STAR = '☆'
-
-    /** Settings, after Z; drawn as a small ring like the reference. */
-    const val COG = '⚙'
-
     /** The reserved right-hand strip; shared with the home edge swipe so both agree. */
     const val STRIP_FRACTION = EDGE_FRACTION
 
@@ -93,18 +88,23 @@ object ScrubberDefaults {
 }
 
 /** Star, #, the letters that have apps, then the cog. # stays even when empty so the strip keeps its shape. */
-fun scrubberLetters(sections: List<Section>): List<Char> =
+fun scrubberLetters(sections: List<Section>): List<ScrubMark> =
     buildList {
-        add(ScrubberDefaults.STAR)
-        add('#')
-        sections.forEach { if (it.key != '#') add(it.key) }
-        add(ScrubberDefaults.COG)
+        add(ScrubMark.Star)
+        add(ScrubMark.Letter('#'))
+        sections.forEach { if (it.key != '#') add(ScrubMark.Letter(it.key)) }
+        add(ScrubMark.Cog)
     }
 
-fun scrubTag(c: Char): String = when (c) {
-    ScrubberDefaults.STAR -> "scrub-star"
-    ScrubberDefaults.COG -> "scrub-cog"
-    else -> "scrub-$c"
+fun scrubTag(mark: ScrubMark): String = when (mark) {
+    ScrubMark.Star -> "scrub-star"
+    ScrubMark.Cog -> "scrub-cog"
+    is ScrubMark.Letter -> "scrub-${mark.char}"
+    ScrubMark.Selected -> "scrub-selected"
+    ScrubMark.Suggestions -> "scrub-suggestions"
+    ScrubMark.Shortcuts -> "scrub-shortcuts"
+    ScrubMark.Folders -> "scrub-folders"
+    ScrubMark.Advanced -> "scrub-advanced"
 }
 
 /**
@@ -200,15 +200,15 @@ internal class ScrubState {
  */
 @Composable
 internal fun Scrubber(
-    letters: List<Char>,
+    letters: List<ScrubMark>,
     bottomPadding: Dp,
     topPadding: Dp,
-    onJump: (Char) -> Unit,
-    onPress: (Char) -> Unit,
+    onJump: (ScrubMark) -> Unit,
+    onPress: (ScrubMark) -> Unit,
     onCog: () -> Unit,
     modifier: Modifier = Modifier,
     state: ScrubState = remember { ScrubState() },
-    glyph: (@Composable (Char, Color, Modifier) -> Unit)? = null,
+    glyph: (@Composable (ScrubMark, Color, Modifier) -> Unit)? = null,
     external: EdgeScrub? = null,
     onStar: (() -> Unit)? = null,
 ) {
@@ -276,7 +276,7 @@ internal fun Scrubber(
             },
         )
 
-        letters.forEachIndexed { i, c ->
+        letters.forEachIndexed { i, mark ->
             Box(
                 Modifier.align(Alignment.TopCenter).size(width = maxWidth, height = slotDp)
                     .offset {
@@ -285,9 +285,9 @@ internal fun Scrubber(
                             ScrubberMath.offsetAt(i, g.count, state.y.floatValue, g.trackTop, g.trackBottom, g.radius)
                         IntOffset(-shift.roundToInt(), (g.trackTop + g.slot * i).roundToInt())
                     }
-                    .testTag(scrubTag(c)),
+                    .testTag(scrubTag(mark)),
                 contentAlignment = Alignment.Center,
-            ) { if (glyph != null) glyph(c, Tokens.text, Modifier) else ScrubberGlyph(c) }
+            ) { if (glyph != null) glyph(mark, Tokens.text, Modifier) else ScrubberGlyph(mark) }
         }
 
         ScrubBubble(state, letters, bend, geoState, glyph)
@@ -298,13 +298,13 @@ internal fun Scrubber(
 @Composable
 private fun BoxScope.ScrubBubble(
     state: ScrubState,
-    letters: List<Char>,
+    letters: List<ScrubMark>,
     bend: State<Float>,
     geo: State<Geometry>,
-    glyph: (@Composable (Char, Color, Modifier) -> Unit)?,
+    glyph: (@Composable (ScrubMark, Color, Modifier) -> Unit)?,
 ) {
     if (!state.pressed || state.index !in letters.indices) return
-    val c = letters[state.index]
+    val mark = letters[state.index]
     Box(
         Modifier.align(Alignment.TopStart).size(ScrubberDefaults.bubbleSize)
             .offset {
@@ -320,11 +320,11 @@ private fun BoxScope.ScrubBubble(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            glyph != null && !(c.isLetter() || c == '#') ->
-                glyph(c, Tokens.card, Modifier.testTag("scrub-bubble-glyph-" + scrubTag(c).removePrefix("scrub-")))
-            c == ScrubberDefaults.STAR || c == ScrubberDefaults.COG ->
-                ScrubberGlyph(c, Tokens.card, Modifier.testTag("scrub-bubble-glyph-" + scrubTag(c).removePrefix("scrub-")))
-            else -> AppText(c.toString(), AppType.body, Modifier.testTag("scrub-bubble-letter"), color = Tokens.card)
+            glyph != null && mark !is ScrubMark.Letter ->
+                glyph(mark, Tokens.card, Modifier.testTag("scrub-bubble-glyph-" + scrubTag(mark).removePrefix("scrub-")))
+            mark == ScrubMark.Star || mark == ScrubMark.Cog ->
+                ScrubberGlyph(mark, Tokens.card, Modifier.testTag("scrub-bubble-glyph-" + scrubTag(mark).removePrefix("scrub-")))
+            else -> AppText((mark as ScrubMark.Letter).char.toString(), AppType.body, Modifier.testTag("scrub-bubble-letter"), color = Tokens.card)
         }
     }
 }
@@ -334,11 +334,11 @@ private fun BoxScope.ScrubBubble(
  * finger handed over from Home ([EdgeScrub]). Positions are in the strip's coordinates.
  */
 private class ScrubDriver(
-    private val letters: List<Char>,
+    private val letters: List<ScrubMark>,
     private val state: ScrubState,
     private val geo: State<Geometry>,
-    private val jump: State<(Char) -> Unit>,
-    private val press: State<(Char) -> Unit>,
+    private val jump: State<(ScrubMark) -> Unit>,
+    private val press: State<(ScrubMark) -> Unit>,
     private val cog: State<() -> Unit>,
     private val star: State<(() -> Unit)?>,
 ) : ScrubSink {
@@ -348,13 +348,13 @@ private class ScrubDriver(
         val i = ScrubberMath.indexAt(y, g.trackTop, g.trackBottom, letters.size)
         if (!fresh && i == state.index) return
         state.index = i
-        val c = letters[i]
-        if (c == ScrubberDefaults.COG) return
+        val mark = letters[i]
+        if (mark == ScrubMark.Cog) return
         // The star is an action on lift when the screen supplies one: like the cog, it neither
         // jumps nor feeds the double-tap lock.
-        if (c == ScrubberDefaults.STAR && star.value != null) return
-        jump.value(c)
-        if (fresh) press.value(c)
+        if (mark == ScrubMark.Star && star.value != null) return
+        jump.value(mark)
+        if (fresh) press.value(mark)
     }
 
     override fun down(y: Float) {
@@ -374,9 +374,9 @@ private class ScrubDriver(
         if (!state.pressed) return
         val g = geo.value
         val starAction = star.value
-        val onStarNow = starAction != null && letters.firstOrNull() == ScrubberDefaults.STAR &&
+        val onStarNow = starAction != null && letters.firstOrNull() == ScrubMark.Star &&
             ScrubberMath.onFirstSlot(liftY, g.trackTop, g.trackBottom, letters.size)
-        val onCogNow = letters.lastOrNull() == ScrubberDefaults.COG &&
+        val onCogNow = letters.lastOrNull() == ScrubMark.Cog &&
             ScrubberMath.onLastSlot(liftY, g.trackTop, g.trackBottom, letters.size, g.liftTolerance)
         state.pressed = false
         state.releases++
@@ -417,10 +417,11 @@ internal class Geometry(
 }
 
 @Composable
-private fun ScrubberGlyph(c: Char, color: Color = Tokens.text, modifier: Modifier = Modifier) {
-    when (c) {
-        ScrubberDefaults.STAR -> Spacer(modifier.size(ScrubberDefaults.starSize).starGlyph(color, 1.2.dp))
-        ScrubberDefaults.COG -> Spacer(modifier.size(ScrubberDefaults.cogRing).cogGlyph(color, 1.5.dp))
-        else -> AppText(c.toString(), AppType.label, modifier, color = color)
+private fun ScrubberGlyph(mark: ScrubMark, color: Color = Tokens.text, modifier: Modifier = Modifier) {
+    when (mark) {
+        ScrubMark.Star -> Spacer(modifier.size(ScrubberDefaults.starSize).starGlyph(color, 1.2.dp))
+        ScrubMark.Cog -> Spacer(modifier.size(ScrubberDefaults.cogRing).cogGlyph(color, 1.5.dp))
+        is ScrubMark.Letter -> AppText(mark.char.toString(), AppType.label, modifier, color = color)
+        else -> Unit
     }
 }

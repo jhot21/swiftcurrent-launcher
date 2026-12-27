@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.editor
 
 import me.jhot.swiftcurrent.catalog.AppInfo
+import me.jhot.swiftcurrent.catalog.ScrubMark
 import me.jhot.swiftcurrent.catalog.Section
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
@@ -168,12 +169,12 @@ class EditorSectionsTest {
         val letters = EditorSections.letters(listOf(Section('#', emptyList()), Section('A', emptyList()), Section('B', emptyList())))
         assertEquals(
             listOf(
-                EditorSections.SELECTED, EditorSections.SUGGESTIONS, '#', 'A', 'B',
-                EditorSections.SHORTCUTS, EditorSections.FOLDERS, EditorSections.ADVANCED,
+                ScrubMark.Selected, ScrubMark.Suggestions, ScrubMark.Letter('#'), ScrubMark.Letter('A'), ScrubMark.Letter('B'),
+                ScrubMark.Shortcuts, ScrubMark.Folders, ScrubMark.Advanced,
             ),
             letters,
         )
         // '#' stays even with no digit apps so the strip keeps its shape.
-        assertEquals('#', EditorSections.letters(emptyList())[2])
+        assertEquals(ScrubMark.Letter('#'), EditorSections.letters(emptyList())[2])
     }
 }
