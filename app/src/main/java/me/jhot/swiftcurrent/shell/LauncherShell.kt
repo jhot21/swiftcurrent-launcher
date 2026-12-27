@@ -89,7 +89,6 @@ import me.jhot.swiftcurrent.lock.Screen
 import me.jhot.swiftcurrent.lock.ScrubTapHandler
 import me.jhot.swiftcurrent.lock.SetupOrigin
 import me.jhot.swiftcurrent.lock.accessibilitySettingsIntent
-import me.jhot.swiftcurrent.search.AppResultId
 import me.jhot.swiftcurrent.search.ContactHiding
 import me.jhot.swiftcurrent.search.Engines
 import me.jhot.swiftcurrent.search.IndexStatus
@@ -97,6 +96,7 @@ import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchGate
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.RankingOptions
+import me.jhot.swiftcurrent.search.ResultPayload
 import me.jhot.swiftcurrent.search.Scope
 import me.jhot.swiftcurrent.search.SearchEngine
 import me.jhot.swiftcurrent.search.SearchSource
@@ -964,7 +964,7 @@ private fun SearchHost(
         dispatcher = io,
         onOpenSettings = onOpenSettings,
         onSettings = onSettings,
-        onResultMenu = { r, bounds -> AppResultId.componentOf(r.id)?.let { onAppMenu(it, bounds) } },
+        onResultMenu = { r, bounds -> (r.payload as? ResultPayload.App)?.let { onAppMenu(it.component, bounds) } },
         onHideAction = { owner, action ->
             // The label and name are kept as they read now: a hidden way is in no result to read them from later.
             val hide = HiddenContactAction(owner.id, action.recentId ?: return@SearchScreen, owner.label, action.label)
@@ -980,7 +980,7 @@ private fun SearchHost(
                 settings.learnFromPicks ->
                     deps.usage.recordPick(r.ownerId ?: r.id, r.kind, q, action.recentId ?: r.id.takeIf { r.ownerId != null })
                 // Still counted for the app list's order, without being kept as a pick.
-                r.kind == Kind.App -> AppResultId.componentOf(r.id)?.let { deps.usage.record(it, learn = false) }
+                r.kind == Kind.App -> (r.payload as? ResultPayload.App)?.let { deps.usage.record(it.component, learn = false) }
             }
         },
     )

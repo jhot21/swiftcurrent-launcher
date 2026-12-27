@@ -6,6 +6,7 @@ import me.jhot.swiftcurrent.search.IconRef
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.QueryWords
+import me.jhot.swiftcurrent.search.ResultId
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.shortcuts.ShortcutFilter
@@ -65,7 +66,7 @@ class UserShortcutSource(
         return ids.mapNotNull { id -> byId[id]?.takeIf { (s, _) -> filter.enabled(userShortcutKey(s.id)) }?.second }
     }
 
-    private fun idOf(s: UserShortcut) = "shortcut:${userShortcutKey(s.id)}"
+    private fun idOf(s: UserShortcut) = ResultId.shortcut(userShortcutKey(s.id))
 
     private fun row(s: UserShortcut): SearchResult? {
         if (s.label.isBlank()) return null

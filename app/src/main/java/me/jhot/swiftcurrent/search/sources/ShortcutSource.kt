@@ -5,6 +5,8 @@ import me.jhot.swiftcurrent.search.IconRef
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.QueryWords
+import me.jhot.swiftcurrent.search.ResultId
+import me.jhot.swiftcurrent.search.ResultPayload
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.shortcuts.ShortcutEntry
@@ -45,13 +47,13 @@ class ShortcutSource(
         return now.entries.mapNotNull(::row).also { memo = Rows(now, it) }
     }
 
-    private fun keyOf(row: SearchResult) = row.id.removePrefix("shortcut:")
+    private fun keyOf(row: SearchResult) = (row.payload as ResultPayload.Shortcut).key
 
     private fun row(e: ShortcutEntry): SearchResult? {
         if (e.label.isBlank()) return null
         val label = "${e.appLabel}: ${e.label}"
         return SearchResult(
-            id = "shortcut:${e.key}",
+            id = ResultId.shortcut(e.key),
             label = label,
             sourceName = name,
             kind = Kind.Shortcut,

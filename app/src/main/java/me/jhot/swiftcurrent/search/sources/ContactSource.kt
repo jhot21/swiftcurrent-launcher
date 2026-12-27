@@ -22,6 +22,8 @@ import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.QueryWords
 import me.jhot.swiftcurrent.search.Ranking
+import me.jhot.swiftcurrent.search.ResultId
+import me.jhot.swiftcurrent.search.ResultPayload
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 import me.jhot.swiftcurrent.search.sources.ContactActionKey.Method
@@ -132,7 +134,7 @@ class ContactSource(
             data.names.asSequence().filter { words.matches(it.folded) }
                 // A match the ranking would drop must not take one of the places.
                 .mapNotNull { name ->
-                    Ranking.matchQualityFolded(q, name.folded)?.let { Match(name, picked("contact:${name.id}", q), it) }
+                    Ranking.matchQualityFolded(q, name.folded)?.let { Match(name, picked(ResultId.contact(name.id), q), it) }
                 }
                 // Before the cut, in the order ranking would favour: otherwise the best match can be one of those lost.
                 .sortedWith(compareByDescending<Match> { it.picked }.thenBy { it.quality }.thenBy { it.contact.folded }.thenBy { it.contact.id })
@@ -241,7 +243,7 @@ class ContactSource(
             }
         }
         val result = SearchResult(
-            id = "contact:$id",
+            id = ResultId.contact(id),
             label = label,
             sourceName = name,
             kind = Kind.Contact,
@@ -258,8 +260,7 @@ private class ContactRef(val contactId: Long, val method: Method?)
 
 private fun parseContactId(id: String): ContactRef? {
     ContactActionKey.parse(id)?.let { return ContactRef(it.contactId, it.method) }
-    if (!id.startsWith("contact:")) return null
-    return id.removePrefix("contact:").toLongOrNull()?.let { ContactRef(it, null) }
+    return (ResultId.parse(id) as? ResultPayload.Contact)?.let { ContactRef(it.contactId, null) }
 }
 
 private fun mimetypeOf(method: Method) = when (method) {

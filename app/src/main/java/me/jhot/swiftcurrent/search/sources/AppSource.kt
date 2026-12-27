@@ -2,12 +2,12 @@ package me.jhot.swiftcurrent.search.sources
 
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.search.Action
-import me.jhot.swiftcurrent.search.AppResultId
 import me.jhot.swiftcurrent.search.IconRef
 import me.jhot.swiftcurrent.search.Kind
 import me.jhot.swiftcurrent.search.LaunchOutcome
 import me.jhot.swiftcurrent.search.QueryWords
 import me.jhot.swiftcurrent.search.Ranking
+import me.jhot.swiftcurrent.search.ResultId
 import me.jhot.swiftcurrent.search.SearchResult
 import me.jhot.swiftcurrent.search.SearchSource
 
@@ -59,7 +59,7 @@ class AppSource(
         return ids.mapNotNull { id -> byId[id]?.let { row(it, hiddenNow) } }
     }
 
-    private fun idOf(app: AppInfo) = AppResultId.of(app.component)
+    private fun idOf(app: AppInfo) = ResultId.app(app.component)
 
     private fun row(app: AppInfo, hiddenNow: Set<String>): SearchResult {
         val icon = IconRef.Package(app.packageName)

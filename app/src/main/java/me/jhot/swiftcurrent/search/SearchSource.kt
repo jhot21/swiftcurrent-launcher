@@ -57,6 +57,8 @@ data class SearchResult(
     /** The part of [label] that sits between its quotes, which the screen may shorten to keep the rest in view. */
     val quoted: String? = null,
 ) {
+    val payload: ResultPayload? get() = ResultId.parse(id)
+
     // Folded on first use and kept with the row: a row a source keeps between keystrokes is then folded
     // once, not by every match, ranking pass and contact fold. Not part of equality or copy().
     val foldedLabel: String by lazy(LazyThreadSafetyMode.PUBLICATION) { Ranking.normalize(label) }
