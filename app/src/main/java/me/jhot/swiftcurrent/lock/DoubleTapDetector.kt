@@ -31,7 +31,7 @@ class DoubleTapDetector(private val timeoutMs: Long) {
         return TapOutcome.Jump(mark)
     }
 
-    // The '#' slot sits just before A on the strip. Other marks are off the alphabet, so only a second tap on the same slot pairs with them.
+    // The '#' slot sits just before A on the strip. The star, the only other mark tapped, is off the alphabet and pairs only with itself.
     private fun slot(mark: ScrubMark): Int = when (mark) {
         is ScrubMark.Letter -> if (mark.char == '#') '@'.code else mark.char.code
         else -> NON_LETTER_SLOT

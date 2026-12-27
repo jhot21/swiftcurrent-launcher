@@ -216,6 +216,10 @@ internal fun AlarmsOverlay(
     }
 
     fun delete(id: Long) {
+        // Save and Delete shut each other out: the sheet takes taps while it slides away, and a Save of a deleted alarm
+        // would add it back.
+        if (saving) return
+        saving = true
         closeEditor()
         scope.launch {
             val removed = withContext(io) { presenter.delete(id) } ?: return@launch
