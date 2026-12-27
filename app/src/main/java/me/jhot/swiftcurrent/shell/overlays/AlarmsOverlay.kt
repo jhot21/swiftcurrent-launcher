@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -148,6 +149,9 @@ internal fun AlarmsOverlay(
     val busy = stringResource(R.string.alarm_busy)
     // One save at a time: a second tap while the first is written would add a second alarm.
     var saving by remember { mutableStateOf(false) }
+    // The save under way, which a Delete waits for.
+    var saveJob by remember { mutableStateOf<Job?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     // Likewise for the time picker's OK, which makes an alarm at once.
     var creating by remember { mutableStateOf(false) }
     var snack by remember { mutableStateOf<AlarmSnack?>(null) }
@@ -185,14 +189,19 @@ internal fun AlarmsOverlay(
         }
     }
 
-    // Cleared only while an editor stays open, or when another one opens: a save that closed the editor keeps it set,
-    // so a tap that lands before the sheet has gone cannot save the same draft twice.
-    LaunchedEffect(editing) { if (editing != null) saving = false }
+    // Cleared only while an editor stays open, or when another one opens: a save or delete that closed the editor keeps
+    // its flag set, so a tap that lands before the sheet has gone cannot save the same draft twice, or one just deleted.
+    LaunchedEffect(editing) {
+        if (editing != null) {
+            saving = false
+            deleting = false
+        }
+    }
 
     fun save(write: suspend () -> SaveResult) {
-        if (saving) return
+        if (saving || deleting) return
         saving = true
-        scope.launch {
+        saveJob = scope.launch {
             var result: SaveResult? = null
             try {
                 result = withContext(io) { write() }
@@ -216,12 +225,15 @@ internal fun AlarmsOverlay(
     }
 
     fun delete(id: Long) {
-        // Save and Delete shut each other out: the sheet takes taps while it slides away, and a Save of a deleted alarm
-        // would add it back.
-        if (saving) return
-        saving = true
+        // The sheet takes taps while it slides away. A Delete after Save still deletes, but not the other way round: a
+        // Save of a deleted alarm would add it back.
+        if (deleting) return
+        deleting = true
+        val inFlight = saveJob
         closeEditor()
         scope.launch {
+            // Ahead of the save, the delete would leave it to add the alarm back.
+            inFlight?.join()
             val removed = withContext(io) { presenter.delete(id) } ?: return@launch
             showSnack(deleted, undo) {
                 scope.launch {

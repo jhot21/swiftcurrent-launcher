@@ -254,6 +254,21 @@ class AlarmScreensTest {
         assertEquals(0, stored().size)
     }
 
+    // The sheet still takes taps while it slides away: a change of mind after Save must still delete.
+    @Test
+    fun editor_deleteTappedAfterSave_removesTheAlarm() {
+        val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "Gym", enabled = true))
+        show(Overlay.Alarms(editId = id))
+        waitForTag("alarm-delete")
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("alarm-editor-save").performClick()
+        compose.onNodeWithTag("alarm-delete").performClick()
+        compose.mainClock.autoAdvance = true
+
+        waitForNoTag("alarm-editor")
+        compose.waitUntil(5_000) { stored().isEmpty() }
+    }
+
     @Test
     fun undo_addsTheDeletedAlarmBack() {
         val id = save(Alarm(0, Rule.Weekly(LocalTime.of(7, 0), setOf(MONDAY)), "Gym", enabled = true))
