@@ -100,7 +100,7 @@ sealed interface SaveResult {
     /** At [MAX_ALARMS] already. */
     data object TooMany : SaveResult
 
-    /** Deleted meanwhile (it rang and was a one-off, say): nothing was written. */
+    /** An event alarm deleted meanwhile (its event was cancelled, say): nothing was written. */
     data object Gone : SaveResult
 
     /** The alarm process kept changing it; nothing was written and the edits can be saved again. */
@@ -209,19 +209,13 @@ class AlarmsPresenter(
      * Writes the draft. A new alarm is switched on. A stored one keeps its rule and its switch unless the time, days,
      * date or pause changed, so a name, sound or vibration change never re-dates (and so ends) a ring or snooze under
      * way, never switches it on, and never undoes a calendar follow; an event alarm always keeps its stored rule.
-     * A changed schedule is written as a new rule and switched on.
+     * A changed schedule is written as a new rule and switched on. A stored alarm that is gone by now is added again
+     * from the draft, unless it follows an event.
      */
     suspend fun save(draft: AlarmDraft): SaveResult = lock.withLock {
         val now = now()
         val zone = zone()
-        if (draft.id == 0L) {
-            val rule = draft.event ?: ruleOf(draft, now, zone) ?: return@withLock SaveResult.PastDate
-            if (store.readAll().size >= MAX_ALARMS) return@withLock SaveResult.TooMany
-            val alarm = Alarm(0, rule, draft.label.trim(), enabled = true, vibrate = draft.vibrate, ringtone = draft.ringtone)
-            val id = store.save(alarm)
-            reconcile()
-            return@withLock SaveResult.Saved(id, Schedule.nextRing(rule, now, zone))
-        }
+        if (draft.id == 0L) return@withLock add(draft, now, zone)
         var past = false
         var rescheduled = false
         val result = change(draft.id) { stored ->
@@ -250,9 +244,20 @@ class AlarmsPresenter(
                 SaveResult.Saved(alarm.id, ringsAt)
             }
             Change.Refused -> if (past) SaveResult.PastDate else SaveResult.Gone
-            Change.Gone -> SaveResult.Gone
+            // Deleted while the editor was open (a one-off dismissed, say): the owner's Save wins. An event alarm was
+            // removed for its event, so it stays removed.
+            Change.Gone -> if (draft.event == null) add(draft, now, zone) else SaveResult.Gone
             Change.Busy -> SaveResult.Busy
         }
+    }
+
+    private suspend fun add(draft: AlarmDraft, now: Instant, zone: ZoneId): SaveResult {
+        val rule = draft.event ?: ruleOf(draft, now, zone) ?: return SaveResult.PastDate
+        if (store.readAll().size >= MAX_ALARMS) return SaveResult.TooMany
+        val alarm = Alarm(0, rule, draft.label.trim(), enabled = true, vibrate = draft.vibrate, ringtone = draft.ringtone)
+        val id = store.save(alarm)
+        reconcile()
+        return SaveResult.Saved(id, Schedule.nextRing(rule, now, zone))
     }
 
     /** Deletes the alarm; what was deleted, for [restore], or null if it was already gone. */

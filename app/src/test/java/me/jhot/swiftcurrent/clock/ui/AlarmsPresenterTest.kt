@@ -648,9 +648,27 @@ class AlarmsPresenterTest {
         assertEquals("Daily", saved.label)
     }
 
+    // #117: a one-off that rings and is dismissed while its editor is open is deleted; the owner's Save wins.
     @Test
-    fun save_ofAnAlarmDeletedMeanwhile_isGone() = runTest {
-        val id = store.save(weekly(7))
+    fun save_ofAOneOffDismissedMeanwhile_addsItBackWithTheEdit() = runTest {
+        val id = store.save(once(11, today, label = "Tea"))
+        val draft = presenter.draftFor(id)!!
+        store.delete(id)
+
+        val result = presenter.save(draft.withDay(WEDNESDAY, on = true))
+
+        val saved = only().first
+        assertEquals(SaveResult.Saved(saved.id, at(9, 11)), result)
+        assertEquals(Rule.Weekly(LocalTime.of(11, 0), setOf(WEDNESDAY)), saved.rule)
+        assertEquals("Tea", saved.label)
+        assertTrue(saved.enabled)
+        assertEquals(1, reconciles)
+    }
+
+    // An event alarm goes when its event is cancelled: Save must not bring it back.
+    @Test
+    fun save_ofAnEventAlarmDeletedMeanwhile_isGone() = runTest {
+        val id = store.save(Alarm(0, Rule.EventOffset(10, link), "Standup", enabled = true))
         val draft = presenter.draftFor(id)!!
         store.delete(id)
         assertEquals(SaveResult.Gone, presenter.save(draft))
