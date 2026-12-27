@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -1777,7 +1778,10 @@ class LauncherShellTest {
         }
         searchMenuWithOneItem(deps)
         compose.onNodeWithTag("popup-line-0", useUnmergedTree = true).performTouchInput { longClick() }
-        waitForTag("icon-builtin:star")
+        // The cell is there before its picture, and takes no tap until the picture has loaded.
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("icon-builtin:star") and hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
         assertTrue(deps.launches.isEmpty())
         compose.onNodeWithTag("icon-builtin:star", useUnmergedTree = true).performClick()
         waitForNoTag("icon-builtin:star")
