@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,13 +57,10 @@ fun ExpandedEvent(
         if (!description.isNullOrBlank()) Description(description.trim())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canAlarm && alarms.isEmpty()) {
-                Chip(
-                    stringResource(R.string.event_alarm_chip), "event-alarm-add", Tokens.dot, Tokens.onFill,
-                    onClick = onAddAlarm,
-                ) { AlarmGlyph(Tokens.onFill) }
+                Chip(stringResource(R.string.event_alarm_chip), "event-alarm-add", onAddAlarm) { AlarmGlyph(Tokens.text) }
             }
             for (action in actions) {
-                Chip(action.label, action.tag, Tokens.chip, Tokens.text, action.onClick) { ItemGlyph(action.icon) }
+                Chip(action.label, action.tag, action.onClick) { ItemGlyph(action.icon) }
             }
         }
         if (alarms.isNotEmpty()) {
@@ -94,16 +90,16 @@ private fun Description(text: String) {
 }
 
 @Composable
-private fun Chip(label: String, tag: String, fill: Color, ink: Color, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun Chip(label: String, tag: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Row(
-        Modifier.clip(Tokens.pillShape).background(fill).testTag(tag)
+        Modifier.clip(Tokens.pillShape).background(Tokens.chip).testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         icon()
-        AppText(label, AppType.label, color = ink)
+        AppText(label, AppType.label)
     }
 }
 
