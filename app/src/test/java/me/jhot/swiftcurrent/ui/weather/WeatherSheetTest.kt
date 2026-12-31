@@ -115,25 +115,42 @@ class WeatherSheetTest {
         compose.onNodeWithTag("weather-graph-area", useUnmergedTree = true).assertDoesNotExist()
     }
 
-    // The open graph above collapses while the sheet scrolls, so the two movements must not add up.
-    @Test
-    fun switching_to_a_row_below_never_carries_it_past_where_it_ends_up() {
+    /** Opens r1 among many rows, taps r2 below it, and returns where r2 is on each of the frames that follow. */
+    private fun pathWhenSwitchingToTheRowBelow(): List<Float> {
         show((0 until 14).map { row("r$it", PeriodLabel.Today, it, day = true) })
         compose.onNodeWithTag("weather-row-r1").performClick()
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
-        fun top() = compose.onNodeWithTag("weather-row-r2").fetchSemanticsNode().positionInRoot.y
 
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("weather-row-r2").performClick()
-        val path = List(120) {
+        return List(120) {
             compose.mainClock.advanceTimeByFrame()
-            top()
+            compose.onNodeWithTag("weather-row-r2").fetchSemanticsNode().positionInRoot.y
         }
+    }
+
+    // The open graph above collapses while the sheet scrolls, so the two movements must not add up.
+    @Test
+    fun switching_to_a_row_below_never_carries_it_past_where_it_ends_up() {
+        val path = pathWhenSwitchingToTheRowBelow()
 
         assertTrue("went to ${path.min()} and ended at ${path.last()}", path.min() >= path.last() - 1f)
         val list = compose.onNodeWithTag("weather-sheet", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("ended at ${path.last()}, list starts at ${list.top}", path.last() - list.top < 30f)
+    }
+
+    // One movement: the collapse, the new graph and the scroll together, not a collapse, a wait and then a scroll.
+    @Test
+    fun switching_to_a_row_below_moves_it_without_stopping_until_it_arrives() {
+        val path = pathWhenSwitchingToTheRowBelow()
+
+        val moving = path.indexOfFirst { it < path.first() }
+        val nearly = path.indexOfFirst { it - path.last() <= 30f }
+        for (frame in moving until nearly) {
+            assertTrue("stood still at ${path[frame]} on frame $frame", path[frame + 1] < path[frame])
+        }
+        assertTrue("took $nearly frames", nearly <= 30)
     }
 
     @Test
