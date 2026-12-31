@@ -6,7 +6,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.clock.Alarm
-import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.store.AlarmStore
@@ -87,6 +86,4 @@ class EventAlarms(
         store.delete(id)
         reconcile()
     }
-
-    private suspend fun forOccurrence(key: OccurrenceKey) = store.readAll().map { it.first }.filter { it.rule.eventLink?.key == key }
 }
