@@ -24,7 +24,7 @@ internal fun EventAlarmOverlay(
         zone = zone,
         onSave = { timing ->
             onShowAgenda()
-            actions.create(overlay.event, timing, past)
+            actions.save(overlay.event, timing, past)
         },
         onDismiss = onShowAgenda,
     )

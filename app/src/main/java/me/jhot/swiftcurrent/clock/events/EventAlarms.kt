@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.clock.Alarm
 import me.jhot.swiftcurrent.clock.OccurrenceKey
+import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
 import me.jhot.swiftcurrent.clock.store.AlarmStore
 import java.time.Duration
@@ -34,7 +35,7 @@ fun Alarm.eventRingsAt(): Instant? = when (val r = rule) {
 
 /**
  * The launcher's side of event alarms: it writes the alarm store and asks the alarm process to act on it, never
- * setting anything with the system itself. One alarm per occurrence.
+ * setting anything with the system itself. An occurrence can have several.
  */
 class EventAlarms(
     private val store: AlarmStore,
@@ -49,8 +50,13 @@ class EventAlarms(
     /** Every stored event alarm, dropped ones included. */
     val all: Flow<List<Alarm>> = store.alarms.map { alarms -> alarms.filter { it.rule.eventLink != null } }
 
-    /** Replaces whatever alarm the occurrence had. False, saving nothing, when its time has already passed. */
-    suspend fun create(event: AgendaEvent, timing: EventTiming): Boolean = lock.withLock {
+    /**
+     * Adds an alarm to the occurrence, or changes the one with id [editing], leaving one alarm at any ring time. False,
+     * saving nothing, when its time has already passed.
+     *
+     * A ringing or snoozed alarm is never deleted, which would stop its ring: editing one adds another beside it.
+     */
+    suspend fun save(event: AgendaEvent, timing: EventTiming, editing: Long? = null): Boolean = lock.withLock {
         val at = timing.ringsAt(event.start)
         if (!FollowCalendar.canSave(at, now())) return@withLock false
         val link = FollowCalendar.link(event)
@@ -58,12 +64,28 @@ class EventAlarms(
             is EventTiming.BeforeStart -> Rule.EventOffset(timing.minutes, link)
             is EventTiming.At -> Rule.EventFixed(at, link)
         }
-        val replaced = forOccurrence(event.key)
-        // The new one first: cut off between the two writes, the occurrence has two alarms rather than none.
-        store.save(Alarm(0, rule, event.title?.takeIf { it.isNotBlank() } ?: untitled, enabled = true))
-        replaced.forEach { store.delete(it.id) }
+        val rows = store.readAll().filter { it.first.rule.eventLink != null }
+        val busy = rows.filter { it.second?.phase == Phase.RINGING || it.second?.phase == Phase.SNOOZED }
+            .map { it.first.id }.toSet()
+        // By id alone: the calendar check can re-key a moved occurrence while the creator is open.
+        val edited = rows.firstOrNull { it.first.id == editing }?.first
+        val same = rows.map { it.first }.filter {
+            it.id != editing && it.id !in busy && !it.dropped && it.rule.eventLink?.key == event.key && it.eventRingsAt() == at
+        }
+        val base = edited ?: same.firstOrNull()
+            ?: Alarm(0, rule, event.title?.takeIf { it.isNotBlank() } ?: untitled, enabled = true)
+        // A new row, so no runtime state of the old one is left behind. The new one first: cut off between the writes,
+        // the occurrence has two alarms rather than none.
+        store.save(base.copy(id = 0, rule = rule, enabled = true, dropped = false, revision = 0))
+        (listOfNotNull(edited) + same).filter { it.id !in busy }.forEach { store.delete(it.id) }
         reconcile()
         true
+    }
+
+    /** The owner's removal of one alarm. */
+    suspend fun remove(id: Long) = lock.withLock {
+        store.delete(id)
+        reconcile()
     }
 
     /**

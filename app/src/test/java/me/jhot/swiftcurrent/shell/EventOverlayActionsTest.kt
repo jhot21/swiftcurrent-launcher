@@ -25,8 +25,11 @@ import me.jhot.swiftcurrent.agenda.send.SendContent
 import me.jhot.swiftcurrent.agenda.send.ShareAction
 import me.jhot.swiftcurrent.agenda.send.TaskAction
 import me.jhot.swiftcurrent.clock.Alarm
+import me.jhot.swiftcurrent.clock.Occurrence
 import me.jhot.swiftcurrent.clock.OccurrenceKey
+import me.jhot.swiftcurrent.clock.Phase
 import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.SILENT
 import me.jhot.swiftcurrent.clock.events.EventAlarms
 import me.jhot.swiftcurrent.clock.events.EventTiming
 import me.jhot.swiftcurrent.clock.events.FollowCalendar
@@ -174,7 +177,7 @@ class EventOverlayActionsTest {
         deps.nowMillis = Instant.parse("2026-12-04T12:00:00Z").toEpochMilli()
         val subject = actions()
 
-        subject.create(event(start = Instant.parse("2026-12-04T11:00:00Z")), EventTiming.BeforeStart(10), "past")
+        subject.save(event(start = Instant.parse("2026-12-04T11:00:00Z")), EventTiming.BeforeStart(10), "past")
         join()
         assertEquals(listOf("past"), notices)
         assertEquals(0, deps.alarmReconciles.get())
@@ -182,7 +185,7 @@ class EventOverlayActionsTest {
         assertEquals(0, saved)
 
         val later = event(start = Instant.parse("2026-12-12T18:00:00Z"))
-        subject.create(later, EventTiming.BeforeStart(10), "past")
+        subject.save(later, EventTiming.BeforeStart(10), "past")
         join()
         assertEquals(listOf("past"), notices)
         // Labelled by the event's title alone, and set by the alarm process, never here.
@@ -197,34 +200,163 @@ class EventOverlayActionsTest {
         deps.nowMillis = Instant.parse("2026-12-04T12:00:00Z").toEpochMilli()
         val at = Instant.parse("2026-12-12T07:30:00Z")
 
-        actions().create(event(), EventTiming.At(at), "past")
+        actions().save(event(), EventTiming.At(at), "past")
         join()
 
         assertEquals(Rule.EventFixed(at, FollowCalendar.link(event())), stored().single().rule)
     }
 
-    @Test
-    fun create_replaces_the_occurrences_alarm_dropped_or_not() = runBlocking {
+    private fun atNoon() {
         deps.nowMillis = Instant.parse("2026-12-04T12:00:00Z").toEpochMilli()
-        deps.alarmStore.save(alarm(dropped = true))
-        deps.alarmStore.save(alarm())
-        val other = event("Other", id = 8)
-        deps.eventAlarms.create(other, EventTiming.BeforeStart(10))
+    }
 
-        actions().create(event(), EventTiming.BeforeStart(30), "past")
+    private fun save(timing: EventTiming, editing: Long? = null, subject: EventOverlayActions = actions()) = runBlocking {
+        subject.save(event(), timing, "past", editing)
+        join()
+    }
+
+    private fun offsets(): List<Int> = stored().map { (it.rule as Rule.EventOffset).minutes }.sorted()
+
+    /** Stores [alarm] as one the alarm process is ringing or has snoozed, and returns its id. */
+    private fun inPhase(phase: Phase, alarm: Alarm, legacy: Long = 1): Long = runBlocking {
+        val now = Instant.ofEpochMilli(deps.nowMillis)
+        deps.alarmStore.importAlarm(legacy, alarm, Occurrence(0, 0, now, phase, now))
+    }
+
+    @Test
+    fun a_second_time_adds_an_alarm() {
+        atNoon()
+
+        save(EventTiming.BeforeStart(60))
+        save(EventTiming.BeforeStart(15))
+
+        assertEquals(listOf(15, 60), offsets())
+    }
+
+    @Test
+    fun editing_changes_only_that_alarm_and_keeps_its_name_sound_and_vibration() {
+        atNoon()
+        val edited = runBlocking { deps.alarmStore.save(alarm().copy(label = "Leave", vibrate = false, ringtone = SILENT)) }
+        save(EventTiming.BeforeStart(60))
+
+        save(EventTiming.BeforeStart(30), editing = edited)
+
+        assertEquals(listOf(30, 60), offsets())
+        val changed = stored().single { (it.rule as Rule.EventOffset).minutes == 30 }
+        assertEquals(Triple("Leave", false, SILENT), Triple(changed.label, changed.vibrate, changed.ringtone))
+        assertTrue(changed.enabled)
+    }
+
+    @Test
+    fun editing_an_alarm_that_is_gone_saves_a_new_one() {
+        atNoon()
+
+        save(EventTiming.BeforeStart(30), editing = 999)
+
+        assertEquals(listOf(30), offsets())
+    }
+
+    @Test
+    fun editing_a_ringing_or_snoozed_alarm_adds_one_and_leaves_that_one() {
+        atNoon()
+        for (phase in listOf(Phase.RINGING, Phase.SNOOZED)) {
+            runBlocking { stored().forEach { deps.alarmStore.delete(it.id) } }
+            val id = inPhase(phase, alarm().copy(label = "Leave", vibrate = false), legacy = phase.ordinal + 1L)
+
+            save(EventTiming.BeforeStart(30), editing = id)
+
+            assertEquals(phase.name, listOf(10, 30), offsets())
+            assertEquals(listOf("Leave", "Leave"), stored().map { it.label })
+            assertEquals(listOf(false, false), stored().map { it.vibrate })
+            assertTrue(stored().any { it.id == id })
+        }
+    }
+
+    @Test
+    fun saving_the_time_a_ringing_alarm_has_does_not_delete_it() {
+        atNoon()
+        val id = inPhase(Phase.RINGING, alarm())
+
+        save(EventTiming.BeforeStart(10))
+
+        assertTrue(stored().any { it.id == id })
+    }
+
+    @Test
+    fun editing_finds_the_alarm_by_id_after_its_occurrence_was_rekeyed() {
+        atNoon()
+        val id = runBlocking { deps.alarmStore.save(alarm(key = OccurrenceKey(99, 5))) }
+
+        save(EventTiming.BeforeStart(30), editing = id)
+
+        assertEquals(listOf(30), offsets())
+    }
+
+    @Test
+    fun a_ring_time_the_event_already_has_leaves_one_alarm() {
+        atNoon()
+        save(EventTiming.BeforeStart(15))
+        save(EventTiming.BeforeStart(15))
+        assertEquals(listOf(15), offsets())
+
+        save(EventTiming.BeforeStart(60))
+        val sixty = stored().single { (it.rule as Rule.EventOffset).minutes == 60 }.id
+        save(EventTiming.BeforeStart(15), editing = sixty)
+
+        assertEquals(listOf(15), offsets())
+    }
+
+    @Test
+    fun saving_the_time_of_a_switched_off_alarm_turns_it_on() {
+        atNoon()
+        runBlocking { deps.alarmStore.save(alarm(enabled = false)) }
+
+        save(EventTiming.BeforeStart(10))
+
+        assertTrue(stored().single().enabled)
+    }
+
+    @Test
+    fun a_dropped_alarm_stays_when_another_is_added() {
+        atNoon()
+        runBlocking { deps.alarmStore.save(alarm(dropped = true)) }
+
+        save(EventTiming.BeforeStart(30))
+
+        assertEquals(listOf(10, 30), offsets())
+    }
+
+    @Test
+    fun a_past_time_saves_nothing_and_keeps_the_edited_alarm() {
+        atNoon()
+        val id = runBlocking { deps.alarmStore.save(alarm()) }
+        val before = stored()
+
+        save(EventTiming.At(Instant.parse("2026-12-04T11:00:00Z")), editing = id)
+
+        assertEquals(listOf("past"), notices)
+        assertEquals(before, stored())
+    }
+
+    @Test
+    fun remove_drops_only_that_alarm() = runBlocking {
+        atNoon()
+        save(EventTiming.BeforeStart(10))
+        save(EventTiming.BeforeStart(60))
+        val asked = deps.alarmReconciles.get()
+
+        actions().remove(stored().single { (it.rule as Rule.EventOffset).minutes == 10 }.id)
         join()
 
-        assertEquals(
-            setOf(other.key to 10, event().key to 30),
-            stored().map { it.rule.eventLink!!.key to (it.rule as Rule.EventOffset).minutes }.toSet(),
-        )
+        assertEquals(listOf(60), offsets())
+        assertEquals(asked + 1, deps.alarmReconciles.get())
     }
 
     @Test
     fun remove_for_drops_the_occurrences_alarm() = runBlocking {
         val subject = actions()
-        deps.eventAlarms.create(event(), EventTiming.BeforeStart(10))
-        deps.eventAlarms.create(event("Two", id = 2), EventTiming.BeforeStart(10))
+        deps.eventAlarms.save(event(), EventTiming.BeforeStart(10))
+        deps.eventAlarms.save(event("Two", id = 2), EventTiming.BeforeStart(10))
         assertEquals(2, stored().size)
         val asked = deps.alarmReconciles.get()
 
@@ -239,7 +371,7 @@ class EventOverlayActionsTest {
     fun without_alarm_logic_nothing_happens() = runBlocking {
         val subject = actions(alarms = null)
 
-        subject.create(event(), EventTiming.BeforeStart(10), "past")
+        subject.save(event(), EventTiming.BeforeStart(10), "past")
         subject.removeFor(event().key)
         join()
 
@@ -253,7 +385,7 @@ class EventOverlayActionsTest {
         val child = CoroutineScope(SupervisorJob() + dispatcher)
         val subject = actions(scope = child)
 
-        subject.create(event(), EventTiming.BeforeStart(10), "past")
+        subject.save(event(), EventTiming.BeforeStart(10), "past")
         child.cancel()
         advanceUntilIdle()
 

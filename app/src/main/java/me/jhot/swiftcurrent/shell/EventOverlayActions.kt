@@ -68,12 +68,17 @@ class EventOverlayActions(
         }
     }
 
-    fun create(event: AgendaEvent, timing: EventTiming, past: String) {
+    fun save(event: AgendaEvent, timing: EventTiming, past: String, editing: Long? = null) {
         val alarms = alarms ?: return
         scope.launch {
             // The sheet judges "past" by a time that can be a minute old.
-            if (withContext(io()) { alarms.create(event, timing) }) afterSave() else onNotice(past)
+            if (withContext(io()) { alarms.save(event, timing, editing) }) afterSave() else onNotice(past)
         }
+    }
+
+    fun remove(id: Long) {
+        val alarms = alarms ?: return
+        scope.launch { withContext(io()) { alarms.remove(id) } }
     }
 
     fun removeFor(key: OccurrenceKey) {

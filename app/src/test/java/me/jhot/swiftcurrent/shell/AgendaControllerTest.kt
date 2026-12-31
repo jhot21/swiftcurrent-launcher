@@ -160,7 +160,7 @@ class AgendaControllerTest {
     fun stored_alarms_are_followed() = runBlocking {
         val agenda = controller()
         val job = launch(Dispatchers.IO) { agenda.followAlarms() }
-        fake.eventAlarms.create(later, EventTiming.BeforeStart(10))
+        fake.eventAlarms.save(later, EventTiming.BeforeStart(10))
         withTimeout(5_000) { agenda.state.first { it.storedAlarms.isNotEmpty() } }
         job.cancelAndJoin()
     }
@@ -171,7 +171,7 @@ class AgendaControllerTest {
         agenda = controller(
             hooked {
                 runBlocking {
-                    fake.eventAlarms.create(later, EventTiming.BeforeStart(10))
+                    fake.eventAlarms.save(later, EventTiming.BeforeStart(10))
                     withTimeout(5_000) { agenda.state.first { it.storedAlarms.isNotEmpty() } }
                 }
             },

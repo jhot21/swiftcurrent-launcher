@@ -21,7 +21,7 @@ class ScreenshotSeeder(
     suspend fun alarm(title: String): Boolean {
         val events = (calendar.load(now(), DAYS, null) as? CalendarAccess.Granted)?.events
         val event = events?.firstOrNull { it.title == title } ?: return false
-        return alarms.create(event, EventTiming.BeforeStart(MINUTES_BEFORE))
+        return alarms.save(event, EventTiming.BeforeStart(MINUTES_BEFORE))
     }
 
     private companion object {
