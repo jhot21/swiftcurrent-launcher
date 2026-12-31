@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,11 +117,14 @@ fun LazySheetScaffold(
      */
     expanded: Boolean? = null,
     reveal: SheetReveal? = null,
+    /** An item to leave wholly in view as the sheet gets shorter again. */
+    keep: SheetReveal? = null,
     /** What Back does instead of [onDismiss]. */
     onBack: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Reveal(reveal, listState)
+    KeepInView(keep, listState)
     SheetFrame(title, onDismiss, action, subtitle, expanded = expanded, onBack = onBack) {
         LazyColumn(
             listModifier.weight(1f, fill = false),
@@ -145,6 +149,32 @@ private fun Reveal(reveal: SheetReveal?, listState: LazyListState) {
                 .collectLatest {
                     delay(REVEAL_SETTLE_MILLIS)
                     current?.let { listState.animateScrollToItem(it.index) }
+                }
+        }
+    }
+}
+
+/** Scrolls just far enough to show all of [keep], whenever the list's height changes in the moments after it is named. */
+@Composable
+private fun KeepInView(keep: SheetReveal?, listState: LazyListState) {
+    val current by rememberUpdatedState(keep)
+    LaunchedEffect(keep?.key) {
+        val key = current?.key ?: return@LaunchedEffect
+        withTimeoutOrNull(REVEAL_WATCH_MILLIS) {
+            snapshotFlow { listState.layoutInfo.viewportSize.height }
+                .distinctUntilChanged()
+                .collectLatest {
+                    delay(REVEAL_SETTLE_MILLIS)
+                    val list = listState.layoutInfo
+                    val item = list.visibleItemsInfo.firstOrNull { it.key == key }
+                    if (item == null) {
+                        current?.let { listState.animateScrollToItem(it.index) }
+                    } else {
+                        val below = item.offset + item.size - list.viewportEndOffset
+                        val above = item.offset - list.viewportStartOffset
+                        val by = if (above < 0) above else below.coerceAtLeast(0)
+                        if (by != 0) listState.animateScrollBy(by.toFloat())
+                    }
                 }
         }
     }

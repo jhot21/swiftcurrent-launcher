@@ -1,9 +1,11 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
@@ -157,6 +160,47 @@ class AgendaSheetTest {
         compose.waitForIdle()
         compose.onNodeWithText("details of Event 13-3").assertIsDisplayed()
         compose.onNodeWithText("Event 13-3").assertIsDisplayed()
+    }
+
+    private fun assertWhollyInView(title: String) {
+        val row = compose.onNode(hasTestTag("agenda-event") and hasText(title)).fetchSemanticsNode()
+        assertEquals("$title is cut off", row.size.height.toFloat(), row.boundsInRoot.height, 1f)
+    }
+
+    // Eight events are too long for the sheet at its usual height but nearly all fit at full height, so opening takes
+    // the list back to near its top and the last row would be left below the fold on closing.
+    private fun openLastRow() {
+        val day = busy.first().copy(events = busy.take(2).flatMap { it.events }.mapIndexed { n, e -> e.copy(title = "Event $n") })
+        compose.setContent {
+            AgendaSheet(listOf(day), {}, {}, now, zone) { AppText("details of ${it.title}", AppType.label, Modifier.height(100.dp)) }
+        }
+        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).performScrollToNode(hasText("Event 7"))
+        compose.onNodeWithText("Event 7").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertWhollyInView("Event 7")
+    }
+
+    @Test
+    fun a_row_closed_by_back_is_still_in_view_when_the_sheet_has_shrunk() {
+        openLastRow()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+
+        assertWhollyInView("Event 7")
+    }
+
+    @Test
+    fun a_row_closed_by_a_tap_is_still_in_view_when_the_sheet_has_shrunk() {
+        openLastRow()
+
+        compose.onNodeWithText("Event 7").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+
+        assertWhollyInView("Event 7")
     }
 
     @Test

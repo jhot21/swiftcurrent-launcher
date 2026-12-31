@@ -95,6 +95,12 @@ fun AgendaSheet(
     }
     // The open row's key, which names a day as well as an event: one spanning days opens only where it was tapped.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // The row just closed, which the shrinking sheet must not leave below the fold.
+    var closed by remember { mutableStateOf<String?>(null) }
+    val close = {
+        closed = open
+        open = null
+    }
     // Null once the open event has left the list.
     val reveal = revealOf(days, open)
     // Two weeks of events can be dozens of rows, so only the ones in view are composed when the sheet opens.
@@ -105,7 +111,8 @@ fun AgendaSheet(
         listModifier = Modifier.testTag("agenda-sheet"),
         expanded = reveal != null,
         reveal = reveal,
-        onBack = if (reveal != null) ({ open = null }) else null,
+        keep = revealOf(days, closed),
+        onBack = if (reveal != null) close else null,
     ) {
         if (days.none { it.events.isNotEmpty() }) {
             item(key = "empty") {
@@ -135,7 +142,14 @@ fun AgendaSheet(
                         // The open row lists its alarms, so it needs no mark.
                         if (expanded) null else alarms[e.key],
                         expanded = expanded,
-                        onClick = { open = if (expanded) null else keys[i] },
+                        onClick = {
+                            if (expanded) {
+                                close()
+                            } else {
+                                closed = null
+                                open = keys[i]
+                            }
+                        },
                     )
                     if (expanded) Box(Modifier.padding(12.dp)) { details(e) }
                 }
