@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -47,9 +48,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SCRIM_ALPHA = 0.6f
@@ -135,13 +139,30 @@ fun LazySheetScaffold(
     }
 }
 
-/** Scrolls to [reveal] as it opens, and again while it is still growing. */
+/**
+ * Scrolls to [reveal] as it opens, and again while it is still growing. When it takes over from another open item,
+ * that one is still collapsing: scrolling meanwhile would move the new one twice and carry it past the top, so the
+ * scroll waits until it has stopped moving.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 private fun Reveal(reveal: SheetReveal?, listState: LazyListState) {
     // Keyed on the item alone: a refresh that moves it must not scroll again, but the scroll uses where it is now.
     val current by rememberUpdatedState(reveal)
+    var last by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(reveal?.key) {
-        val key = current?.key ?: return@LaunchedEffect
+        val key = current?.key
+        val switching = last != null
+        last = key
+        if (key == null) return@LaunchedEffect
+        if (switching) {
+            withTimeoutOrNull(REVEAL_WATCH_MILLIS) {
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { it.offset to it.size } }
+                    .distinctUntilChanged()
+                    .mapLatest { delay(REVEAL_SETTLE_MILLIS) }
+                    .first()
+            }
+        }
         listState.animateScrollToItem(current?.index ?: return@LaunchedEffect)
         withTimeoutOrNull(REVEAL_WATCH_MILLIS) {
             snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size }
