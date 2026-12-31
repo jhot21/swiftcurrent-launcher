@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -244,7 +245,8 @@ class AgendaSheetTest {
 
     private fun row(title: String) = compose.onAllNodesWithText(title).onFirst()
 
-    private fun details(title: String) = compose.onAllNodesWithText("details of $title")
+    // Unmerged: the sheet's surface folds every plain text under it into one node, which would count two open rows as one.
+    private fun details(title: String) = compose.onAllNodesWithText("details of $title", useUnmergedTree = true)
 
     private fun sheet() = compose.onNodeWithTag("sheet-surface").fetchSemanticsNode().boundsInRoot
 
@@ -344,5 +346,24 @@ class AgendaSheetTest {
         show()
         row("Standup").performTouchInput { longClick() }
         details("Standup").assertCountEquals(0)
+    }
+
+    // The sheet's surface is clickable, so text that is not a node of its own is read as part of the whole sheet.
+    @Test
+    fun an_open_rows_alarms_and_description_are_read_apart_from_the_sheet() {
+        val alarms = listOf(
+            EventAlarmItem(1, "10:30 AM", 60, "Mon, Nov 9", off = false, dropped = false),
+            EventAlarmItem(2, "10:45 AM", 45, "Mon, Nov 9", off = false, dropped = true),
+        )
+        compose.setContent {
+            AgendaSheet(days, {}, {}, now, zone) { ExpandedEvent("Bring notes.", emptyList(), alarms, true, {}, {}, {}) }
+        }
+        row("Standup").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Remove 10:30 AM alarm").assertExists()
+        compose.onNodeWithContentDescription("Remove 10:45 AM alarm").assertExists()
+        compose.onNode(hasTestTag("event-alarm-edit") and hasText(DROPPED, substring = true)).assertExists()
+        compose.onNode(hasTestTag("event-description") and hasText("Bring notes.")).assertExists()
     }
 }

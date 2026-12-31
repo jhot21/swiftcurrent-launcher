@@ -113,7 +113,7 @@ class ExpandedEventTest {
         show(alarms = listOf(before))
 
         compose.onNodeWithTag("event-alarm-edit").performClick()
-        compose.onNodeWithContentDescription("Remove alarm").performClick()
+        compose.onNodeWithContentDescription("Remove 10:45 AM alarm").performClick()
         assertEquals(listOf(7L), edited)
         assertEquals(listOf(7L), removed)
     }

@@ -84,7 +84,8 @@ private fun Description(text: String) {
     AppText(
         text, AppType.label,
         Modifier.fillMaxWidth().testTag("event-description")
-            .then(if (cut || whole) Modifier.clickable { whole = !whole } else Modifier),
+            // A node of its own either way, or a screen reader reads it as part of the whole sheet.
+            .then(if (cut || whole) Modifier.clickable { whole = !whole } else Modifier.semantics(mergeDescendants = true) {}),
         maxLines = if (whole) Int.MAX_VALUE else DESCRIPTION_LINES,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
@@ -122,7 +123,8 @@ private fun AlarmRow(alarm: EventAlarmItem, onEdit: () -> Unit, onRemove: () -> 
     ) {
         FlowRow(
             Modifier.weight(1f).testTag("event-alarm-edit")
-                .then(if (alarm.dropped) Modifier else Modifier.clickable(role = Role.Button, onClick = onEdit))
+                // A dropped row has nothing to tap, and still has to be read by itself.
+                .then(if (alarm.dropped) Modifier.semantics(mergeDescendants = true) {} else Modifier.clickable(role = Role.Button, onClick = onEdit))
                 .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.Center,
@@ -130,7 +132,7 @@ private fun AlarmRow(alarm: EventAlarmItem, onEdit: () -> Unit, onRemove: () -> 
             AppText(alarm.time, AppType.toolbar, Modifier.align(Alignment.CenterVertically), color = ink)
             AppText(detail, AppType.label, Modifier.align(Alignment.CenterVertically), color = ink)
         }
-        val remove = stringResource(R.string.alarm_menu_remove)
+        val remove = stringResource(R.string.event_alarm_remove, alarm.time)
         Box(
             Modifier.padding(end = 4.dp).size(48.dp).clip(Tokens.pillShape).testTag("event-alarm-remove")
                 .clickable(role = Role.Button, onClick = onRemove)
