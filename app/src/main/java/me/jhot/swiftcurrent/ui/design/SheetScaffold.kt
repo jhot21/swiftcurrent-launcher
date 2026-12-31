@@ -1,6 +1,7 @@
 package me.jhot.swiftcurrent.ui.design
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,9 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -29,21 +29,40 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SCRIM_ALPHA = 0.6f
 private val SHEET_MAX_HEIGHT = 640.dp
+
+/** How much of the subtitle fits in the room below the title; anything taller takes height of its own. */
+private val SUBTITLE_ROOM = 20.dp
+
+/** How long an opened item's size has to hold still before the list is scrolled to it again, and for how long. */
+private const val REVEAL_SETTLE_MILLIS = 80L
+private const val REVEAL_WATCH_MILLIS = 1_000L
+
+/** The list item to bring to the top of an expanded sheet: its lazy [key] and where it is now. */
+data class SheetReveal(val key: String, val index: Int)
 
 /**
  * Bottom sheet with a scrim: large top radius, large light title, content below. Tapping the
@@ -91,15 +110,43 @@ fun LazySheetScaffold(
     subtitle: String? = null,
     listState: LazyListState = rememberLazyListState(),
     listModifier: Modifier = Modifier,
+    /**
+     * Null for a sheet that never expands. True fills the window below the status bar, past the usual height cap and
+     * over the pushed-up clock; the change is animated.
+     */
+    expanded: Boolean? = null,
+    reveal: SheetReveal? = null,
+    /** What Back does instead of [onDismiss]. */
+    onBack: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    SheetFrame(title, onDismiss, action, subtitle) {
+    Reveal(reveal, listState)
+    SheetFrame(title, onDismiss, action, subtitle, expanded = expanded, onBack = onBack) {
         LazyColumn(
             listModifier.weight(1f, fill = false),
             state = listState,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
+    }
+}
+
+/** Scrolls to [reveal] as it opens, and again while it is still growing. */
+@Composable
+private fun Reveal(reveal: SheetReveal?, listState: LazyListState) {
+    // Keyed on the item alone: a refresh that moves it must not scroll again, but the scroll uses where it is now.
+    val current by rememberUpdatedState(reveal)
+    LaunchedEffect(reveal?.key) {
+        val key = current?.key ?: return@LaunchedEffect
+        listState.animateScrollToItem(current?.index ?: return@LaunchedEffect)
+        withTimeoutOrNull(REVEAL_WATCH_MILLIS) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size }
+                .distinctUntilChanged()
+                .collectLatest {
+                    delay(REVEAL_SETTLE_MILLIS)
+                    current?.let { listState.animateScrollToItem(it.index) }
+                }
+        }
     }
 }
 
@@ -111,9 +158,11 @@ private fun SheetFrame(
     action: (@Composable () -> Unit)?,
     subtitle: String?,
     tall: Boolean = false,
+    expanded: Boolean? = null,
+    onBack: (() -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
+    BackHandler(onBack = onBack ?: onDismiss)
     val drag = rememberSheetDrag(onDismiss)
     // Under a pushed-up clock the sheet may not reach as high. Taken from the whole window, not from the room
     // left here, so the keyboard still lifts the sheet rather than shrinking it.
@@ -133,7 +182,7 @@ private fun SheetFrame(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = SCRIM_ALPHA * drag.scrimAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-            .then(if (tall) Modifier.windowInsetsPadding(SteadyInsets.statusBars) else Modifier)
+            .then(if (tall || expanded == true) Modifier.windowInsetsPadding(SteadyInsets.statusBars) else Modifier)
             // The keyboard shortens the room the sheet has, outside its own height cap, so a tall keyboard lifts the
             // whole sheet instead of eating the sheet's height. The scrim above stays full screen. It comes before the
             // navigation bar padding below, which then only pads what the keyboard has not already covered.
@@ -143,7 +192,6 @@ private fun SheetFrame(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = minOf(shortest, tallest), max = tallest)
                 .sheetOffset(drag)
                 .reportSheetTop(drag)
                 .testTag("sheet-surface")
@@ -154,6 +202,9 @@ private fun SheetFrame(
                 // Swallow taps so touches on the sheet itself never reach the scrim.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .background(Tokens.sheet, Tokens.sheetShape)
+                // After the background, so the sheet's fill follows the animated height.
+                .then(if (expanded != null) Modifier.animateContentSize() else Modifier)
+                .then(if (expanded == true) Modifier.fillMaxHeight() else Modifier.heightIn(minOf(shortest, tallest), tallest))
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -167,8 +218,14 @@ private fun SheetFrame(
                     action?.invoke()
                 }
                 if (subtitle != null) {
-                    // No height of its own: it is drawn up into the title's bottom padding and the gap below.
-                    Box(Modifier.height(0.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
+                    // Drawn up into the title's bottom padding and the gap below, taking height only for what overflows.
+                    Box(
+                        Modifier.layout { measurable, constraints ->
+                            val text = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                            val overflow = (text.height - SUBTITLE_ROOM.roundToPx()).coerceAtLeast(0)
+                            layout(text.width, overflow) { text.place(0, 0) }
+                        },
+                    ) {
                         AppText(subtitle, AppType.label, Modifier.offset(y = (-12).dp).padding(start = 4.dp), color = Tokens.dimText)
                     }
                 }

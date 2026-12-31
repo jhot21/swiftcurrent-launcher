@@ -1,16 +1,24 @@
 package me.jhot.swiftcurrent.ui.weather
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.ui.design.WeatherGlyph
 import me.jhot.swiftcurrent.weather.Condition
@@ -22,6 +30,9 @@ import me.jhot.swiftcurrent.weather.TempUnit
 import me.jhot.swiftcurrent.weather.Units
 import me.jhot.swiftcurrent.weather.WindUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,9 +41,11 @@ import java.time.Instant
 import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi", sdk = [34])
 class WeatherSheetTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val zone = ZoneId.of("America/Chicago")
     private val now = Instant.parse("2026-12-16T15:00:00Z")
@@ -136,7 +149,7 @@ class WeatherSheetTest {
     @Test
     fun stale_shows_the_last_updated_subtitle_and_fresh_does_not() {
         show(updatedAt = Instant.parse("2026-12-16T14:30:00Z"))
-        compose.onNodeWithText("Last updated 8:30 AM").assertExists()
+        compose.onNodeWithText("Last updated 8:30 AM · Tap a forecast for details").assertExists()
     }
 
     @Test
@@ -146,7 +159,7 @@ class WeatherSheetTest {
             android.provider.Settings.System.TIME_12_24, "24",
         )
         show(updatedAt = Instant.parse("2026-12-16T20:30:00Z"))
-        compose.onNodeWithText("Last updated 14:30").assertExists()
+        compose.onNodeWithText("Last updated 14:30 · Tap a forecast for details").assertExists()
     }
 
     @Test
@@ -181,5 +194,98 @@ class WeatherSheetTest {
         compose.onNodeWithTag("weather-row-a").assert(expanded(false))
         compose.onNodeWithTag("weather-row-a").performClick()
         compose.onNodeWithTag("weather-row-a").assert(expanded(true))
+    }
+
+    private var dismissed = 0
+
+    private fun showCounting(rows: List<ForecastRow>) = compose.setContent {
+        WeatherSheet(rows, units, now, zone, SeriesLoad.Loaded(series), null, onDismiss = { dismissed++ })
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun many() = List(12) { row("r$it", PeriodLabel.Today, 40 + it, day = true) }
+
+    @Test
+    fun a_hint_says_forecasts_can_be_tapped() {
+        show()
+        compose.onNodeWithText("Tap a forecast for details").assertIsDisplayed()
+    }
+
+    @Test
+    fun there_is_no_hint_without_a_row() {
+        show(rows = emptyList())
+        compose.onNode(hasText("Tap a forecast", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun an_open_row_fills_the_screen_and_closing_it_restores_the_height() {
+        show()
+        val before = bounds("sheet-surface")
+
+        compose.onNodeWithTag("weather-row-a").performClick()
+        compose.waitForIdle()
+        assertEquals(0f, bounds("sheet-surface").top, 1f)
+
+        compose.onNodeWithTag("weather-row-a").performClick()
+        compose.waitForIdle()
+        assertEquals(before, bounds("sheet-surface"))
+    }
+
+    @Test
+    fun a_closing_row_leaves_no_gap_under_the_sheet_part_way() {
+        show()
+        compose.onNodeWithTag("weather-row-a").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithTag("weather-row-a").performClick()
+        compose.mainClock.advanceTimeBy(48)
+
+        val bottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(bottom, bounds("sheet-surface").bottom, 1f)
+    }
+
+    @Test
+    fun opening_the_last_row_brings_it_and_its_graph_into_view() {
+        show(rows = many())
+        compose.onNodeWithTag("weather-sheet", useUnmergedTree = true).performScrollToNode(hasTestTag("weather-row-r11"))
+
+        compose.onNodeWithTag("weather-row-r11").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("weather-row-r11").assertIsDisplayed()
+        val graph = compose.onNodeWithTag("weather-graph-area", useUnmergedTree = true).fetchSemanticsNode()
+        // Unclipped against clipped: the whole graph is on screen, not just its top edge.
+        assertEquals(graph.size.height.toFloat(), graph.boundsInRoot.height, 1f)
+    }
+
+    @Test
+    fun a_wrapped_hint_does_not_cover_the_first_row() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                WeatherSheet(listOf(today), units, now, zone, SeriesLoad.Loaded(series), now, onDismiss = {})
+            }
+        }
+        val hint = compose.onNode(hasText("Tap a forecast", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$hint overlaps the row", hint.bottom <= bounds("weather-row-a").top + 1f)
+    }
+
+    @Test
+    fun back_closes_the_open_row_and_then_the_sheet() {
+        showCounting(listOf(today, tonight))
+        compose.onNodeWithTag("weather-row-a").performClick()
+        compose.waitForIdle()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(0, dismissed)
+        compose.onNodeWithTag("weather-graph-area", useUnmergedTree = true).assertDoesNotExist()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
     }
 }

@@ -32,6 +32,7 @@ import me.jhot.swiftcurrent.R
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.LazySheetScaffold
+import me.jhot.swiftcurrent.ui.design.SheetReveal
 import me.jhot.swiftcurrent.ui.design.Tokens
 import me.jhot.swiftcurrent.ui.design.weatherGlyph
 import me.jhot.swiftcurrent.weather.Condition
@@ -81,10 +82,28 @@ fun WeatherSheet(
     val timeFormat = remember(locale, zone, use24h) {
         DateTimeFormatter.ofPattern(timePattern(locale, use24h, minutes = true), locale).withZone(zone)
     }
+    val openIndex = rows.indexOfFirst { it.key == openKey }
+    val reveal = if (openIndex < 0) null else SheetReveal(rows[openIndex].key, openIndex)
+    val updated = updatedAt?.let { timeFormat.format(it) }
+    val hint = when {
+        rows.isEmpty() -> updated?.let { stringResource(R.string.weather_updated, it) }
+        updated != null -> stringResource(R.string.weather_updated_hint, updated)
+        else -> stringResource(R.string.weather_hint)
+    }
     LazySheetScaffold(
         title = stringResource(R.string.weather_title),
         onDismiss = onDismiss,
-        subtitle = updatedAt?.let { stringResource(R.string.weather_updated, timeFormat.format(it)) },
+        subtitle = hint,
+        expanded = reveal != null,
+        reveal = reveal,
+        onBack = if (reveal == null) {
+            null
+        } else {
+            {
+                openKey = null
+                picked = null
+            }
+        },
         listModifier = Modifier.testTag("weather-sheet"),
     ) {
         if (rows.isEmpty()) {

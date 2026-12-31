@@ -599,6 +599,8 @@
     <!-- The forecast sheet. -->
     <string name="weather_title">Weather</string>
     <string name="weather_updated">Last updated %1$s</string>
+    <string name="weather_updated_hint">Last updated %1$s \u00b7 Tap a forecast for details</string>
+    <string name="weather_hint">Tap a forecast for details</string>
     <string name="weather_empty">Forecast details arrive with the next update</string>
     <string name="weather_no_graph">No graph data</string>
     <string name="weather_row_expanded">Expanded</string>
