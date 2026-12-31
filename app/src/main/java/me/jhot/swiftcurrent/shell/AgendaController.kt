@@ -28,15 +28,15 @@ data class AgendaState(
 ) {
     /**
      * The stored event alarms still worth showing. One ringing, snoozed or past lasts until it is stopped or the next
-     * recompute, and showing it would claim an alarm still to come; a switched-off one will not ring. A dropped one is
-     * past by definition and is explained until its event starts.
+     * recompute, and showing it would claim an alarm still to come. A switched-off one still to come is kept, so its
+     * event does not look as if it had none. A dropped one is past by definition and is explained until its event starts.
      */
     val alarmRows: List<Alarm>
         get() = storedAlarms.filter {
             if (it.dropped) {
                 it.rule.eventLink?.start?.isAfter(now) == true
             } else {
-                it.enabled && it.eventRingsAt()?.isAfter(now) == true
+                it.eventRingsAt()?.isAfter(now) == true
             }
         }
 }

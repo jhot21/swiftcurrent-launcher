@@ -183,7 +183,7 @@ class AgendaControllerTest {
     }
 
     @Test
-    fun a_rung_or_switched_off_alarm_is_left_out_and_a_dropped_one_kept_until_its_event_starts() {
+    fun a_rung_alarm_is_left_out_and_a_switched_off_or_dropped_one_still_to_come_kept() {
         fun alarm(id: Long, atMs: Long, startMs: Long = atMs, dropped: Boolean = false, enabled: Boolean = true) = Alarm(
             id,
             Rule.EventFixed(Instant.ofEpochMilli(atMs), EventLink(OccurrenceKey(id, null), 1, "t", Instant.ofEpochMilli(startMs))),
@@ -200,9 +200,10 @@ class AgendaControllerTest {
                 alarm(3, 500, startMs = 3_000, dropped = true),
                 alarm(4, 500, startMs = 900, dropped = true),
                 alarm(5, 2_000, enabled = false),
+                alarm(6, 500, enabled = false),
             ),
         )
-        assertEquals(listOf(2L, 3L), state.alarmRows.map { it.id })
+        assertEquals(listOf(2L, 3L, 5L), state.alarmRows.map { it.id })
     }
 
     @Test

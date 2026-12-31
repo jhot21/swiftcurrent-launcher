@@ -62,4 +62,46 @@ class AlarmMarksTest {
 
         assertEquals(emptyMap<OccurrenceKey, AlarmMark>(), alarmMarks(listOf(weekly), zone, format))
     }
+
+    private val date: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    private val key = OccurrenceKey(1, null)
+
+    private fun at(hhmm: String, id: Long, enabled: Boolean = true, dropped: Boolean = false) =
+        Alarm(id, Rule.EventFixed(Instant.parse("2026-12-04T$hhmm:00Z"), link(1)), "Standup", enabled, dropped = dropped)
+
+    @Test
+    fun the_mark_is_the_earliest_enabled_alarm_and_counts_the_rest() {
+        val rows = listOf(at("10:45", 1), at("10:30", 2), at("09:00", 3, enabled = false))
+
+        assertEquals(mapOf(key to AlarmMark("10:30 AM", more = 1)), alarmMarks(rows, zone, format))
+    }
+
+    @Test
+    fun an_enabled_alarm_wins_over_a_dropped_one() {
+        val rows = listOf(at("05:00", 1, dropped = true), at("10:30", 2))
+
+        assertEquals(mapOf(key to AlarmMark("10:30 AM")), alarmMarks(rows, zone, format))
+    }
+
+    @Test
+    fun only_switched_off_alarms_leave_no_mark() {
+        assertEquals(emptyMap<OccurrenceKey, AlarmMark>(), alarmMarks(listOf(at("10:30", 1, enabled = false)), zone, format))
+    }
+
+    @Test
+    fun items_are_listed_earliest_first_with_how_they_were_set() {
+        val before = Alarm(1, Rule.EventOffset(45, link(1).copy(start = Instant.parse("2026-12-04T11:30:00Z"))), "Standup", true)
+        val rows = listOf(before, at("09:00", 2, enabled = false), at("08:00", 3, dropped = true))
+
+        assertEquals(
+            mapOf(
+                key to listOf(
+                    EventAlarmItem(3, "8:00 AM", null, "Dec 4", off = false, dropped = true),
+                    EventAlarmItem(2, "9:00 AM", null, "Dec 4", off = true, dropped = false),
+                    EventAlarmItem(1, "10:45 AM", 45, "Dec 4", off = false, dropped = false),
+                ),
+            ),
+            alarmItems(rows, zone, format, date),
+        )
+    }
 }

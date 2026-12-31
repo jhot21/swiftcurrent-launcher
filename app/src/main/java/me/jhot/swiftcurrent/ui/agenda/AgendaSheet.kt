@@ -74,7 +74,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.coroutines.coroutineContext
 
 /** An event's alarm as the agenda shows it: [time] when it rings, or a [dropped] mark when a move put that time in the past. */
-data class AlarmMark(val time: String, val dropped: Boolean = false)
+data class AlarmMark(val time: String, val dropped: Boolean = false, val more: Int = 0)
 
 /**
  * "Your agenda": days with their events, a colored bar per calendar, the time range with how soon it
@@ -194,7 +194,7 @@ private fun EventRow(
             }
         }
         if (mark != null) {
-            if (mark.dropped) DroppedAlarmMark() else AlarmMarkBadge(mark.time)
+            if (mark.dropped) DroppedAlarmMark() else AlarmMarkBadge(if (mark.more > 0) "${mark.time} +${mark.more}" else mark.time)
         }
     }
 }
