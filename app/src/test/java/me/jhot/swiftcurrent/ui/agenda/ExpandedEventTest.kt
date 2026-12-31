@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.ui.agenda
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -131,6 +132,20 @@ class ExpandedEventTest {
         compose.waitForIdle()
 
         assertTrue(height("event-description") > cut * 3)
+    }
+
+    private fun clickLabel() =
+        compose.onNodeWithTag("event-description").fetchSemanticsNode().config[SemanticsActions.OnClick].label
+
+    @Test
+    fun a_long_description_says_what_a_tap_will_do() {
+        show(description = long)
+        assertEquals("Show all", clickLabel())
+
+        compose.onNodeWithTag("event-description").performClick()
+        compose.waitForIdle()
+
+        assertEquals("Show less", clickLabel())
     }
 
     @Test

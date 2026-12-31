@@ -291,6 +291,8 @@
     <string name="event_alarm_add">+ Add alarm</string>
     <string name="event_alarm_before">%1$d min before</string>
     <string name="event_alarm_off">Off</string>
+    <string name="event_description_all">Show all</string>
+    <string name="event_description_less">Show less</string>
     <string name="event_alarm_remove">Remove %1$s alarm</string>
     <string name="event_menu_create_task">Create task</string>
     <string name="event_menu_create_memo">Create memo</string>

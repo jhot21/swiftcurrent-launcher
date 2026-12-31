@@ -81,11 +81,12 @@ fun ExpandedEvent(
 private fun Description(text: String) {
     var whole by remember(text) { mutableStateOf(false) }
     var cut by remember(text) { mutableStateOf(false) }
+    val tap = stringResource(if (whole) R.string.event_description_less else R.string.event_description_all)
     AppText(
         text, AppType.label,
         Modifier.fillMaxWidth().testTag("event-description")
             // A node of its own either way, or a screen reader reads it as part of the whole sheet.
-            .then(if (cut || whole) Modifier.clickable { whole = !whole } else Modifier.semantics(mergeDescendants = true) {}),
+            .then(if (cut || whole) Modifier.clickable(onClickLabel = tap) { whole = !whole } else Modifier.semantics(mergeDescendants = true) {}),
         maxLines = if (whole) Int.MAX_VALUE else DESCRIPTION_LINES,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
