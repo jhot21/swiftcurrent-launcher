@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.clock.events.EventTiming
 import me.jhot.swiftcurrent.clock.ui.AlarmDraft
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -40,14 +41,14 @@ sealed interface Overlay {
     /** The forecast sheet, opened from the weather beside the clock. */
     data object Weather : Overlay
 
-    /** The long-press menu for an agenda event: create its alarm, or change or remove the one it has. */
-    data class EventMenu(val event: AgendaEvent) : Overlay
-
     /** The choice and confirmation for hiding an agenda event for good. */
     data class EventHide(val event: AgendaEvent) : Overlay
 
-    /** The create-or-change alarm sheet for an agenda event. */
-    data class EventAlarm(val event: AgendaEvent) : Overlay
+    /**
+     * The alarm sheet for an agenda event: a new alarm, or a change to the one with id [editing]. [initial] is that
+     * alarm's timing as it was tapped, so the form is not reset if it rings, moves or is deleted while the sheet is up.
+     */
+    data class EventAlarm(val event: AgendaEvent, val editing: Long? = null, val initial: EventTiming? = null) : Overlay
 
     /**
      * The alarm list. [editId] opens a stored alarm's editor over it; [draft] the editor for a new alarm another app
@@ -156,16 +157,12 @@ class ShellState : SessionListener {
         _overlay.value = Overlay.Agenda
     }
 
-    fun openEventMenu(event: AgendaEvent) {
-        _overlay.value = Overlay.EventMenu(event)
-    }
-
     fun openEventHide(event: AgendaEvent) {
         _overlay.value = Overlay.EventHide(event)
     }
 
-    fun openEventAlarm(event: AgendaEvent) {
-        _overlay.value = Overlay.EventAlarm(event)
+    fun openEventAlarm(event: AgendaEvent, editing: Long? = null, initial: EventTiming? = null) {
+        _overlay.value = Overlay.EventAlarm(event, editing, initial)
     }
 
     fun openAlarms(editId: Long? = null, draft: AlarmDraft? = null) {

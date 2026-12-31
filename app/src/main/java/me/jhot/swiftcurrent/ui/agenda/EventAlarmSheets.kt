@@ -67,52 +67,8 @@ private val MINUTE_CHOICES = listOf(15, 30, 45, 60, 90)
 private val MORNING = LocalTime.of(8, 0)
 private val EVENING = LocalTime.of(20, 0)
 
-/** One of the menu's items besides the alarm's own. */
+/** One thing an open event offers to do, besides its alarms. */
 data class EventMenuItem(val tag: String, val label: String, val icon: EventMenuIcon, val onClick: () -> Unit)
-
-/**
- * The long-press menu for an agenda event: one way to make an alarm, or [hasAlarm] the two ways to change or remove it.
- * [title] is the event's name, exactly as the row showed it.
- */
-@Composable
-fun EventMenuSheet(
-    title: String,
-    hasAlarm: Boolean,
-    onCreate: () -> Unit,
-    onChange: () -> Unit,
-    onRemove: () -> Unit,
-    onDismiss: () -> Unit,
-    extras: List<EventMenuItem> = emptyList(),
-    /** Hides the event; offered last, below the extras, so the harmless items come first. */
-    onHide: (() -> Unit)? = null,
-) {
-    SheetScaffold(title = title, onDismiss = onDismiss) {
-        if (hasAlarm) {
-            SheetCard(
-                icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_change),
-                onClick = onChange, modifier = Modifier.testTag("event-menu-change"),
-            )
-            SheetCard(
-                icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_remove),
-                onClick = onRemove, modifier = Modifier.testTag("event-menu-remove"),
-            )
-        } else {
-            SheetCard(
-                icon = { AlarmGlyph() }, title = stringResource(R.string.alarm_menu_create),
-                onClick = onCreate, modifier = Modifier.testTag("event-menu-create"),
-            )
-        }
-        for (item in extras) {
-            SheetCard(icon = { ItemGlyph(item.icon) }, title = item.label, onClick = item.onClick, modifier = Modifier.testTag(item.tag))
-        }
-        if (onHide != null) {
-            SheetCard(
-                icon = { ItemGlyph(EventMenuIcon.HIDE) }, title = stringResource(R.string.event_menu_hide),
-                onClick = onHide, modifier = Modifier.testTag("event-menu-hide"),
-            )
-        }
-    }
-}
 
 /**
  * Places an alarm for [event]: minutes before a timed event's start, a picked time on its date, or, for an all-day

@@ -34,20 +34,6 @@ class EventAlarmSheetsScreenshotTest {
     private val holiday = AgendaEvent("Holiday", at(12, 0), at(13, 0), true, null, 0x9C27B0, 2, eventId = 12)
 
     @Test
-    fun eventMenu_alarm() {
-        compose.setContent {
-            ScreenshotBackdrop {
-                EventMenuSheet(
-                    "Standup", hasAlarm = true, onCreate = {}, onChange = {}, onRemove = {}, onDismiss = {},
-                    extras = listOf("Create task", "Create memo", "Open link", "Open in maps", "Share").zip(EventMenuIcon.entries)
-                        .map { (label, icon) -> EventMenuItem(label, label, icon) {} },
-                )
-            }
-        }
-        compose.onRoot().captureRoboImage("src/test/snapshots/eventMenu_alarm.png")
-    }
-
-    @Test
     fun eventAlarm_timed() {
         compose.setContent {
             ScreenshotBackdrop {

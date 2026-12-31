@@ -88,14 +88,5 @@ class EventAlarms(
         reconcile()
     }
 
-    /**
-     * The owner's removal from the event's menu. By occurrence, so an alarm the calendar check replaced since the menu
-     * was drawn goes too.
-     */
-    suspend fun removeFor(key: OccurrenceKey) = lock.withLock {
-        forOccurrence(key).forEach { store.delete(it.id) }
-        reconcile()
-    }
-
     private suspend fun forOccurrence(key: OccurrenceKey) = store.readAll().map { it.first }.filter { it.rule.eventLink?.key == key }
 }

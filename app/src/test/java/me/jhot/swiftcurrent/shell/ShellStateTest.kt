@@ -2,6 +2,7 @@ package me.jhot.swiftcurrent.shell
 
 import androidx.compose.runtime.snapshots.Snapshot
 import me.jhot.swiftcurrent.agenda.AgendaEvent
+import me.jhot.swiftcurrent.clock.events.EventTiming
 import me.jhot.swiftcurrent.core.Entry
 import me.jhot.swiftcurrent.core.Target
 import me.jhot.swiftcurrent.lock.LauncherSession
@@ -163,10 +164,10 @@ class ShellStateTest {
         val s = ShellState()
 
         s.openAgenda()
-        s.openEventMenu(event)
-        assertEquals(Overlay.EventMenu(event), s.overlay.value)
         s.openEventAlarm(event)
         assertEquals(Overlay.EventAlarm(event), s.overlay.value)
+        s.openEventAlarm(event, 4, EventTiming.BeforeStart(15))
+        assertEquals(Overlay.EventAlarm(event, 4, EventTiming.BeforeStart(15)), s.overlay.value)
         s.openAgenda()
         assertEquals(Overlay.Agenda, s.overlay.value)
     }
@@ -177,7 +178,7 @@ class ShellStateTest {
         val event = AgendaEvent("Standup", start, start.plusSeconds(1800), false, null, 0x2E7D32, 1, eventId = 21)
         val s = ShellState()
 
-        s.openEventMenu(event)
+        s.openAgenda()
         s.openEventHide(event)
         assertEquals(Overlay.EventHide(event), s.overlay.value)
     }

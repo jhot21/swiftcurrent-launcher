@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaEvent
-import me.jhot.swiftcurrent.agenda.EventMenuIcon
 import me.jhot.swiftcurrent.clock.events.EventTiming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,54 +51,6 @@ class EventAlarmSheetsTest {
     private val soon = event("Soon", at(8, 23, 40), id = 14)
     private val conference = event("Conference", at(12, 11, 30), id = 15)
 
-    private fun showMenu(
-        hasAlarm: Boolean = false,
-        onCreate: () -> Unit = {},
-        onChange: () -> Unit = {},
-        onRemove: () -> Unit = {},
-        onDismiss: () -> Unit = {},
-    ) = compose.setContent {
-        EventMenuSheet("Standup", hasAlarm, onCreate, onChange, onRemove, onDismiss)
-    }
-
-    @Test
-    fun extra_items_follow_the_alarm_items_and_click() {
-        var clicked = 0
-        compose.setContent {
-            EventMenuSheet("Standup", false, {}, {}, {}, {}, listOf(EventMenuItem("event-menu-extra", "Open link", EventMenuIcon.LINK) { clicked++ }))
-        }
-
-        val create = compose.onNodeWithTag("event-menu-create").fetchSemanticsNode().positionInRoot.y
-        val extra = compose.onNodeWithTag("event-menu-extra").fetchSemanticsNode().positionInRoot.y
-        assertTrue(extra > create)
-        compose.onNodeWithTag("event-menu-extra").performClick()
-        assertEquals(1, clicked)
-    }
-
-    @Test
-    fun hide_is_the_very_last_item_after_the_extras() {
-        var hidden = 0
-        compose.setContent {
-            EventMenuSheet(
-                "Standup", false, {}, {}, {}, {},
-                listOf(EventMenuItem("event-menu-share", "Share", EventMenuIcon.SHARE) {}),
-                onHide = { hidden++ },
-            )
-        }
-
-        val share = compose.onNodeWithTag("event-menu-share").fetchSemanticsNode().positionInRoot.y
-        val hide = compose.onNodeWithTag("event-menu-hide").fetchSemanticsNode().positionInRoot.y
-        assertTrue(hide > share)
-        compose.onNodeWithTag("event-menu-hide").performClick()
-        assertEquals(1, hidden)
-    }
-
-    @Test
-    fun without_a_hide_callback_the_menu_has_no_hide_item() {
-        showMenu()
-        compose.onAllNodesWithTag("event-menu-hide").assertCountEquals(0)
-    }
-
     private fun showSheet(
         event: AgendaEvent = standup,
         pickTime: (LocalTime, (LocalTime) -> Unit) -> Unit = { _, _ -> },
@@ -111,41 +62,9 @@ class EventAlarmSheetsTest {
     }
 
     @Test
-    fun the_menu_without_an_alarm_offers_only_create() {
-        var created = 0
-        var changed = 0
-        var removed = 0
-        showMenu(onCreate = { created++ }, onChange = { changed++ }, onRemove = { removed++ })
-
-        compose.onNodeWithText("Create alarm").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("Change alarm").fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText("Remove alarm").fetchSemanticsNodes().size)
-
-        compose.onNodeWithText("Create alarm").performClick()
-        assertEquals(1, created)
-        assertEquals(0, changed)
-        assertEquals(0, removed)
-    }
-
-    @Test
-    fun the_menu_with_an_alarm_offers_change_and_remove() {
-        var created = 0
-        var changed = 0
-        var removed = 0
-        showMenu(hasAlarm = true, onCreate = { created++ }, onChange = { changed++ }, onRemove = { removed++ })
-
-        assertEquals(0, compose.onAllNodesWithText("Create alarm").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Change alarm").performClick()
-        compose.onNodeWithText("Remove alarm").performClick()
-        assertEquals(1, changed)
-        assertEquals(1, removed)
-        assertEquals(0, created)
-    }
-
-    @Test
-    fun both_sheets_dismiss_with_back() {
+    fun the_sheet_dismisses_with_back() {
         var dismissed = 0
-        showMenu(onDismiss = { dismissed++ })
+        showSheet(onDismiss = { dismissed++ })
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         assertEquals(1, dismissed)

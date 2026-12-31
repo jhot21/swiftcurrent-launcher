@@ -13,8 +13,6 @@ import me.jhot.swiftcurrent.agenda.LocationIntents
 import me.jhot.swiftcurrent.agenda.send.EventDetails
 import me.jhot.swiftcurrent.agenda.send.EventSendAction
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
-import me.jhot.swiftcurrent.clock.Alarm
-import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.clock.events.EventAlarms
 import me.jhot.swiftcurrent.clock.events.EventTiming
 import me.jhot.swiftcurrent.clock.events.eventLink
@@ -22,7 +20,7 @@ import me.jhot.swiftcurrent.search.LaunchOutcome
 import java.time.ZoneId
 import java.util.Locale
 
-/** One line in an event's menu: something to send the event to, or a link it offers. */
+/** One thing an open event offers: something to send the event to, or a link it offers. */
 sealed interface EventMenuEntry {
     data class Send(val action: EventSendAction) : EventMenuEntry
     data class Link(val link: EventLink) : EventMenuEntry
@@ -44,15 +42,11 @@ class EventOverlayActions(
     /** After an alarm is made: the notification permission is asked for then, as after a save in the alarm list. */
     private val afterSave: () -> Unit = {},
 ) {
-    /** Installed send apps, then the event's links, then Share. */
+    /** The event's links, then installed send apps, then Share. */
     fun menu(location: String?, description: String?, installed: Set<String>): List<EventMenuEntry> =
-        EventSendActions.apps.filter { it.isAvailable(installed) }.map { EventMenuEntry.Send(it) } +
-            EventMenuActions.links(location, description).map { EventMenuEntry.Link(it) } +
+        EventMenuActions.links(location, description).map { EventMenuEntry.Link(it) } +
+            EventSendActions.apps.filter { it.isAvailable(installed) }.map { EventMenuEntry.Send(it) } +
             EventMenuEntry.Send(EventSendActions.share)
-
-    /** A live alarm: a dropped one is only explained, and the menu offers to create one again. */
-    fun hasAlarm(rows: List<Alarm>, key: OccurrenceKey): Boolean =
-        rows.any { it.rule.eventLink?.key == key && it.enabled && !it.dropped }
 
     fun send(action: EventSendAction, event: AgendaEvent, title: String, zone: ZoneId, locale: Locale) {
         // The description is read again inside the launch, so a tap before it first arrived still sends it.
@@ -79,10 +73,5 @@ class EventOverlayActions(
     fun remove(id: Long) {
         val alarms = alarms ?: return
         scope.launch { withContext(io()) { alarms.remove(id) } }
-    }
-
-    fun removeFor(key: OccurrenceKey) {
-        val alarms = alarms ?: return
-        scope.launch { withContext(io()) { alarms.removeFor(key) } }
     }
 }

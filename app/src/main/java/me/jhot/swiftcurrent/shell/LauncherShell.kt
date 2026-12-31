@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,6 +68,8 @@ import me.jhot.swiftcurrent.agenda.rememberAgendaFormatter
 import me.jhot.swiftcurrent.agenda.send.EventSendActions
 import me.jhot.swiftcurrent.catalog.AppInfo
 import me.jhot.swiftcurrent.catalog.AppSections
+import me.jhot.swiftcurrent.clock.Rule
+import me.jhot.swiftcurrent.clock.events.EventTiming
 import me.jhot.swiftcurrent.context.DefaultMeldModes
 import me.jhot.swiftcurrent.core.ComponentKey
 import me.jhot.swiftcurrent.core.ConditionEval
@@ -118,8 +121,8 @@ import me.jhot.swiftcurrent.shell.overlays.ActionSheetOverlay
 import me.jhot.swiftcurrent.shell.overlays.AlarmsOverlay
 import me.jhot.swiftcurrent.shell.overlays.ChangeIconOverlay
 import me.jhot.swiftcurrent.shell.overlays.EventAlarmOverlay
+import me.jhot.swiftcurrent.shell.overlays.EventExpansion
 import me.jhot.swiftcurrent.shell.overlays.EventHideOverlay
-import me.jhot.swiftcurrent.shell.overlays.EventMenuOverlay
 import me.jhot.swiftcurrent.shell.overlays.PopupOverlay
 import me.jhot.swiftcurrent.shell.overlays.RenameOverlay
 import me.jhot.swiftcurrent.shell.overlays.WeatherOverlay
@@ -133,6 +136,7 @@ import me.jhot.swiftcurrent.shortcuts.userShortcutKey
 import me.jhot.swiftcurrent.shortcuts.webLinkDisplay
 import me.jhot.swiftcurrent.showStatusBar
 import me.jhot.swiftcurrent.ui.agenda.AgendaSheet
+import me.jhot.swiftcurrent.ui.agenda.alarmItems
 import me.jhot.swiftcurrent.ui.agenda.alarmMarks
 import me.jhot.swiftcurrent.ui.applist.AppListScreen
 import me.jhot.swiftcurrent.ui.applist.EdgeScrub
@@ -406,6 +410,12 @@ private fun ShellContent(
     }
     val alarmTimeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
     val marks = remember(alarmRows, agendaZone, alarmTimeFormat) { alarmMarks(alarmRows, agendaZone, alarmTimeFormat) }
+    val alarmDateFormat = remember(locale) {
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale)
+    }
+    val eventAlarmItems = remember(alarmRows, agendaZone, alarmTimeFormat, alarmDateFormat) {
+        alarmItems(alarmRows, agendaZone, alarmTimeFormat, alarmDateFormat)
+    }
     // One pass gives the whole line and the part after the title, so Home can cut only the title.
     val nextLine = remember(agendaFormatter, agendaEvents, agendaNow, agendaZone, agenda.calendarGranted) {
         if (agenda.calendarGranted) agendaFormatter.nextLineParts(agendaEvents, agendaNow, agendaZone) else null
@@ -685,9 +695,9 @@ private fun ShellContent(
             }
         }
 
-        val agendaUp = overlay == Overlay.Agenda || overlay is Overlay.EventMenu || overlay is Overlay.EventAlarm ||
+        val agendaUp = overlay == Overlay.Agenda || overlay is Overlay.EventAlarm ||
             overlay is Overlay.EventHide
-        // Asked as the agenda opens, so an event's menu has all its app items from the start.
+        // Asked as the agenda opens, so an open event has all its app chips from the start.
         val sendTargets by produceIo(emptySet<String>(), io, agendaUp) {
             if (!agendaUp) {
                 emptySet()
@@ -706,11 +716,34 @@ private fun ShellContent(
                 onDismiss = state::dismissOverlay,
                 now = agendaNow,
                 zone = agendaZone,
-                onEvent = { e -> state.dismissOverlay(); launcher.intent(AgendaIntents.view(e, agendaZone)) },
                 alarms = marks,
-                // Without the alarm logic (a fake with no clock) a hold has nothing to open.
-                onEventHold = { e -> if (deps.eventAlarms != null) state.openEventMenu(e) },
-            )
+            ) { event ->
+                EventExpansion(
+                    event = event,
+                    io = io,
+                    readDescription = { deps.calendar.description(it) },
+                    actions = eventActions,
+                    sendTargets = sendTargets,
+                    title = agendaFormatter.title(event),
+                    alarms = eventAlarmItems[event.key].orEmpty(),
+                    // Without the alarm logic (a fake with no clock) there is nothing to make one with.
+                    canAlarm = deps.eventAlarms != null,
+                    zone = agendaZone,
+                    locale = locale,
+                    onOpenInCalendar = { state.dismissOverlay(); launcher.intent(AgendaIntents.view(event, agendaZone)) },
+                    onLaunching = state::dismissOverlay,
+                    onAddAlarm = { state.openEventAlarm(event) },
+                    onEditAlarm = { id ->
+                        val timing = when (val rule = alarmRows.firstOrNull { it.id == id }?.rule) {
+                            is Rule.EventOffset -> EventTiming.BeforeStart(rule.minutes)
+                            is Rule.EventFixed -> EventTiming.At(rule.at)
+                            else -> null
+                        }
+                        if (timing != null) state.openEventAlarm(event, id, timing)
+                    },
+                    onHide = { state.openEventHide(event) },
+                )
+            }
         }
         when (val o = overlay) {
             Overlay.None -> Unit
@@ -745,21 +778,6 @@ private fun ShellContent(
                     onDismiss = state::dismissOverlay,
                 )
             }
-            is Overlay.EventMenu -> EventMenuOverlay(
-                overlay = o,
-                io = io,
-                readDescription = { deps.calendar.description(it) },
-                actions = eventActions,
-                sendTargets = sendTargets,
-                title = agendaFormatter.title(o.event),
-                alarmRows = alarmRows,
-                zone = agendaZone,
-                locale = locale,
-                onLaunching = state::dismissOverlay,
-                onAlarmSheet = { state.openEventAlarm(o.event) },
-                onShowAgenda = state::openAgenda,
-                onHide = { state.openEventHide(o.event) },
-            )
             is Overlay.EventHide -> EventHideOverlay(
                 overlay = o,
                 title = agendaFormatter.title(o.event),

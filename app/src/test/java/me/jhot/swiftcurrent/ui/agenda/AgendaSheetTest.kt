@@ -1,14 +1,16 @@
 package me.jhot.swiftcurrent.ui.agenda
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,7 +27,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.jhot.swiftcurrent.agenda.AgendaDay
 import me.jhot.swiftcurrent.agenda.AgendaEvent
 import me.jhot.swiftcurrent.clock.OccurrenceKey
-import me.jhot.swiftcurrent.ui.design.Tokens
+import me.jhot.swiftcurrent.ui.design.AppText
+import me.jhot.swiftcurrent.ui.design.AppType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,73 +65,22 @@ class AgendaSheetTest {
     private fun show(
         days: List<AgendaDay> = this.days,
         onNewEvent: (LocalDate) -> Unit = {},
-        onEvent: (AgendaEvent) -> Unit = {},
         onDismiss: () -> Unit = {},
         alarms: Map<OccurrenceKey, AlarmMark> = emptyMap(),
-        onEventHold: (AgendaEvent) -> Unit = {},
     ) = compose.setContent {
-        AgendaSheet(days, onNewEvent, onDismiss, now, zone, onEvent, alarms, onEventHold)
+        AgendaSheet(days, onNewEvent, onDismiss, now, zone, alarms) { AppText("details of ${it.title}", AppType.label) }
     }
 
     @Test
-    fun a_hint_says_events_can_be_held() {
+    fun a_hint_says_events_can_be_tapped() {
         show()
-        compose.onNodeWithText("Hold an event for options").assertIsDisplayed()
+        compose.onNodeWithText("Tap an event for details").assertIsDisplayed()
     }
 
     @Test
-    fun there_is_no_hint_without_an_event_to_hold() {
+    fun there_is_no_hint_without_an_event_to_tap() {
         show(emptyList())
-        compose.onAllNodesWithText("Hold an event for options").assertCountEquals(0)
-    }
-
-    // How much of the first event row is filled, read along its top edge where nothing else is drawn.
-    // captureToImage waits for frames the paused clock never produces, so the window is drawn to a bitmap by hand.
-    private fun filled(): Float {
-        val row = compose.onAllNodesWithTag("agenda-event").onFirst().fetchSemanticsNode().boundsInRoot
-        val view = compose.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        val y = row.top.toInt() + 2
-        val xs = row.left.toInt() until row.right.toInt()
-        return xs.count { bitmap.getPixel(it, y) == Tokens.card.toArgb() } / xs.count().toFloat()
-    }
-
-    private fun press() = compose.onAllNodesWithTag("agenda-event").onFirst().performTouchInput { down(center) }
-
-    private fun lift() = compose.onAllNodesWithTag("agenda-event").onFirst().performTouchInput { up() }
-
-    @Test
-    fun holding_a_row_fills_it_by_the_time_the_hold_registers() {
-        var held = 0
-        var timeout = 0L
-        compose.setContent {
-            timeout = LocalViewConfiguration.current.longPressTimeoutMillis
-            AgendaSheet(days, {}, {}, now, zone, onEventHold = { held++ })
-        }
-        compose.mainClock.autoAdvance = false
-        press()
-        compose.mainClock.advanceTimeBy(timeout / 2)
-        assertTrue("part way: ${filled()}", filled() in 0.1f..0.8f)
-        assertEquals(0, held)
-        compose.mainClock.advanceTimeBy(timeout / 2 + 32)
-        assertEquals(1, held)
-        assertTrue("full: ${filled()}", filled() > 0.9f)
-        lift()
-        compose.mainClock.advanceTimeBy(500)
-        assertEquals(0f, filled())
-    }
-
-    @Test
-    fun a_quick_tap_shows_no_fill() {
-        show()
-        compose.mainClock.autoAdvance = false
-        press()
-        compose.mainClock.advanceTimeBy(64)
-        assertEquals(0f, filled())
-        lift()
-        compose.mainClock.advanceTimeBy(500)
-        assertEquals(0f, filled())
+        compose.onAllNodesWithText("Tap an event for details").assertCountEquals(0)
     }
 
     @Test
@@ -179,14 +131,6 @@ class AgendaSheetTest {
         assertEquals(emptyList<LocalDate>(), picked)
     }
 
-    @Test
-    fun tapping_an_event_reports_it() {
-        val opened = mutableListOf<AgendaEvent>()
-        show(onEvent = { opened += it })
-        compose.onNodeWithText("Team sync").performClick()
-        assertEquals(listOf(sync), opened)
-    }
-
     // Two weeks of busy days: 14 days of 4 events, far more than the sheet can show at once.
     private val busy = (0 until 14).map { d ->
         AgendaDay(
@@ -205,12 +149,13 @@ class AgendaSheetTest {
 
     @Test
     fun a_row_far_down_is_reached_by_scrolling_and_opens() {
-        val opened = mutableListOf<AgendaEvent>()
-        show(busy, onEvent = { opened += it })
+        show(busy)
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).performScrollToNode(hasText("Event 13-3"))
-        compose.onNodeWithText("Event 13-3").assertIsDisplayed()
         compose.onNodeWithText("Event 13-3").performClick()
-        assertEquals(listOf("Event 13-3"), opened.map { it.title })
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("details of Event 13-3").assertIsDisplayed()
+        compose.onNodeWithText("Event 13-3").assertIsDisplayed()
     }
 
     @Test
@@ -251,20 +196,6 @@ class AgendaSheetTest {
     }
 
     @Test
-    fun a_long_press_reports_the_event_and_a_tap_still_opens_it() {
-        val opened = mutableListOf<AgendaEvent>()
-        val held = mutableListOf<AgendaEvent>()
-        show(onEvent = { opened += it }, onEventHold = { held += it })
-
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        assertEquals(listOf(sync), held)
-        assertEquals(emptyList<AgendaEvent>(), opened)
-
-        compose.onNodeWithText("Team sync").performClick()
-        assertEquals(listOf(sync), opened)
-    }
-
-    @Test
     fun an_event_with_an_alarm_shows_its_time() {
         show(alarms = mapOf(standup.key to AlarmMark("10:45 AM")))
         compose.onNodeWithTag("agenda-alarm", useUnmergedTree = true).assertIsDisplayed()
@@ -280,14 +211,7 @@ class AgendaSheetTest {
             AgendaDay(LocalDate.of(2026, 11, 8), "today", listOf(standup)),
             AgendaDay(LocalDate.of(2026, 11, 9), "tomorrow", listOf(retro)),
         )
-        val opened = mutableListOf<AgendaEvent>()
-        val held = mutableListOf<AgendaEvent>()
-        show(
-            days,
-            alarms = mapOf(standup.key to dropped, retro.key to dropped),
-            onEvent = { opened += it },
-            onEventHold = { held += it },
-        )
+        show(days, alarms = mapOf(standup.key to dropped, retro.key to dropped))
 
         assertEquals(2, compose.onAllNodesWithTag("agenda-alarm-dropped").fetchSemanticsNodes().size)
         // A dropped mark has no time of its own to show.
@@ -299,8 +223,8 @@ class AgendaSheetTest {
         compose.onAllNodesWithTag("agenda-alarm-dropped").onLast().performTouchInput { longClick() }
         compose.waitUntil(5_000) { compose.onAllNodesWithText(DROPPED).fetchSemanticsNodes().size == 2 }
 
-        assertEquals(emptyList<AgendaEvent>(), opened)
-        assertEquals(emptyList<AgendaEvent>(), held)
+        // Neither press reached the row under the mark.
+        compose.onAllNodesWithText("details of ", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -316,5 +240,109 @@ class AgendaSheetTest {
 
     private companion object {
         const val DROPPED = "Alarm dropped: the event moved and its alarm time had passed"
+    }
+
+    private fun row(title: String) = compose.onAllNodesWithText(title).onFirst()
+
+    private fun details(title: String) = compose.onAllNodesWithText("details of $title")
+
+    private fun sheet() = compose.onNodeWithTag("sheet-surface").fetchSemanticsNode().boundsInRoot
+
+    private fun expanded(value: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)
+
+    @Test
+    fun a_tap_opens_a_row_and_another_closes_it() {
+        show()
+        compose.onAllNodesWithTag("agenda-event").onFirst().assert(expanded("Collapsed"))
+
+        row("Dentist").performClick()
+        details("Dentist").assertCountEquals(1)
+        compose.onAllNodesWithTag("agenda-event").onFirst().assert(expanded("Expanded"))
+
+        row("Dentist").performClick()
+        details("Dentist").assertCountEquals(0)
+    }
+
+    @Test
+    fun only_one_row_is_open() {
+        show()
+        row("Dentist").performClick()
+        row("Standup").performClick()
+
+        details("Dentist").assertCountEquals(0)
+        details("Standup").assertCountEquals(1)
+    }
+
+    @Test
+    fun an_event_on_two_days_opens_only_where_tapped() {
+        show(listOf(AgendaDay(LocalDate.of(2026, 11, 9), null, listOf(sync)), AgendaDay(LocalDate.of(2026, 11, 10), null, listOf(sync))))
+
+        row("Team sync").performClick()
+
+        details("Team sync").assertCountEquals(1)
+    }
+
+    @Test
+    fun the_open_row_has_no_mark() {
+        show(alarms = mapOf(standup.key to AlarmMark("10:45 AM", more = 1)))
+        compose.onNodeWithText("10:45 AM +1").assertIsDisplayed()
+
+        row("Standup").performClick()
+
+        compose.onAllNodesWithTag("agenda-alarm", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun the_sheet_fills_the_screen_while_a_row_is_open_and_back_closes_the_row_first() {
+        var dismissed = 0
+        show(onDismiss = { dismissed++ })
+        val before = sheet()
+
+        row("Standup").performClick()
+        compose.waitForIdle()
+        assertEquals(0f, sheet().top, 1f)
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        details("Standup").assertCountEquals(0)
+        assertEquals(before, sheet())
+        assertEquals(0, dismissed)
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun the_open_row_survives_recreation() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent { AgendaSheet(days, {}, {}, now, zone) { AppText("details of ${it.title}", AppType.label) } }
+        row("Standup").performClick()
+
+        restore.emulateSavedInstanceStateRestore()
+
+        details("Standup").assertCountEquals(1)
+    }
+
+    @Test
+    fun an_open_event_that_leaves_the_list_restores_the_height() {
+        var shown by mutableStateOf(days)
+        compose.setContent { AgendaSheet(shown, {}, {}, now, zone) { AppText("details of ${it.title}", AppType.label) } }
+        val before = sheet()
+        row("Standup").performClick()
+        compose.waitForIdle()
+
+        shown = listOf(days[0], days[1].copy(events = listOf(sync)), days[2])
+        compose.waitForIdle()
+
+        assertTrue("still full height", sheet().top >= before.top - 1f)
+        details("Standup").assertCountEquals(0)
+    }
+
+    @Test
+    fun a_long_press_does_nothing() {
+        show()
+        row("Standup").performTouchInput { longClick() }
+        details("Standup").assertCountEquals(0)
     }
 }

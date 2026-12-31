@@ -276,13 +276,14 @@
     <string name="agenda_next_line_more">%1$s \u00b7 %2$s +%3$d</string>
     <string name="agenda_detail">%1$s \u00b7 %2$s</string>
     <string name="agenda_new_event">New event</string>
-    <string name="agenda_hold_hint">Hold an event for options</string>
+    <string name="agenda_tap_hint">Tap an event for details</string>
+    <string name="agenda_event_expanded">Expanded</string>
+    <string name="agenda_event_collapsed">Collapsed</string>
+    <string name="event_open_calendar">Open in calendar</string>
     <string name="agenda_empty">Nothing coming up</string>
     <string name="agenda_location">Location</string>
-    <string name="agenda_open_event">Open event</string>
     <string name="alarm_untitled">Event</string>
     <string name="alarm_icon">Alarm</string>
-    <string name="alarm_hold">Hold to change its alarm</string>
     <string name="alarm_dropped">Alarm dropped: the event moved and its alarm time had passed</string>
     <string name="alarm_why_dropped">Why the alarm was dropped</string>
     <string name="event_alarm_chip">Alarm</string>
@@ -290,8 +291,6 @@
     <string name="event_alarm_add">+ Add alarm</string>
     <string name="event_alarm_before">%1$d min before</string>
     <string name="event_alarm_off">Off</string>
-    <string name="alarm_menu_create">Create alarm</string>
-    <string name="alarm_menu_change">Change alarm</string>
     <string name="alarm_menu_remove">Remove alarm</string>
     <string name="event_menu_create_task">Create task</string>
     <string name="event_menu_create_memo">Create memo</string>

@@ -19,8 +19,9 @@ A minimal Android launcher built around efficiency and quick access to the thing
 
 - **Agenda widget**
 
-  See your next event at a glance and tap to open a sheet with all your upcoming events. Long-press an
-  event to create an alarm, a Tasks.org task or a memo, open its link or location, share it or hide it.
+  See your next event at a glance and tap to open a sheet with all your upcoming events. Tap an event
+  to see its details and alarms, open it in your calendar, create a Tasks.org task or a memo, open its
+  link or location, share it or hide it.
 
 - **Alarms**
 

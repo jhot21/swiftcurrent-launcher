@@ -104,13 +104,13 @@ class EventOverlayActionsTest {
     private fun stored(): List<Alarm> = runBlocking { deps.eventAlarms.all.first() }
 
     @Test
-    fun the_menu_lists_installed_send_apps_then_links_then_share() {
+    fun the_menu_lists_links_then_installed_send_apps_then_share() {
         val link = EventMenuActions.links("https://meet.example.com/room", null).single()
 
         val menu = actions().menu("https://meet.example.com/room", null, setOf("org.tasks"))
 
         assertEquals(
-            listOf(EventMenuEntry.Send(TaskAction), EventMenuEntry.Link(link), EventMenuEntry.Send(ShareAction)),
+            listOf(EventMenuEntry.Link(link), EventMenuEntry.Send(TaskAction), EventMenuEntry.Send(ShareAction)),
             menu,
         )
     }
@@ -121,17 +121,6 @@ class EventOverlayActionsTest {
             listOf(EventMenuEntry.Send(ShareAction)),
             actions().menu(null, null, emptySet()),
         )
-    }
-
-    @Test
-    fun only_a_live_alarm_of_the_occurrence_counts() {
-        val key = event().key
-        val subject = actions()
-
-        assertTrue(subject.hasAlarm(listOf(alarm()), key))
-        assertFalse(subject.hasAlarm(listOf(alarm(dropped = true)), key))
-        assertFalse(subject.hasAlarm(listOf(alarm(enabled = false)), key))
-        assertFalse(subject.hasAlarm(listOf(alarm(OccurrenceKey(99, null))), key))
     }
 
     @Test
@@ -353,26 +342,11 @@ class EventOverlayActionsTest {
     }
 
     @Test
-    fun remove_for_drops_the_occurrences_alarm() = runBlocking {
-        val subject = actions()
-        deps.eventAlarms.save(event(), EventTiming.BeforeStart(10))
-        deps.eventAlarms.save(event("Two", id = 2), EventTiming.BeforeStart(10))
-        assertEquals(2, stored().size)
-        val asked = deps.alarmReconciles.get()
-
-        subject.removeFor(event().key)
-        join()
-
-        assertEquals(listOf(OccurrenceKey(2, null)), stored().map { it.rule.eventLink!!.key })
-        assertEquals(asked + 1, deps.alarmReconciles.get())
-    }
-
-    @Test
     fun without_alarm_logic_nothing_happens() = runBlocking {
         val subject = actions(alarms = null)
 
         subject.save(event(), EventTiming.BeforeStart(10), "past")
-        subject.removeFor(event().key)
+        subject.remove(1)
         join()
 
         assertTrue(notices.isEmpty())

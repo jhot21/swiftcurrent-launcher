@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -295,40 +296,51 @@ class LauncherShellTest {
         waitForNoTag("agenda-sheet")
     }
 
-    private fun holdTeamSync() {
+    private fun tapTeamSync() {
+        compose.onNodeWithText("Team sync").performClick()
+        waitForTag("event-open")
+    }
+
+    private fun openTeamSync() {
         startWithAgenda(listOf(teamSync))
         waitForTag("event")
         compose.onNodeWithTag("date").performClick()
         waitForTag("agenda-sheet")
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
+        tapTeamSync()
     }
 
-    private fun holdEvent(event: AgendaEvent, description: String? = null, installed: Set<String> = emptySet()): FakeDependencies {
+    private fun openEvent(event: AgendaEvent, description: String? = null, installed: Set<String> = emptySet()): FakeDependencies {
         val deps = startWithAgenda(listOf(event))
         deps.installed = installed
         description?.let { deps.fakeCalendar.descriptions = mapOf(event.eventId to it) }
         waitForTag("event")
         compose.onNodeWithTag("date").performClick()
         waitForTag("agenda-sheet")
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
+        tapTeamSync()
         return deps
+    }
+
+    /** Makes the alarm the creator offers as it opens: an hour before. */
+    private fun addAlarm(from: String = "event-alarm-add") {
+        compose.onNodeWithTag(from).performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForNoTag("event-alarm-sheet")
     }
 
     // Both menu launches must go through the shell's launcher: Kotlin's own `run` would compile in its place and
     // drop the failure message.
     @Test
-    fun a_failed_send_from_the_event_menu_says_so() {
-        val deps = holdEvent(teamSync)
+    fun a_failed_send_from_an_open_event_says_so() {
+        val deps = openEvent(teamSync)
         deps.startOutcome = LaunchOutcome.Failed("nope")
         tapItemAndAwaitStart(deps, "event-menu-share")
         waitForTag("shell-message")
     }
 
     @Test
-    fun a_failed_maps_launch_from_the_event_menu_says_so() {
-        val deps = holdEvent(teamSync.copy(location = "123 Main St"))
+    fun a_failed_maps_launch_from_an_open_event_says_so() {
+        val deps = openEvent(teamSync.copy(location = "123 Main St"))
         deps.startOutcome = LaunchOutcome.Failed("nope")
         waitForTag("event-menu-maps")
         compose.onNodeWithTag("event-menu-maps").performClick()
@@ -339,14 +351,13 @@ class LauncherShellTest {
         waitForTag(tag)
         compose.onNodeWithTag(tag).performClick()
         compose.waitUntil(5_000) { deps.started.isNotEmpty() }
-        waitForNoTag("event-menu-create")
         waitForNoTag("agenda-sheet")
         return deps.started.single()
     }
 
     @Test
     fun an_event_with_an_address_offers_maps() {
-        val deps = holdEvent(teamSync.copy(location = "123 Main St"))
+        val deps = openEvent(teamSync.copy(location = "123 Main St"))
         val sent = tapItemAndAwaitStart(deps, "event-menu-maps")
         assertEquals("android.intent.action.VIEW", sent.action)
         assertEquals("geo:0,0?q=123%20Main%20St", sent.dataString)
@@ -354,13 +365,13 @@ class LauncherShellTest {
 
     @Test
     fun a_description_meeting_link_offers_open_link() {
-        val deps = holdEvent(teamSync, description = "Join https://zoom.us/j/1")
+        val deps = openEvent(teamSync, description = "Join https://zoom.us/j/1")
         assertEquals("https://zoom.us/j/1", tapItemAndAwaitStart(deps, "event-menu-link").dataString)
     }
 
     @Test
     fun create_task_is_not_offered_without_tasks() {
-        holdEvent(teamSync.copy(location = "123 Main St"))
+        openEvent(teamSync.copy(location = "123 Main St"))
         waitForTag("event-menu-maps")
         compose.waitForIdle()
         assertTrue(!exists("event-menu-task"))
@@ -368,7 +379,7 @@ class LauncherShellTest {
 
     @Test
     fun create_task_sends_the_event_to_tasks() {
-        val deps = holdEvent(teamSync, description = "Bring a side dish.", installed = setOf("org.tasks"))
+        val deps = openEvent(teamSync, description = "Bring a side dish.", installed = setOf("org.tasks"))
         val sent = tapItemAndAwaitStart(deps, "event-menu-task")
         assertEquals(android.content.Intent.ACTION_SEND, sent.action)
         assertEquals("org.tasks", sent.`package`)
@@ -379,7 +390,7 @@ class LauncherShellTest {
 
     @Test
     fun create_memo_sends_the_event_to_moe_memos() {
-        val deps = holdEvent(teamSync, installed = setOf("me.mudkip.moememos"))
+        val deps = openEvent(teamSync, installed = setOf("me.mudkip.moememos"))
         val sent = tapItemAndAwaitStart(deps, "event-menu-memo")
         assertEquals("me.mudkip.moememos", sent.`package`)
         assertTrue(sent.getStringExtra(android.content.Intent.EXTRA_TEXT).orEmpty().startsWith("### Team sync\n"))
@@ -388,11 +399,11 @@ class LauncherShellTest {
 
     @Test
     fun share_is_always_offered_and_hide_comes_after_it() {
-        val deps = holdEvent(teamSync.copy(location = "123 Main St"), installed = setOf("org.tasks", "me.mudkip.moememos"))
-        listOf("event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share", "event-menu-hide").forEach(::waitForTag)
-        val tops = listOf("event-menu-create", "event-menu-task", "event-menu-memo", "event-menu-maps", "event-menu-share", "event-menu-hide")
-            .map { compose.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y }
-        assertEquals(tops.sorted(), tops)
+        val deps = openEvent(teamSync.copy(location = "123 Main St"), installed = setOf("org.tasks", "me.mudkip.moememos"))
+        val order = listOf("event-alarm-add", "event-open", "event-menu-maps", "event-menu-task", "event-menu-memo", "event-menu-share", "event-menu-hide")
+        order.forEach(::waitForTag)
+        val places = order.map { compose.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot }
+        assertEquals(places.sortedWith(compareBy({ it.y }, { it.x })), places)
         assertEquals(android.content.Intent.ACTION_CHOOSER, tapItemAndAwaitStart(deps, "event-menu-share").action)
     }
 
@@ -407,22 +418,24 @@ class LauncherShellTest {
     }
 
     @Test
-    fun the_event_menu_sits_over_the_agenda() {
-        holdTeamSync()
-        compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
+    fun open_in_calendar_closes_the_agenda_and_views_the_event() {
+        val deps = openEvent(teamSync)
+        val sent = tapItemAndAwaitStart(deps, "event-open")
+        assertEquals(Intent.ACTION_VIEW, sent.action)
+        assertTrue(sent.dataString.orEmpty(), sent.dataString.orEmpty().endsWith("/events/${teamSync.eventId}"))
     }
 
     @Test
     fun the_alarm_sheet_sits_over_the_agenda() {
-        holdTeamSync()
-        compose.onNodeWithText("Create alarm").performClick()
+        openTeamSync()
+        compose.onNodeWithTag("event-alarm-add").performClick()
         waitForTag("event-alarm-sheet")
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
     }
 
     private fun repeating(event: AgendaEvent) = event.copy(key = OccurrenceKey(event.eventId, event.start.toEpochMilli()))
 
-    private fun holdAndHide() {
+    private fun hide() {
         compose.onNodeWithTag("event-menu-hide").performClick()
         waitForTag("event-hide-cancel")
     }
@@ -430,8 +443,8 @@ class LauncherShellTest {
     @Test
     fun hiding_a_series_from_the_menu_removes_it_from_the_agenda_and_stores_it() {
         val event = repeating(teamSync)
-        val deps = holdEvent(event)
-        holdAndHide()
+        val deps = openEvent(event)
+        hide()
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("event-hide-series").performClick()
 
@@ -445,8 +458,8 @@ class LauncherShellTest {
     @Test
     fun hiding_this_occurrence_stores_only_that_occurrence() {
         val event = repeating(teamSync)
-        val deps = holdEvent(event)
-        holdAndHide()
+        val deps = openEvent(event)
+        hide()
         compose.onNodeWithTag("event-hide-occurrence").performClick()
 
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
@@ -456,8 +469,8 @@ class LauncherShellTest {
 
     @Test
     fun hiding_a_one_off_stores_it_by_its_id_alone() {
-        val deps = holdEvent(teamSync)
-        holdAndHide()
+        val deps = openEvent(teamSync)
+        hide()
         assertTrue(!exists("event-hide-series"))
         compose.onNodeWithTag("event-hide-occurrence").performClick()
 
@@ -468,8 +481,8 @@ class LauncherShellTest {
 
     @Test
     fun cancelling_the_hide_stores_nothing_and_returns_to_the_agenda() {
-        val deps = holdEvent(teamSync)
-        holdAndHide()
+        val deps = openEvent(teamSync)
+        hide()
         compose.onNodeWithTag("event-hide-cancel").performClick()
 
         waitForNoTag("event-hide-cancel")
@@ -481,14 +494,10 @@ class LauncherShellTest {
 
     @Test
     fun hiding_an_event_with_an_alarm_leaves_the_alarm() {
-        val deps = holdEvent(teamSync)
-        compose.onNodeWithText("Create alarm").performClick()
-        waitForTag("event-alarm-sheet")
-        compose.onNodeWithTag("alarm-save").performClick()
-        waitForTag("agenda-alarm")
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-remove")
-        holdAndHide()
+        val deps = openEvent(teamSync)
+        addAlarm()
+        waitForTag("event-alarm-row")
+        hide()
         compose.onNodeWithTag("event-hide-occurrence").performClick()
 
         compose.waitUntil(5_000) { deps.fakeStore.data.settings.hiddenEvents.isNotEmpty() }
@@ -576,52 +585,74 @@ class LauncherShellTest {
     }
 
     @Test
-    fun back_from_the_menu_leaves_the_agenda_open() {
-        holdTeamSync()
+    fun back_closes_the_open_event_and_then_the_agenda() {
+        openTeamSync()
         back()
-        waitForNoTag("event-menu-create")
+        waitForNoTag("event-open")
         compose.onNodeWithTag("agenda-sheet", useUnmergedTree = true).assertExists()
         back()
         waitForNoTag("agenda-sheet")
     }
 
     @Test
-    fun long_press_opens_the_event_menu_and_saving_an_alarm_returns_to_the_agenda_with_the_mark() {
-        startWithAgenda(listOf(teamSync))
-        waitForTag("event")
-        compose.onNodeWithTag("date").performClick()
-        waitForTag("agenda-sheet")
+    fun saving_from_the_chip_returns_to_the_open_event_with_the_alarm_listed() {
+        openTeamSync()
+        addAlarm()
 
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
-        compose.onNodeWithText("Create alarm").performClick()
-        waitForTag("event-alarm-sheet")
-
-        compose.onNodeWithTag("alarm-save").performClick()
-        // Saving closes the sheet and lands back on the agenda, where the row now shows the alarm's time.
-        waitForTag("agenda-sheet")
-        waitForTag("agenda-alarm")
+        waitForTag("event-alarm-row")
         compose.onNodeWithText("10:30 AM").assertIsDisplayed()
+        compose.onNodeWithText("60 min before").assertIsDisplayed()
+        assertTrue(!exists("event-alarm-add"))
+        // Closed again, the row carries the mark.
+        back()
+        waitForTag("agenda-alarm")
     }
 
     @Test
-    fun removing_an_alarm_from_the_menu_returns_to_the_agenda_without_the_mark() {
-        startWithAgenda(listOf(teamSync))
-        waitForTag("event")
-        compose.onNodeWithTag("date").performClick()
-        waitForTag("agenda-sheet")
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
-        compose.onNodeWithText("Create alarm").performClick()
-        waitForTag("event-alarm-sheet")
-        compose.onNodeWithTag("alarm-save").performClick()
-        waitForTag("agenda-alarm")
+    fun tapping_an_alarm_opens_the_creator_on_it_and_changes_only_it() {
+        openTeamSync()
+        addAlarm()
+        waitForTag("event-alarm-row")
 
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-remove")
-        compose.onNodeWithText("Remove alarm").performClick()
-        waitForTag("agenda-sheet")
-        compose.waitUntil(5_000) { !exists("agenda-alarm") }
+        compose.onNodeWithTag("event-alarm-edit").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-chip-15").performClick()
+        compose.onNodeWithTag("alarm-save").performClick()
+
+        waitForNoTag("event-alarm-sheet")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("11:15 AM").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("event-alarm-row", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun deleting_the_alarm_while_the_creator_is_open_keeps_the_form() {
+        val deps = openEvent(teamSync)
+        compose.onNodeWithTag("event-alarm-add").performClick()
+        waitForTag("event-alarm-sheet")
+        compose.onNodeWithTag("alarm-chip-15").performClick()
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForTag("event-alarm-row")
+        compose.onNodeWithTag("event-alarm-edit").performClick()
+        waitForTag("event-alarm-sheet")
+
+        kotlinx.coroutines.runBlocking { deps.alarmStore.alarms.first().forEach { deps.alarmStore.delete(it.id) } }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("alarm-chip-15").assertIsSelected()
+        compose.onNodeWithTag("alarm-save").performClick()
+        waitForTag("event-alarm-row")
+    }
+
+    @Test
+    fun removing_the_last_alarm_brings_the_chip_back() {
+        openTeamSync()
+        addAlarm()
+        waitForTag("event-alarm-row")
+
+        compose.onNodeWithTag("event-alarm-remove").performClick()
+
+        waitForTag("event-alarm-add")
+        assertTrue(!exists("event-alarm-row"))
     }
 
     @Test
@@ -630,9 +661,8 @@ class LauncherShellTest {
         waitForTag("event")
         compose.onNodeWithTag("date").performClick()
         waitForTag("agenda-sheet")
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
-        compose.onNodeWithText("Create alarm").performClick()
+        tapTeamSync()
+        compose.onNodeWithTag("event-alarm-add").performClick()
         waitForTag("event-alarm-sheet")
         deps.nowMillis = teamSync.start.toEpochMilli() - 60_000
         compose.onNodeWithTag("alarm-save").performClick()
@@ -648,31 +678,27 @@ class LauncherShellTest {
         waitForTag("event")
         compose.onNodeWithTag("date").performClick()
         waitForTag("agenda-sheet")
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
-        compose.onNodeWithText("Create alarm").performClick()
+        tapTeamSync()
+        compose.onNodeWithTag("event-alarm-add").performClick()
         waitForTag("event-alarm-sheet")
         compose.onNodeWithTag("alarm-save").performClick()
-        waitForTag("agenda-alarm")
+        waitForTag("event-alarm-row")
 
         // It has rung: the row is still stored, since nothing has reconciled.
         val rung = teamSync.start.toEpochMilli() - 59 * 60_000
         deps.nowMillis = rung
         ticks.value = rung
-        compose.waitUntil(5_000) { !exists("agenda-alarm") }
-        compose.onNodeWithText("Team sync").performTouchInput { longClick() }
-        waitForTag("event-menu-create")
+        // The row is still open, so it goes back to offering an alarm.
+        waitForTag("event-alarm-add")
+        assertTrue(!exists("event-alarm-row"))
     }
 
     @Test
     fun a_saved_alarm_is_marked_and_handed_to_the_alarm_process() {
-        val deps = holdEvent(teamSync)
-        compose.onNodeWithText("Create alarm").performClick()
-        waitForTag("event-alarm-sheet")
-        compose.onNodeWithTag("alarm-save").performClick()
+        val deps = openEvent(teamSync)
+        addAlarm()
 
-        waitForTag("agenda-alarm")
-        waitForTag("agenda-sheet")
+        waitForTag("event-alarm-row")
         compose.waitUntil(5_000) { deps.alarmReconciles.get() > 0 }
     }
 
@@ -682,7 +708,8 @@ class LauncherShellTest {
         waitForTag("event")
         compose.onNodeWithTag("date").performClick()
         waitForTag("agenda-sheet")
-        compose.onNodeWithText("Team sync").performClick()
+        tapTeamSync()
+        compose.onNodeWithTag("event-open").performClick()
         compose.waitUntil(5_000) { deps.started.isNotEmpty() }
         val view = deps.started.single()
         assertEquals(Intent.ACTION_VIEW, view.action)

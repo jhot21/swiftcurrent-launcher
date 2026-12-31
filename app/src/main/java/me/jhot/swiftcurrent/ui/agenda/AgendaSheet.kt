@@ -1,9 +1,6 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import android.text.format.DateFormat
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BasicTooltipBox
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -11,9 +8,6 @@ import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,14 +22,14 @@ import androidx.compose.foundation.rememberBasicTooltipState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,12 +39,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -66,12 +60,12 @@ import me.jhot.swiftcurrent.clock.OccurrenceKey
 import me.jhot.swiftcurrent.ui.design.AppText
 import me.jhot.swiftcurrent.ui.design.AppType
 import me.jhot.swiftcurrent.ui.design.LazySheetScaffold
+import me.jhot.swiftcurrent.ui.design.SheetReveal
 import me.jhot.swiftcurrent.ui.design.Tokens
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.coroutines.coroutineContext
 
 /** An event's alarm as the agenda shows it: [time] when it rings, or a [dropped] mark when a move put that time in the past. */
 data class AlarmMark(val time: String, val dropped: Boolean = false, val more: Int = 0)
@@ -81,8 +75,8 @@ data class AlarmMark(val time: String, val dropped: Boolean = false, val more: I
  * starts, the location, and a plus button in the header for a new event. Which calendars show is a setting, not
  * a control here. [now] and [zone] are passed in so the sheet shows exactly what the shell computed.
  *
- * [alarms] marks the events that have one, a tap opens an event and a hold reports it as [onEventHold] so the shell
- * can change its alarm.
+ * [alarms] marks the events that have one. A tap opens an event in place with its [details] under it, one at a time,
+ * and the sheet takes the whole screen until it is closed by another tap or back.
  */
 @Composable
 fun AgendaSheet(
@@ -91,21 +85,27 @@ fun AgendaSheet(
     onDismiss: () -> Unit,
     now: Instant = Instant.now(),
     zone: ZoneId = ZoneId.systemDefault(),
-    onEvent: (AgendaEvent) -> Unit = {},
     alarms: Map<OccurrenceKey, AlarmMark> = emptyMap(),
-    onEventHold: (AgendaEvent) -> Unit = {},
+    details: @Composable (AgendaEvent) -> Unit = {},
 ) {
     val formatter = rememberAgendaFormatter()
     val locale = LocalLocale.current.platformLocale
     val dateFormat = remember(locale) {
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale)
     }
+    // The open row's key, which names a day as well as an event: one spanning days opens only where it was tapped.
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // Null once the open event has left the list.
+    val reveal = revealOf(days, open)
     // Two weeks of events can be dozens of rows, so only the ones in view are composed when the sheet opens.
     LazySheetScaffold(
         title = stringResource(R.string.agenda_title), onDismiss = onDismiss,
         action = { NewEventButton { onNewEvent(LocalDate.ofInstant(now, zone)) } },
-        subtitle = if (days.any { it.events.isNotEmpty() }) stringResource(R.string.agenda_hold_hint) else null,
+        subtitle = if (days.any { it.events.isNotEmpty() }) stringResource(R.string.agenda_tap_hint) else null,
         listModifier = Modifier.testTag("agenda-sheet"),
+        expanded = reveal != null,
+        reveal = reveal,
+        onBack = if (reveal != null) ({ open = null }) else null,
     ) {
         if (days.none { it.events.isNotEmpty() }) {
             item(key = "empty") {
@@ -127,13 +127,34 @@ fun AgendaSheet(
             val keys = rowKeys(day)
             items(day.events.size, key = { keys[it] }) { i ->
                 val e = day.events[i]
-                EventRow(
-                    e, formatter.title(e), formatter.detail(e, now, zone), alarms[e.key],
-                    onClick = { onEvent(e) }, onHold = { onEventHold(e) },
-                )
+                val expanded = open == keys[i]
+                // The top padding keeps the calendar's bar inside the card's rounded corner.
+                Column(if (expanded) Modifier.fillMaxWidth().background(Tokens.card, Tokens.cardShape).padding(top = 8.dp) else Modifier) {
+                    EventRow(
+                        e, formatter.title(e), formatter.detail(e, now, zone),
+                        // The open row lists its alarms, so it needs no mark.
+                        if (expanded) null else alarms[e.key],
+                        expanded = expanded,
+                        onClick = { open = if (expanded) null else keys[i] },
+                    )
+                    if (expanded) Box(Modifier.padding(12.dp)) { details(e) }
+                }
             }
         }
     }
+}
+
+/** Where the row with [key] sits in the list, counting the day headers above it, or null when it is not there. */
+private fun revealOf(days: List<AgendaDay>, key: String?): SheetReveal? {
+    if (key == null) return null
+    var index = 0
+    for (day in days) {
+        index++
+        val row = rowKeys(day).indexOf(key)
+        if (row >= 0) return SheetReveal(key, index + row)
+        index += day.events.size
+    }
+    return null
 }
 
 /** A key for each of [day]'s events: the date and the occurrence, with a count added to any that repeat, which a lazy list rejects. */
@@ -153,32 +174,21 @@ private fun EventRow(
     title: String,
     detail: String?,
     mark: AlarmMark?,
+    expanded: Boolean,
     onClick: () -> Unit,
-    onHold: () -> Unit,
 ) {
-    val presses = remember { MutableInteractionSource() }
-    val fill = rememberHoldFill(presses)
+    val state = stringResource(if (expanded) R.string.agenda_event_expanded else R.string.agenda_event_collapsed)
     val barColor = Color(event.calendarColor or OPAQUE)
     Row(
         Modifier.fillMaxWidth().testTag("agenda-event")
             .drawBehind {
-                if (fill.value > 0f) {
-                    drawRoundRect(Tokens.card, size = size.copy(width = size.width * fill.value), cornerRadius = CornerRadius(8.dp.toPx()))
-                }
                 // The calendar's bar is drawn rather than laid out as a full-height child: that needed an intrinsic
                 // height pass, which measures every row's text again.
                 drawRoundRect(barColor, topLeft = Offset(4.dp.toPx(), 0f), size = Size(6.dp.toPx(), size.height), cornerRadius = CornerRadius(3.dp.toPx()))
             }
-            .combinedClickable(
-                interactionSource = presses,
-                // The fill is the press feedback; the default overlay would darken it.
-                indication = null,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.agenda_open_event),
-                onLongClickLabel = stringResource(R.string.alarm_hold),
-                onClick = onClick,
-                onLongClick = onHold,
-            ),
+            // A plain clickable would take a held press as a tap when the finger lifts; holding a row does nothing.
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = {}, hapticFeedbackEnabled = false)
+            .semantics { stateDescription = state },
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -198,30 +208,6 @@ private fun EventRow(
         }
     }
 }
-
-/**
- * How far a held row has filled, 0 to 1, reaching 1 as the long press registers. In a scrolling list a press is only
- * reported after the platform's tap timeout, so quick taps and scrolls show nothing and the fill takes what is left.
- */
-@Composable
-private fun rememberHoldFill(presses: InteractionSource): State<Float> {
-    val pressed by presses.collectIsPressedAsState()
-    val holdMillis = LocalViewConfiguration.current.longPressTimeoutMillis
-    val fill = remember { Animatable(0f) }
-    LaunchedEffect(pressed) {
-        // The hold itself ignores the system's animation scale, so the fill undoes it; with animations off there is none.
-        val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        val millis = holdMillis - android.view.ViewConfiguration.getTapTimeout()
-        when {
-            scale == 0f -> fill.snapTo(0f)
-            pressed -> fill.animateTo(1f, tween((millis / scale).toInt(), easing = LinearEasing))
-            else -> fill.animateTo(0f, tween(FADE_MILLIS))
-        }
-    }
-    return fill.asState()
-}
-
-private const val FADE_MILLIS = 150
 
 /** The alarm's glyph and time at the end of its event's row. */
 @Composable
