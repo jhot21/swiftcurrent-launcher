@@ -62,6 +62,7 @@ private const val DEFAULT_MINUTES = 60
 private const val CUSTOM_LEAST = 1
 private const val CUSTOM_MOST = 1440
 private const val CUSTOM_DIGITS = 4
+private val MINUTE_CHOICES = listOf(15, 30, 45, 60, 90)
 private val MORNING = LocalTime.of(8, 0)
 private val EVENING = LocalTime.of(20, 0)
 
@@ -116,6 +117,9 @@ fun EventMenuSheet(
  * Places an alarm for [event]: minutes before a timed event's start, a picked time on its date, or, for an all-day
  * event, a picked time on that day or the evening before. The alarm's own instant decides whether Save is offered.
  *
+ * [initial] fills the form with an alarm being edited. A picked time keeps its own date, which can differ from the
+ * event's after a move, until another mode is chosen.
+ *
  * [pickTime] is the platform dialog in the app and a fake in tests.
  */
 @Composable
@@ -126,6 +130,7 @@ fun EventAlarmSheet(
     onSave: (EventTiming) -> Unit,
     onDismiss: () -> Unit,
     pickTime: (initial: LocalTime, onPicked: (LocalTime) -> Unit) -> Unit = rememberPlatformTimePicker(),
+    initial: EventTiming? = null,
 ) {
     val locale = LocalLocale.current.platformLocale
     val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
@@ -137,20 +142,31 @@ fun EventAlarmSheet(
     val defaultAtTime = maxOf(event.start.minus(Duration.ofHours(1)), eventDate.atStartOfDay(zone).toInstant())
         .atZone(zone).toLocalTime()
 
-    var byMinutes by remember(event) { mutableStateOf(!event.allDay) }
-    var minutes by remember(event) { mutableStateOf(DEFAULT_MINUTES) }
-    var custom by remember(event) { mutableStateOf(false) }
-    var customText by remember(event) { mutableStateOf("") }
-    var pickedAt by remember(event) { mutableStateOf<Instant?>(null) }
-    var eveningBefore by remember(event) { mutableStateOf(false) }
-    var allDayTime by remember(event) { mutableStateOf<LocalTime?>(null) }
+    // The all-day form has no "before start" mode, so such an alarm, left by an event that became all-day, is shown as
+    // the time it rings.
+    val seed = if (event.allDay && initial is EventTiming.BeforeStart) EventTiming.At(initial.ringsAt(event.start)) else initial
+    val seedMinutes = (seed as? EventTiming.BeforeStart)?.minutes
+    val seedAt = (seed as? EventTiming.At)?.instant?.atZone(zone)
+    val seedDate = seedAt?.toLocalDate()
+
+    var byMinutes by remember(event, initial) { mutableStateOf(!event.allDay && seedAt == null) }
+    var minutes by remember(event, initial) { mutableStateOf(seedMinutes ?: DEFAULT_MINUTES) }
+    var custom by remember(event, initial) { mutableStateOf(seedMinutes != null && seedMinutes !in MINUTE_CHOICES) }
+    var customText by remember(event, initial) { mutableStateOf(if (custom) seedMinutes.toString() else "") }
+    var pickedAt by remember(event, initial) { mutableStateOf(seedAt?.toInstant()) }
+    var eveningBefore by remember(event, initial) { mutableStateOf(seedDate == eventDate.minusDays(1)) }
+    var allDayTime by remember(event, initial) { mutableStateOf(seedAt?.toLocalTime()) }
+    // An all-day alarm's date that is neither of the two modes'.
+    var ownDate by remember(event, initial) {
+        mutableStateOf(seedDate?.takeIf { it != eventDate && it != eventDate.minusDays(1) })
+    }
 
     val minutesValue = if (custom) customText.toIntOrNull() else minutes
     val minutesValid = minutesValue != null && minutesValue in CUSTOM_LEAST..CUSTOM_MOST
     val beforeStart = minutesValue?.takeIf { it in CUSTOM_LEAST..CUSTOM_MOST }
         ?.let { EventTiming.BeforeStart(it).ringsAt(event.start) }
     val atInstant = pickedAt ?: LocalDateTime.of(eventDate, defaultAtTime).atZone(zone).toInstant()
-    val allDayDate = if (eveningBefore) eventDate.minusDays(1) else eventDate
+    val allDayDate = ownDate ?: if (eveningBefore) eventDate.minusDays(1) else eventDate
     val allDayTimeNow = allDayTime ?: if (eveningBefore) EVENING else MORNING
     val allDayInstant = LocalDateTime.of(allDayDate, allDayTimeNow).atZone(zone).toInstant()
 
@@ -161,7 +177,8 @@ fun EventAlarmSheet(
     }
     val canSave = at != null && FollowCalendar.canSave(at, now)
 
-    fun pick(initial: LocalTime, onPicked: (LocalTime) -> Unit) = pickTime(initial) { onPicked(it) }
+    val atDate = atInstant.atZone(zone).toLocalDate()
+    fun pick(from: LocalTime, onPicked: (LocalTime) -> Unit) = pickTime(from) { onPicked(it) }
 
     SheetScaffold(
         title = event.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.alarm_untitled),
@@ -170,8 +187,12 @@ fun EventAlarmSheet(
         Box(Modifier.testTag("event-alarm-sheet"))
         if (event.allDay) {
             OptionRow {
-                OptionChip(stringResource(R.string.alarm_that_day), !eveningBefore, "alarm-mode-that-day") { eveningBefore = false }
-                OptionChip(stringResource(R.string.alarm_evening_before), eveningBefore, "alarm-mode-evening-before") {
+                OptionChip(stringResource(R.string.alarm_that_day), ownDate == null && !eveningBefore, "alarm-mode-that-day") {
+                    ownDate = null
+                    eveningBefore = false
+                }
+                OptionChip(stringResource(R.string.alarm_evening_before), ownDate == null && eveningBefore, "alarm-mode-evening-before") {
+                    ownDate = null
                     eveningBefore = true
                 }
             }
@@ -182,15 +203,21 @@ fun EventAlarmSheet(
             )
         } else {
             OptionRow {
-                OptionChip(stringResource(R.string.alarm_before_start), byMinutes, "alarm-mode-before") { byMinutes = true }
+                OptionChip(stringResource(R.string.alarm_before_start), byMinutes, "alarm-mode-before") {
+                    byMinutes = true
+                    pickedAt = null
+                }
                 OptionChip(stringResource(R.string.alarm_at_a_time), !byMinutes, "alarm-mode-at") {
+                    // Chosen again it only changes the time; switched to, it starts from the event.
+                    val date = if (byMinutes) eventDate else atDate
+                    val from = if (byMinutes) defaultAtTime else atInstant.atZone(zone).toLocalTime()
                     byMinutes = false
-                    pick(defaultAtTime) { pickedAt = onDate(eventDate, it, zone) }
+                    pick(from) { pickedAt = onDate(date, it, zone) }
                 }
             }
             if (byMinutes) {
                 OptionRow {
-                    for (m in listOf(15, 30, 45, 60, 90)) {
+                    for (m in MINUTE_CHOICES) {
                         OptionChip(stringResource(R.string.alarm_minutes_option, m), !custom && minutes == m, "alarm-chip-$m") {
                             custom = false
                             minutes = m
@@ -210,8 +237,8 @@ fun EventAlarmSheet(
             } else {
                 TimeChoiceCard(
                     title = stringResource(R.string.alarm_at_time, timeFormat.text(atInstant, zone)),
-                    description = dateFormat.format(eventDate),
-                    onClick = { pick(atInstant.atZone(zone).toLocalTime()) { pickedAt = onDate(eventDate, it, zone) } },
+                    description = dateFormat.format(atDate),
+                    onClick = { pick(atInstant.atZone(zone).toLocalTime()) { pickedAt = onDate(atDate, it, zone) } },
                 )
             }
         }

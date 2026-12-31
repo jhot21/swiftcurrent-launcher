@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -104,8 +105,9 @@ class EventAlarmSheetsTest {
         pickTime: (LocalTime, (LocalTime) -> Unit) -> Unit = { _, _ -> },
         onSave: (EventTiming) -> Unit = {},
         onDismiss: () -> Unit = {},
+        initial: EventTiming? = null,
     ) = compose.setContent {
-        EventAlarmSheet(event, now, zone, onSave, onDismiss, pickTime)
+        EventAlarmSheet(event, now, zone, onSave, onDismiss, pickTime, initial)
     }
 
     @Test
@@ -280,5 +282,100 @@ class EventAlarmSheetsTest {
         compose.onNodeWithTag("alarm-save").performClick()
 
         assertEquals(listOf<EventTiming>(EventTiming.At(at(10, 0, 0))), saved)
+    }
+
+    private val saves = mutableListOf<EventTiming>()
+
+    private fun edit(timing: EventTiming, event: AgendaEvent = conference, picks: LocalTime? = null) =
+        showSheet(event, pickTime = { _, onPicked -> picks?.let(onPicked) }, onSave = { saves += it }, initial = timing)
+
+    private fun save() = compose.onNodeWithTag("alarm-save").performClick()
+
+    @Test
+    fun editing_an_offset_alarm_selects_its_minutes() {
+        edit(EventTiming.BeforeStart(45))
+
+        compose.onNodeWithTag("alarm-chip-45").assertIsSelected()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.BeforeStart(45)), saves)
+    }
+
+    @Test
+    fun editing_an_unlisted_offset_fills_custom() {
+        edit(EventTiming.BeforeStart(20))
+
+        compose.onNodeWithTag("alarm-chip-custom").assertIsSelected()
+        compose.onNodeWithText("20").assertIsDisplayed()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.BeforeStart(20)), saves)
+    }
+
+    @Test
+    fun editing_a_picked_time_keeps_its_date() {
+        edit(EventTiming.At(at(10, 17)), picks = LocalTime.of(18, 0))
+
+        compose.onNodeWithText("Nov 10", substring = true).assertIsDisplayed()
+        save()
+        compose.onNodeWithTag("alarm-time").performClick()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(10, 17)), EventTiming.At(at(10, 18))), saves)
+    }
+
+    @Test
+    fun tapping_the_selected_mode_again_keeps_the_date_too() {
+        edit(EventTiming.At(at(10, 17)), picks = LocalTime.of(18, 0))
+
+        compose.onNodeWithTag("alarm-mode-at").performClick()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(10, 18))), saves)
+    }
+
+    @Test
+    fun switching_mode_dates_a_picked_time_from_the_event_again() {
+        edit(EventTiming.At(at(10, 17)), picks = LocalTime.of(9, 0))
+
+        compose.onNodeWithTag("alarm-mode-before").performClick()
+        compose.onNodeWithTag("alarm-mode-at").performClick()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(12, 9))), saves)
+    }
+
+    @Test
+    fun editing_an_all_day_alarm_the_evening_before_selects_that() {
+        edit(EventTiming.At(at(11, 19)), holiday)
+
+        compose.onNodeWithTag("alarm-mode-evening-before").assertIsSelected()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(11, 19))), saves)
+    }
+
+    @Test
+    fun editing_an_all_day_alarm_on_the_day_selects_that_day() {
+        edit(EventTiming.At(at(12, 7)), holiday)
+
+        compose.onNodeWithTag("alarm-mode-that-day").assertIsSelected()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(12, 7))), saves)
+    }
+
+    @Test
+    fun an_all_day_alarm_on_another_date_keeps_it_until_a_mode_is_chosen() {
+        edit(EventTiming.At(at(9, 7)), holiday)
+
+        compose.onNodeWithTag("alarm-mode-that-day").assertIsNotSelected()
+        compose.onNodeWithTag("alarm-mode-evening-before").assertIsNotSelected()
+        save()
+        compose.onNodeWithTag("alarm-mode-that-day").performClick()
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(9, 7)), EventTiming.At(at(12, 7))), saves)
+    }
+
+    @Test
+    fun an_all_day_event_with_an_offset_alarm_keeps_its_ring_time() {
+        // A timed event that became all-day keeps its "before start" alarm, which the all-day form has no mode for.
+        edit(EventTiming.BeforeStart(60), holiday)
+
+        save()
+        assertEquals(listOf<EventTiming>(EventTiming.At(at(11, 23))), saves)
     }
 }
