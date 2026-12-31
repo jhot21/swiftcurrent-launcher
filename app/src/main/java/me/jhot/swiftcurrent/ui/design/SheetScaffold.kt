@@ -8,7 +8,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -128,8 +128,10 @@ fun LazySheetScaffold(
     onBack: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    Reveal(reveal, listState)
-    KeepInView(keep, listState)
+    // How tall each opened item was before it opened, which is how tall it will be once closed again.
+    val closedSizes = remember { mutableMapOf<String, Int>() }
+    Reveal(reveal, listState, closedSizes)
+    KeepInView(keep, listState, closedSizes)
     SheetFrame(title, onDismiss, action, subtitle, expanded = expanded, onBack = onBack) {
         LazyColumn(
             listModifier.weight(1f, fill = false),
@@ -147,20 +149,18 @@ fun LazySheetScaffold(
  * as a graph that was still loading does, is scrolled to again.
  */
 @Composable
-private fun Reveal(reveal: SheetReveal?, listState: LazyListState) {
+private fun Reveal(reveal: SheetReveal?, listState: LazyListState, closedSizes: MutableMap<String, Int>) {
     // Keyed on the item alone: a refresh that moves it must not scroll again, but the scroll uses where it is now.
     val current by rememberUpdatedState(reveal)
     LaunchedEffect(reveal?.key) {
         val key = current?.key ?: return@LaunchedEffect
-        val from = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset
-        if (from == null) {
+        // Read before the item has been measured open.
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (item == null) {
             listState.animateScrollToItem(current?.index ?: return@LaunchedEffect)
         } else {
-            animate(from.toFloat(), 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 1f)) { top, _ ->
-                // A finger on the list takes over from here.
-                if (listState.isScrollInProgress) throw CancellationException()
-                current?.let { listState.requestScrollToItem(it.index, -top.roundToInt()) }
-            }
+            closedSizes[key] = item.size
+            listState.glide(item.offset, 0) { current?.index }
         }
         withTimeoutOrNull(REVEAL_WATCH_MILLIS) {
             snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size }
@@ -173,29 +173,37 @@ private fun Reveal(reveal: SheetReveal?, listState: LazyListState) {
     }
 }
 
-/** Scrolls just far enough to show all of [keep], whenever the list's height changes in the moments after it is named. */
+/**
+ * Leaves all of [keep] in view as it closes and the sheet gets shorter again: it glides to where its closed size fits,
+ * in step with both.
+ */
 @Composable
-private fun KeepInView(keep: SheetReveal?, listState: LazyListState) {
+private fun KeepInView(keep: SheetReveal?, listState: LazyListState, closedSizes: Map<String, Int>) {
     val current by rememberUpdatedState(keep)
     LaunchedEffect(keep?.key) {
         val key = current?.key ?: return@LaunchedEffect
-        withTimeoutOrNull(REVEAL_WATCH_MILLIS) {
-            snapshotFlow { listState.layoutInfo.viewportSize.height }
-                .distinctUntilChanged()
-                .collectLatest {
-                    delay(REVEAL_SETTLE_MILLIS)
-                    val list = listState.layoutInfo
-                    val item = list.visibleItemsInfo.firstOrNull { it.key == key }
-                    if (item == null) {
-                        current?.let { listState.animateScrollToItem(it.index) }
-                    } else {
-                        val below = item.offset + item.size - list.viewportEndOffset
-                        val above = item.offset - list.viewportStartOffset
-                        val by = if (above < 0) above else below.coerceAtLeast(0)
-                        if (by != 0) listState.animateScrollBy(by.toFloat())
-                    }
-                }
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        val from = item?.offset
+        // The list takes its new height on the next frame, ahead of the sheet's surface, which animates to it.
+        withFrameNanos {}
+        if (from == null) {
+            listState.animateScrollToItem(current?.index ?: return@LaunchedEffect)
+        } else {
+            val room = listState.layoutInfo.viewportSize.height - (closedSizes[key] ?: item.size)
+            val to = from.coerceIn(0, room.coerceAtLeast(0))
+            if (to != from) listState.glide(from, to) { current?.index }
         }
+    }
+}
+
+/**
+ * Puts the item at [index] at [from] and then a little nearer [to] on each frame, with the spring a row resizes with.
+ * A finger on the list takes over.
+ */
+private suspend fun LazyListState.glide(from: Int, to: Int, index: () -> Int?) {
+    animate(from.toFloat(), to.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 1f)) { top, _ ->
+        if (isScrollInProgress) throw CancellationException()
+        index()?.let { requestScrollToItem(it, -top.roundToInt()) }
     }
 }
 

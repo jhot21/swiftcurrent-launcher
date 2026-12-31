@@ -203,6 +203,66 @@ class AgendaSheetTest {
         assertWhollyInView("Event 7")
     }
 
+    // The sheet shrinks and the row collapses while the list moves it; none of that may send it back up.
+    @Test
+    fun closing_the_last_row_moves_it_down_without_turning_back() {
+        openLastRow()
+
+        val path = framesAfterTapping("Event 7") { rowTop("Event 7") }
+
+        assertTrue("turned back: $path", path.zipWithNext().all { (a, b) -> b >= a - 1f })
+    }
+
+    private fun showBusyWithTallDetails() = compose.setContent {
+        AgendaSheet(busy, {}, {}, now, zone) { AppText("details of ${it.title}", AppType.label, Modifier.height(320.dp)) }
+    }
+
+    private fun rowTop(title: String) =
+        compose.onNode(hasTestTag("agenda-event") and hasText(title)).fetchSemanticsNode().positionInRoot.y
+
+    /** What [measure] reads on each frame after [title] is tapped. */
+    private fun framesAfterTapping(title: String, measure: () -> Float): List<Float> {
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText(title).performClick()
+        return List(90) {
+            compose.mainClock.advanceTimeByFrame()
+            measure()
+        }.also { compose.mainClock.autoAdvance = true }
+    }
+
+    private fun assertGradual(what: String, path: List<Float>) {
+        val ends = setOf(path.first(), path.last())
+        assertTrue("$what jumped: $path", path.count { it !in ends } > 3)
+    }
+
+    @Test
+    fun a_row_grows_open_and_shrinks_closed() {
+        showBusyWithTallDetails()
+        val height = { rowTop("Event 0-1") - rowTop("Event 0-0") }
+
+        assertGradual("opening", framesAfterTapping("Event 0-0", height))
+        compose.waitForIdle()
+        assertGradual("closing", framesAfterTapping("Event 0-0", height))
+    }
+
+    // As for the weather sheet: one movement, with what collapses above never carrying the tapped row past the top.
+    @Test
+    fun switching_to_a_row_below_is_one_movement_to_the_top() {
+        showBusyWithTallDetails()
+        compose.onNodeWithText("Event 0-0").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+
+        val path = framesAfterTapping("Event 0-1") { rowTop("Event 0-1") }
+
+        assertTrue("went to ${path.min()} and ended at ${path.last()}", path.min() >= path.last() - 1f)
+        val moving = path.indexOfFirst { it < path.first() }
+        val nearly = path.indexOfFirst { it - path.last() <= 30f }
+        for (frame in moving until nearly) {
+            assertTrue("stood still at ${path[frame]} on frame $frame", path[frame + 1] < path[frame])
+        }
+    }
+
     @Test
     fun a_day_that_repeats_an_event_still_lists_it_on_both_days() {
         val trip = AgendaEvent("Trip", at(8, 0), at(10, 0), true, null, 0x2E7D32, 1, eventId = 77)

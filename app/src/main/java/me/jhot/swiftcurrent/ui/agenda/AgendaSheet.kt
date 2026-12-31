@@ -1,6 +1,9 @@
 package me.jhot.swiftcurrent.ui.agenda
 
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BasicTooltipBox
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -135,8 +138,11 @@ fun AgendaSheet(
             items(day.events.size, key = { keys[it] }) { i ->
                 val e = day.events[i]
                 val expanded = open == keys[i]
+                // The card fades in and out as the row grows and shrinks, so neither shows as a jump.
+                val card by animateColorAsState(if (expanded) Tokens.card else Tokens.card.copy(alpha = 0f))
                 // The top padding keeps the calendar's bar inside the card's rounded corner.
-                Column(if (expanded) Modifier.fillMaxWidth().background(Tokens.card, Tokens.cardShape).padding(top = 8.dp) else Modifier) {
+                val inset by animateDpAsState(if (expanded) 8.dp else 0.dp)
+                Column(Modifier.fillMaxWidth().background(card, Tokens.cardShape).padding(top = inset)) {
                     EventRow(
                         e, formatter.title(e), formatter.detail(e, now, zone),
                         // The open row lists its alarms, so it needs no mark.
@@ -151,7 +157,7 @@ fun AgendaSheet(
                             }
                         },
                     )
-                    if (expanded) Box(Modifier.padding(12.dp)) { details(e) }
+                    AnimatedVisibility(expanded) { Box(Modifier.padding(12.dp)) { details(e) } }
                 }
             }
         }
