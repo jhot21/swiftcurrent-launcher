@@ -285,6 +285,11 @@
     <string name="alarm_hold">Hold to change its alarm</string>
     <string name="alarm_dropped">Alarm dropped: the event moved and its alarm time had passed</string>
     <string name="alarm_why_dropped">Why the alarm was dropped</string>
+    <string name="event_alarm_chip">Alarm</string>
+    <string name="event_alarms_title">Alarms</string>
+    <string name="event_alarm_add">+ Add alarm</string>
+    <string name="event_alarm_before">%1$d min before</string>
+    <string name="event_alarm_off">Off</string>
     <string name="alarm_menu_create">Create alarm</string>
     <string name="alarm_menu_change">Change alarm</string>
     <string name="alarm_menu_remove">Remove alarm</string>

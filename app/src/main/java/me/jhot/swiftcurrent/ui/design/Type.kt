@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -67,6 +68,10 @@ fun AppText(
     textAlign: TextAlign = TextAlign.Start,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
-    BasicText(text, modifier, style.copy(color = color, textAlign = textAlign, shadow = LocalTextShadow.current ?: style.shadow), overflow = overflow, maxLines = maxLines)
+    BasicText(
+        text, modifier, style.copy(color = color, textAlign = textAlign, shadow = LocalTextShadow.current ?: style.shadow),
+        onTextLayout = onTextLayout, overflow = overflow, maxLines = maxLines,
+    )
 }

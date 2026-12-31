@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -352,6 +353,18 @@ internal fun ItemGlyph(icon: EventMenuIcon) {
             drawCircle(Tokens.text, radius = size.width * 0.1f, center = center)
             drawLine(Tokens.text, Offset(size.width * 0.15f, size.height * 0.85f), Offset(size.width * 0.85f, size.height * 0.15f), w)
         }
+        // A page with its binding rings and a header rule.
+        EventMenuIcon.CALENDAR -> Canvas(base) {
+            val w = 1.6.dp.toPx()
+            drawRoundRect(
+                Tokens.text, Offset(w, size.height * 0.15f), Size(size.width - w * 2, size.height * 0.8f),
+                CornerRadius(w * 1.5f), Stroke(w),
+            )
+            drawLine(Tokens.text, Offset(w, size.height * 0.4f), Offset(size.width - w, size.height * 0.4f), w)
+            for (x in listOf(0.32f, 0.68f)) {
+                drawLine(Tokens.text, Offset(size.width * x, 0f), Offset(size.width * x, size.height * 0.25f), w)
+            }
+        }
         // Three joined dots.
         EventMenuIcon.SHARE -> Canvas(base) {
             val w = 1.6.dp.toPx()
@@ -368,17 +381,17 @@ internal fun ItemGlyph(icon: EventMenuIcon) {
 
 /** A small alarm clock, drawn like the agenda's mark. */
 @Composable
-private fun AlarmGlyph() {
+internal fun AlarmGlyph(color: Color = Tokens.text) {
     Canvas(Modifier.size(20.dp)) {
         val w = 1.6.dp.toPx()
         val r = size.minDimension / 2 - w * 2
         val c = center
-        drawCircle(Tokens.text, radius = r, center = c, style = Stroke(w))
-        drawLine(Tokens.text, c, Offset(c.x, c.y - r * 0.55f), w)
-        drawLine(Tokens.text, c, Offset(c.x + r * 0.45f, c.y), w)
+        drawCircle(color, radius = r, center = c, style = Stroke(w))
+        drawLine(color, c, Offset(c.x, c.y - r * 0.55f), w)
+        drawLine(color, c, Offset(c.x + r * 0.45f, c.y), w)
         // The two bells, as short strokes either side of the top.
-        drawLine(Tokens.text, Offset(r * 0.25f, 0f), Offset(r * 0.75f, r * 0.45f), w)
-        drawLine(Tokens.text, Offset(size.width - r * 0.25f, 0f), Offset(size.width - r * 0.75f, r * 0.45f), w)
+        drawLine(color, Offset(r * 0.25f, 0f), Offset(r * 0.75f, r * 0.45f), w)
+        drawLine(color, Offset(size.width - r * 0.25f, 0f), Offset(size.width - r * 0.75f, r * 0.45f), w)
     }
 }
 
