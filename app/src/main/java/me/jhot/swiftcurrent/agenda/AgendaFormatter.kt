@@ -21,6 +21,7 @@ interface AgendaStrings {
     fun inMinutes(n: Long): String
     fun inHours(n: Long): String
     fun inDays(n: Long): String
+    fun dayTime(day: String, time: String): String
     fun nextLine(title: String, whenText: String): String
     fun nextLineMore(title: String, whenText: String, more: Int): String
     fun detail(timeRange: String, relative: String): String
@@ -29,7 +30,12 @@ interface AgendaStrings {
 /** The Home line, split where Home may cut it: [text] is the whole line, [tail] what follows the title. */
 data class AgendaNextLine(val text: String, val tail: String)
 
-class AgendaFormatter(private val strings: AgendaStrings, private val locale: Locale = Locale.getDefault()) {
+class AgendaFormatter(
+    private val strings: AgendaStrings,
+    private val locale: Locale = Locale.getDefault(),
+    // Passed in on the device, where the platform knows each locale's month and day order.
+    private val monthDay: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d", locale),
+) {
     private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
 
     /** Today (even when empty) and every later day with events, grouped by local date; a multi-day event is listed on every day it covers. */
@@ -90,18 +96,22 @@ class AgendaFormatter(private val strings: AgendaStrings, private val locale: Lo
         }
         // Counted over the same pass, rather than building every day just to read one.
         val more = upcoming.count { on(date, it, today, zone) } - 1
-        val whenText = if (next.allDay) {
-            when (date) {
-                today -> strings.today
-                today.plusDays(1) -> strings.tomorrow
-                else -> date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-            }
-        } else {
-            time(next.start, zone)
+        val whenText = when {
+            next.allDay -> dayName(date, today, TextStyle.FULL)
+            date == today -> time(next.start, zone)
+            else -> strings.dayTime(dayName(date, today, TextStyle.SHORT), time(next.start, zone))
         }
         val title = title(next)
         val text = if (more > 0) strings.nextLineMore(title, whenText, more) else strings.nextLine(title, whenText)
         return AgendaNextLine(text, if (text.startsWith(title)) text.removePrefix(title) else "")
+    }
+
+    // From a week out a weekday name would read as the coming one, so the date takes its place.
+    private fun dayName(date: LocalDate, today: LocalDate, style: TextStyle): String = when {
+        date == today -> strings.today
+        date == today.plusDays(1) -> strings.tomorrow
+        date < today.plusWeeks(1) -> date.dayOfWeek.getDisplayName(style, locale)
+        else -> monthDay.format(date)
     }
 
     /** "11:30 AM\u201312:00 PM" in the locale's short time format, or null for an all-day event. */

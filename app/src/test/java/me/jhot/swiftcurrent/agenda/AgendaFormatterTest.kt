@@ -145,10 +145,10 @@ class AgendaFormatterTest {
             timed("Dentist", mt(9, 20), mt(9, 21)),
             timed("Standup", mt(10, 9), mt(10, 10)),
         )
-        assertEquals("Standup · 11:30 AM +2", f.nextLine(events, now, denver))
+        assertEquals("Standup · tomorrow 11:30 AM +2", f.nextLine(events, now, denver))
         // The tail is the part Home keeps readable while the title gives way.
-        assertEquals(" \u00b7 11:30 AM +2", f.nextLineParts(events, now, denver)?.tail)
-        assertEquals("Standup · 11:30 AM", f.nextLine(events.take(1), now, denver))
+        assertEquals(" \u00b7 tomorrow 11:30 AM +2", f.nextLineParts(events, now, denver)?.tail)
+        assertEquals("Standup · tomorrow 11:30 AM", f.nextLine(events.take(1), now, denver))
 
         // A locale that puts the title last has nothing to cut, so the tail is empty.
         val titleLast = AgendaFormatter(
@@ -158,7 +158,7 @@ class AgendaFormatterTest {
             },
             Locale.US,
         )
-        assertEquals("11:30 AM · Standup", titleLast.nextLine(events.take(1), now, denver))
+        assertEquals("tomorrow 11:30 AM · Standup", titleLast.nextLine(events.take(1), now, denver))
         assertEquals("", titleLast.nextLineParts(events.take(1), now, denver)?.tail)
     }
 
@@ -170,6 +170,22 @@ class AgendaFormatterTest {
         assertEquals("Dentist · tomorrow", f.nextLine(listOf(allDay("Dentist", monday, monday)), now, denver))
         val wednesday = sunday.plusDays(3)
         assertEquals("Dentist · Wednesday", f.nextLine(listOf(allDay("Dentist", wednesday, wednesday)), now, denver))
+    }
+
+    @Test
+    fun next_line_names_the_day_of_a_timed_event_that_is_not_today() {
+        fun line(day: Int) = f.nextLine(listOf(timed("Standup", mt(day, 9), mt(day, 10))), now, denver)
+        assertEquals("Standup · tomorrow 9:00 AM", line(9))
+        assertEquals("Standup · Tue 9:00 AM", line(10))
+        assertEquals("Standup · Sat 9:00 AM", line(14))
+        // A week out, a weekday name would read as this week's.
+        assertEquals("Standup · 11/15 9:00 AM", line(15))
+    }
+
+    @Test
+    fun next_line_dates_an_all_day_event_a_week_or_more_out() {
+        val nextSunday = LocalDate.of(2026, 11, 15)
+        assertEquals("Dentist · 11/15", f.nextLine(listOf(allDay("Dentist", nextSunday, nextSunday)), now, denver))
     }
 
     @Test

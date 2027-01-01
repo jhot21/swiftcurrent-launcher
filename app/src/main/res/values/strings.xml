@@ -272,6 +272,7 @@
     <string name="agenda_in_minutes">in %1$dm</string>
     <string name="agenda_in_hours">in %1$dh</string>
     <string name="agenda_in_days">in %1$dd</string>
+    <string name="agenda_day_time">%1$s %2$s</string>
     <string name="agenda_next_line">%1$s \u00b7 %2$s</string>
     <string name="agenda_next_line_more">%1$s \u00b7 %2$s +%3$d</string>
     <string name="agenda_detail">%1$s \u00b7 %2$s</string>
